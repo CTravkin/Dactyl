@@ -47,16 +47,16 @@ public sealed class SynapticsIoctlService
     public ChipCountResult GetAllRecordsCount(BiometricDeviceInfo device)
     {
         RequireVendorDevice(device);
-        return ExecuteExclusive(device, handle => QueryAllRecordsCountOnHandle(handle, device.DriverVersion));
+        return ExecuteExclusive(device, handle => QueryAllRecordsCountOnHandle(handle, device));
     }
 
-    private ChipCountResult QueryAllRecordsCountOnHandle(IntPtr handle, string driverVersion)
+    private ChipCountResult QueryAllRecordsCountOnHandle(IntPtr handle, BiometricDeviceInfo device)
     {
         var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_GET_DB_ALL_RECORDS_COUNT, 8, 8000);
         if (!res.Success)
             return new ChipCountResult { ErrorMessage = res.ErrorMessage };
 
-        var result = new ChipCountResult { Success = true, Response = res, DriverVersion = driverVersion };
+        var result = new ChipCountResult { Success = true, Response = res, DriverVersion = device.DriverVersion, VidPid = device.VidPid };
         _log(LogLevel.Debug, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex} – {result.Summary}");
         return result;
     }
@@ -81,7 +81,7 @@ public sealed class SynapticsIoctlService
             var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_ERASE_DATABASE, 0, 20000);
             RequireTransport(res);
             Thread.Sleep(400);
-            return QueryAllRecordsCountOnHandle(handle, device.DriverVersion);
+            return QueryAllRecordsCountOnHandle(handle, device);
         });
     }
 

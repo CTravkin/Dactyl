@@ -11,8 +11,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BioKeyReset</AssemblyName>
     <RootNamespace>BioKeyReset</RootNamespace>
-    <Version>1.4.0</Version>
-    <BuildNumber>14</BuildNumber>
+    <Version>1.5.0</Version>
+    <BuildNumber>15</BuildNumber>
     <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(Version) ($(BuildNumber))</InformationalVersion>

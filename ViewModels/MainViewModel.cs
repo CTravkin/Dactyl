@@ -37,7 +37,7 @@ public sealed class RelayCommand : ICommand
     }
 }
 
-public sealed class MainViewModel : INotifyPropertyChanged
+public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     private readonly DeviceDiscoveryService _discovery = new();
     private readonly WbioServiceController _wbioController = new();
@@ -131,6 +131,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public string AccountName { get; }
+    private string _readerModel = "—";
+    public string ReaderModel { get => _readerModel; private set => SetField(ref _readerModel, value); }
     public string ReaderName => SelectedDevice?.DisplayName ?? T("NoReader");
 
     public AppThemeMode ThemeMode
@@ -356,7 +358,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string CompatibilityBadgeText => SelectedDevice switch
     {
         null => T("NoDevice"),
-        { SupportsSyna123Ioctls: true } => "VeriMark IT · kensington-123",
+        { SupportsSyna123Ioctls: true } => "VeriMark IT",
         _ => T("WinBioOnly")
     };
 
@@ -396,6 +398,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AccountName = id.Name;
         IsAdmin = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
 
+        InitializeDriverCommands();
         ServiceCommand = new RelayCommand(async _ => await ManageServiceAsync(),
             _ => IsIdle && IsAdmin && HasServiceAction);
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
@@ -497,9 +500,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public Task RefreshAllAsync() => RunAsync(T("Refresh"), RefreshAsync, notify: false);
 
-    private async Task RefreshAsync()
+    private Task RefreshAsync() => RefreshAsync(false);
+
+    private async Task RefreshAsync(bool driverChanged)
     {
         var previous = SelectedDevice;
+        ReaderModel = "—";
+        DriverOffers.Clear();
+        SetDriverStatus(null);
         SelectedDevice = null;
         ClearEnrollments();
         ClearChip();
@@ -512,7 +520,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var readers = await Task.Run(_discovery.EnumerateReaders);
         foreach (var reader in readers) Devices.Add(reader);
         var device = previous is null ? readers.FirstOrDefault()
-            : readers.SingleOrDefault(d => DeviceDiscoveryService.SameReader(previous, d));
+            : readers.SingleOrDefault(d => driverChanged
+                ? string.Equals(d.InstanceId, previous.InstanceId, StringComparison.OrdinalIgnoreCase)
+                : DeviceDiscoveryService.SameReader(previous, d));
         if (device is null)
         {
             ShowWarningKey(readers.Count == 0 ? "NoReader" : "ReaderGone");
@@ -537,6 +547,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        ReaderModel = string.IsNullOrWhiteSpace(unit.Value.Model) ? "—" : unit.Value.Model;
         device.WinBioUnitId = unit.Value.UnitId;
         device.FirmwareVersion = unit.Value.FirmwareVersion.ToString();
         Log(LogLevel.Debug, $"WinBio · {T("Unit")} #{unit.Value.UnitId} · {T("Firmware")} {device.FirmwareVersion}.");
@@ -558,10 +569,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ChipCountDetail = chip.ErrorMessage;
             if (logError) Log(LogLevel.Warning, chip.ErrorMessage);
         }
-        else if (chip.RecordCount is int count)
+        else if (chip.ReportedCount is int count)
         {
-            ChipCountText = $"{count} / 10";
-            ChipCountDetail = T("AllAccounts");
+            ChipCountText = count.ToString();
+            ChipCountDetail = T("Reported");
         }
         else
         {
@@ -585,21 +596,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (SelectedDevice is not null) UpdateChipDisplay(chip);
     }
 
-    internal static (bool confirmed, string message) EraseOutcome(ChipCountResult verification) =>
-        verification switch
-        {
-            { Success: true, RecordCount: 0 } => (true, T("Erased")),
-            { Success: true, RecordCount: > 0 } => (false, F("Remaining", verification.RecordCount)),
-            _ => (false, T("EraseUnconfirmed") + " " +
-                (verification.Success ? verification.Summary : verification.ErrorMessage))
-        };
+    internal static string EraseOutcome(ChipCountResult verification) =>
+        verification.ReportedCount is int count ? F("Remaining", count) :
+        T("EraseUnconfirmed") + " " + (verification.Success ? verification.Summary : verification.ErrorMessage);
 
     private async Task EraseDatabaseAsync(BiometricDeviceInfo device)
     {
         if (!Confirm(device, T("Erase"), $"{T("ErasePrompt")}\n\n{ServiceNotice}\n{VendorNotice}")) return;
         var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
-        var (confirmed, message) = EraseOutcome(verification);
-        ReportResult(T("Erase"), message, confirmed);
+        ReportResult(T("Erase"), EraseOutcome(verification), confirmed: false);
         await RefreshAfterOperationAsync();
         if (SelectedDevice is not null) UpdateChipDisplay(verification);
     }
@@ -645,11 +650,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             confirmed ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
-    private async Task RefreshAfterOperationAsync()
+    private async Task RefreshAfterOperationAsync(bool driverChanged = false)
     {
         try
         {
-            await RefreshAsync();
+            await RefreshAsync(driverChanged);
         }
         catch (Exception ex)
         {

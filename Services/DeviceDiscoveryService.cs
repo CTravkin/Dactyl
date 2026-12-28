@@ -76,7 +76,7 @@ public sealed class DeviceDiscoveryService
 
                     string devicePath = Marshal.PtrToStringUni(IntPtr.Add(detailBuf, 4)) ?? string.Empty;
                     string instanceId = GetInstanceId(hDevInfo, ref devInfoData);
-                    string hardwareId = GetRegistryPropertyString(hDevInfo, ref devInfoData, SetupApiNative.SPDRP_HARDWAREID);
+                    var hardwareIds = GetRegistryPropertyValues(hDevInfo, ref devInfoData, SetupApiNative.SPDRP_HARDWAREID);
                     string friendly = GetRegistryPropertyString(hDevInfo, ref devInfoData, SetupApiNative.SPDRP_FRIENDLYNAME);
                     string desc = GetRegistryPropertyString(hDevInfo, ref devInfoData, SetupApiNative.SPDRP_DEVICEDESC);
                     string mfg = GetRegistryPropertyString(hDevInfo, ref devInfoData, SetupApiNative.SPDRP_MFG);
@@ -86,18 +86,11 @@ public sealed class DeviceDiscoveryService
                     string drvInf = GetDevicePropertyString(hDevInfo, ref devInfoData, SetupApiNative.DEVPKEY_Device_DriverInfPath);
                     string drvDesc = GetDevicePropertyString(hDevInfo, ref devInfoData, SetupApiNative.DEVPKEY_Device_DriverDesc);
 
-                    string idForMatch = !string.IsNullOrEmpty(instanceId) ? instanceId : hardwareId;
+                    string idForMatch = !string.IsNullOrEmpty(instanceId) ? instanceId : hardwareIds.FirstOrDefault() ?? string.Empty;
                     string modelFamily = SynapticsIoctls.ClassifyModel(idForMatch, out bool supports123, out string note);
 
                     var match = VidPidRegex.Match(idForMatch);
                     string vidPid = match.Success ? match.Value.ToUpperInvariant() : "—";
-
-                    string serial = "—";
-                    int lastSlash = instanceId.LastIndexOf('\\');
-                    if (lastSlash >= 0 && lastSlash + 1 < instanceId.Length)
-                    {
-                        serial = instanceId[(lastSlash + 1)..];
-                    }
 
                     string display = FirstNonEmpty(friendly, drvDesc, desc, modelFamily);
 
@@ -106,11 +99,11 @@ public sealed class DeviceDiscoveryService
                         DisplayName = display,
                         DevicePath = devicePath,
                         InstanceId = instanceId,
-                        HardwareId = hardwareId,
+                        HardwareIds = hardwareIds,
                         VidPid = vidPid,
-                        SerialNumber = serial,
                         Manufacturer = FirstNonEmpty(mfg, drvProv, "—"),
                         DriverProvider = FirstNonEmpty(drvProv, "—"),
+                        DriverDate = GetDriverDate(hDevInfo, ref devInfoData),
                         DriverVersion = FirstNonEmpty(drvVer, "—"),
                         DriverInf = FirstNonEmpty(drvInf, "—"),
                         SupportsSyna123Ioctls = supports123,
@@ -155,20 +148,34 @@ public sealed class DeviceDiscoveryService
         return string.Empty;
     }
 
-    private static string GetRegistryPropertyString(IntPtr hDevInfo, ref SetupApiNative.SP_DEVINFO_DATA devInfoData, uint property)
+    private static string GetRegistryPropertyString(IntPtr hDevInfo, ref SetupApiNative.SP_DEVINFO_DATA devInfoData, uint property) =>
+        GetRegistryPropertyValues(hDevInfo, ref devInfoData, property).FirstOrDefault() ?? string.Empty;
+
+    private static string[] GetRegistryPropertyValues(IntPtr hDevInfo, ref SetupApiNative.SP_DEVINFO_DATA devInfoData, uint property)
     {
         SetupApiNative.SetupDiGetDeviceRegistryPropertyW(hDevInfo, ref devInfoData, property, out _, null, 0, out uint reqSize);
         if (reqSize == 0)
-            return string.Empty;
+            return [];
 
         byte[] buf = new byte[reqSize];
         if (!SetupApiNative.SetupDiGetDeviceRegistryPropertyW(hDevInfo, ref devInfoData, property, out _, buf, reqSize, out _))
-            return string.Empty;
+            return [];
 
-        string s = Encoding.Unicode.GetString(buf).TrimEnd('\0');
-        // Bei MULTI_SZ ersten Eintrag nehmen
-        int nul = s.IndexOf('\0');
-        return nul >= 0 ? s[..nul] : s;
+        return Encoding.Unicode.GetString(buf).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static DateTime? GetDriverDate(IntPtr set, ref SetupApiNative.SP_DEVINFO_DATA data)
+    {
+        var key = SetupApiNative.DEVPKEY_Device_DriverDate;
+        var buffer = new byte[8];
+        const uint fileTime = 0x10;
+        if (!SetupApiNative.SetupDiGetDevicePropertyW(set, ref data, ref key, out var type,
+                buffer, 8, out var size, 0) || type != fileTime || size != 8)
+            return null;
+        long value = BitConverter.ToInt64(buffer);
+        if (value <= 0) return null;
+        try { return DateTime.FromFileTimeUtc(value).Date; }
+        catch (ArgumentOutOfRangeException) { return null; }
     }
 
     private static string GetDevicePropertyString(IntPtr hDevInfo, ref SetupApiNative.SP_DEVINFO_DATA devInfoData, SetupApiNative.DEVPROPKEY key)

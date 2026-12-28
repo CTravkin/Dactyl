@@ -1,14 +1,15 @@
 # BioKey Reset
 
-Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeiten) zur Diagnose, Verwaltung und zum Flash-Reset des **Kensington VeriMark IT Fingerprint Key** (`USB\VID_047D&PID_8054`, Treiberpaket `kensington-123`).
+Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeiten) zur Diagnose, Verwaltung und zum Flash-Reset des **Kensington VeriMark IT Fingerprint Key** (`USB\VID_047D&PID_8054`).
 
 ## Features
 - **Fluent Dual Design**: Moderne Windows-11-Seitenleiste kombiniert mit klaren Einstellungs-Zeilen
 - **Sprache** – Unter **Einstellungen → Sprache** folgt **Automatisch** der Windows-Anzeigesprache. Zur Auswahl stehen Englisch, Russisch, Spanisch, Deutsch, Portugiesisch und vereinfachtes Chinesisch. Alle portugiesischen Sprachvarianten verwenden dieselbe Übersetzung. Für nicht unterstützte Sprachen gilt Englisch
 - **Design** – **Hell**, **Dunkel** oder **System**. Sprache und Design lassen sich ohne Neustart ändern und werden in `%LocalAppData%\BioKeyReset\settings.json` gespeichert. Vorhandene Protokolleinträge behalten ihre ursprüngliche Sprache
-- **Übersicht** – Gerätename, Treiberversion, Geräte-ID und Geräteinstanz-ID. Das angezeigte Windows-Konto ist das Konto, unter dem die App läuft
+- **Übersicht** – Gerätename, WinBio-Modell, Treiberversion und -datum, Geräte-ID und der eindeutige Teil der Geräteinstanz-ID. Zur Zuordnung verwendet die App weiterhin die vollständige Geräteinstanz-ID. Das angezeigte Windows-Konto ist das Konto, unter dem die App läuft
+- **Treiberupdates** – „Nach Updates suchen“ fragt Windows Update manuell ab und zeigt Angebote für die Hardware-IDs des Lesers mit Originaltitel und Treiberdatum an. Die Version steht im Titel, sofern Windows sie dort angibt. Die Installation erfordert eine Bestätigung für das konkrete Angebot. Die App startet den PC nicht neu
 - **Windows Hello** – Registrierungen dieses Kontos anzeigen, Finger testen und einzelne Einträge löschen. Gerät, Konto und Finger-Slot müssen übereinstimmen
-- **Stick-Speicher** – Manuelle Abfrage der Rohdaten für alle Konten. Für die Treiber `6.0.20.1123` und `6.0.25.1123` ist das Zählerformat nicht bestätigt. Aus den Daten lässt sich weder die Belegung noch die Zugehörigkeit zu einem Konto sicher ableiten
+- **Gerätespeicher** – „Auslesen“ fragt den Treiber nach der Zahl gespeicherter Fingerabdrücke. Auf dem VeriMark IT (`047D:8054`) mit Treiber `6.0.20.1123` änderte sich der erste 32-Bit-Wert beim Hinzufügen und Entfernen eines Fingerabdrucks von 4 auf 5 und zurück auf 4. Die App zeigt Werte von 1 bis 10 nur bei einer acht Byte langen Antwort mit einem zweiten Wert von null an. Die Zuordnung über mehrere Konten oder Computer ist nicht geprüft. Bei null, abweichenden Antworten und anderen Treiberversionen bleibt die Anzahl unbekannt. Der Zähler bestätigt keine Löschung
 - **Wartung** – Soft-Reset mit Prüfung des WBDI-Status. Die Datenbanklöschung betrifft auch andere Konten und Computer. Der Ownership-Reset kann ein begrenztes Hardware-Kontingent verbrauchen. Beide Herstellerbefehle bleiben nach ausdrücklicher Bestätigung verfügbar. Ihr Erfolg ist nicht nachgewiesen, auch wenn die Übertragung gelingt
 - **Diagnose** – Protokoll und `--probe` ohne Gerätepfad oder Seriennummer
 
@@ -18,7 +19,7 @@ Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeit
 - Beim Start und bei der Statusaktualisierung fragt die App Windows Hello über WinBio ab. Windows startet `WbioSrvc` bei Bedarf. In der Übersicht lässt sich ein gestoppter Dienst starten oder ein laufender Dienst nach Bestätigung neu starten. Ein Neustart unterbricht die biometrische Anmeldung kurzzeitig für alle Benutzer. Der Starttyp bleibt unverändert. Auch ein bestätigter Direktzugriff auf den Sensor kann den Dienst vorübergehend anhalten
 
 ## Offizieller Treiber-Download (Hersteller)
-- [Kensington VeriMark Setup & Treiber-Download](https://www.kensington.com/software/verimark-setup/) — offizielles Portal von Kensington für die **VeriMark IT Fingerprint Key**-Treiber (`USB\VID_047D&PID_8054`, Paket `kensington-123` / `v6.0.25.1123`).
+- [Kensington VeriMark Setup & Treiber-Download](https://www.kensington.com/software/verimark-setup/) — offizielles Portal von Kensington für die **VeriMark IT Fingerprint Key**-Treiber (`USB\VID_047D&PID_8054`).
 - In der Regel wird der Treiber auch automatisch über Windows Update (bzw. *Optionale Updates → Synaptics Incorporated – Biometric*) installiert.
 
 ## Build, Versionsverwaltung & Sicherheit

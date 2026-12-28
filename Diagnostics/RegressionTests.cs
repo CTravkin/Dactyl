@@ -40,7 +40,7 @@ internal static class RegressionTests
         Test("Unit ambiguous", WinBioService.MatchUnit("A", [a, a]) is null &&
             WinBioService.MatchUnit("A", [a, b with { UnitId = 1 }]) is null);
         Test("Private pool", WinBioService.MatchUnit("A", [a with { PoolType = 2 }]) is null);
-        var device = new BiometricDeviceInfo { InstanceId = "A", DevicePath = "private-id", SerialNumber = "private-id" };
+        var device = new BiometricDeviceInfo { InstanceId = "A", DevicePath = "private-id" };
         Test("Device path", !DeviceDiscoveryService.SameReader(device, new() { InstanceId = "A", DevicePath = "other" }));
         Test("Diagnostic redaction", !device.DiagnosticSummary.Contains("private-id"));
         Test("Model boundary", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_80540\fake"));
@@ -69,10 +69,16 @@ internal static class RegressionTests
         Test("WINBIO_BLANK_PAYLOAD", SynapticsIoctls.ResetError(Pair(8, 0), 8) is null &&
             SynapticsIoctls.ResetError(Pair(8, 0x80098003), 8) is not null &&
             SynapticsIoctls.ResetError(Pair(4, 0), 8) is not null && SynapticsIoctls.ResetError([], 0) is not null);
-        Test("Erase readback", MainViewModel.EraseOutcome(new() { Success = true, RecordCount = 0 }).confirmed &&
-            !MainViewModel.EraseOutcome(new() { Success = true, RecordCount = 2 }).confirmed &&
-            !MainViewModel.EraseOutcome(new() { Success = true }).confirmed &&
-            !MainViewModel.EraseOutcome(new() { RecordCount = 0 }).confirmed);
+        Test("Observed storage 4-5-4", new[] { 4, 5, 4 }.All(count => Counter(count).ReportedCount == count));
+        Test("Storage other driver", Counter(4, "6.0.25.1123").ReportedCount == null);
+        Test("Storage other model", Counter(4, model: "VID_06CB&PID_00D6").ReportedCount == null);
+        Test("Storage invalid responses", Counter(11).ReportedCount == null && Counter(-1).ReportedCount == null &&
+            Counter(5, status: 1).ReportedCount == null && Counter(4, length: 4).ReportedCount == null &&
+            Counter(4, status: 0x80098003).ReportedCount == null);
+        Test("Zero cannot confirm erasure", Counter(0).ReportedCount == null &&
+            MainViewModel.EraseOutcome(Counter(0)).Contains(T("EraseUnconfirmed")) &&
+            MainViewModel.EraseOutcome(Counter(4)) == F("Remaining", 4));
+        DriverUpdateTests.Run(Test);
 
         foreach (uint wait in new[] { Kernel32Native.WAIT_TIMEOUT, uint.MaxValue, Kernel32Native.WAIT_OBJECT_0 })
         {
@@ -110,6 +116,14 @@ internal static class RegressionTests
         LocalizationTests.Run(Test);
         TestWindow(Test);
     }
+
+    private static ChipCountResult Counter(int count, string version = "6.0.20.1123",
+        string model = "VID_047D&PID_8054", uint status = 0, uint length = 8) => new()
+    {
+        Success = true, VidPid = model, DriverVersion = version,
+        Response = new() { Success = true, BytesReturned = length,
+            OutputBytes = [.. BitConverter.GetBytes(count), .. BitConverter.GetBytes(status)] }
+    };
 
     private static void TestServiceActions(Action<string, bool> test)
     {
@@ -178,8 +192,8 @@ internal static class RegressionTests
                 vm.EnrolledFingers.Add(new() { UnitId = 1, SubFactor = (byte)(i + 1) });
                 if (i != 2 && i != 9) continue;
                 int count = i == 2 ? 5 : 10;
-                vm.UpdateChipDisplay(new() { Success = true, RecordCount = count });
-                test($"{theme} scopes {i + 1}/{count}", !vm.ShowAlertBanner && vm.ChipCountText == $"{count} / 10");
+                vm.UpdateChipDisplay(Counter(count));
+                test($"{theme} scopes {i + 1}/{count}", !vm.ShowAlertBanner && vm.ChipCountText == count.ToString());
             }
             vm.UpdateChipDisplay(new() { ErrorMessage = "read error" });
             test($"{theme} stale count", !vm.ShowAlertBanner && vm.ChipCountDetail == "read error");

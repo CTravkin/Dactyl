@@ -33,12 +33,22 @@ public sealed class BiometricDeviceInfo
     public string DisplayName { get; init; } = T("UnknownReader");
     public string DevicePath { get; init; } = string.Empty;
     public string InstanceId { get; init; } = string.Empty;
-    public string HardwareId { get; init; } = string.Empty;
+    public string[] HardwareIds { get; init; } = [];
+    public string InstanceLabel
+    {
+        get
+        {
+            var parts = InstanceId.Split('\\');
+            return parts.Length == 3 && parts[2].Length > 0 && !string.IsNullOrEmpty(VidPid) &&
+                parts[1].Contains(VidPid, StringComparison.OrdinalIgnoreCase) ? parts[2] : InstanceId;
+        }
+    }
     public string VidPid { get; init; } = string.Empty;
-    public string SerialNumber { get; init; } = "—";
     public string Manufacturer { get; init; } = "—";
     public string DriverProvider { get; init; } = "—";
     public string DriverVersion { get; init; } = "—";
+    public DateTime? DriverDate { get; init; }
+    public string DriverLabel => DriverDate is { } date ? $"{DriverVersion}, {date:d}" : DriverVersion;
     public string DriverInf { get; init; } = "—";
     public uint? WinBioUnitId { get; set; }
     public string FirmwareVersion { get; set; } = "—";
@@ -84,11 +94,13 @@ public sealed class IoctlResult
 public sealed class ChipCountResult
 {
     public bool Success { get; init; }
-    public int? RecordCount { get; init; }
+    public string VidPid { get; init; } = string.Empty;
+    public int? ReportedCount => Success && Response is { Success: true } ?
+        Services.SynapticsIoctls.ReportedCount(VidPid, DriverVersion, Response.OutputBytes, Response.BytesReturned) : null;
     public IoctlResult? Response { get; init; }
     public string DriverVersion { get; init; } = string.Empty;
     public string RawHex => Response?.OutputHex ?? string.Empty;
-    public string Summary => Response == null ? string.Empty :
+    public string Summary => ReportedCount is int count ? F("DriverCount", count) : Response == null ? string.Empty :
         Services.SynapticsIoctls.DescribeCountResponse(Response.OutputBytes, Response.BytesReturned, DriverVersion);
     public string ErrorMessage { get; init; } = string.Empty;
 }

@@ -46,6 +46,12 @@ public static class SetupApiNative
     }
 
     // DEVPKEY_Device_DriverVersion, DriverProvider, DriverInfPath, DriverDesc
+    public static readonly DEVPROPKEY DEVPKEY_Device_DriverDate = new()
+    {
+        fmtid = new Guid("A8B865DD-2E3D-4094-AD97-E593A70C75D6"),
+        pid = 2
+    };
+
     public static readonly DEVPROPKEY DEVPKEY_Device_DriverVersion = new()
     {
         fmtid = new Guid("A8B865DD-2E3D-4094-AD97-E593A70C75D6"),

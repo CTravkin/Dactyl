@@ -102,6 +102,18 @@ public static class SynapticsIoctls
 
     // Für die herstellerspezifische Antwort liegt kein bestätigtes Zählerformat vor.
     // Weder die Position des Zählers noch die Bedeutung von 0 sind durch WBDI festgelegt.
+    // On VeriMark IT with 6.0.20.1123, adding and removing one enrollment
+    // changed the two little-endian words from (4,0) to (5,0) and back.
+    // Neither an all-zero response nor the erase result was validated.
+    internal static int? ReportedCount(string vidPid, string version, byte[] bytes, uint length)
+    {
+        if (vidPid != "VID_047D&PID_8054" || version != "6.0.20.1123" ||
+            length != STANDARD_RESPONSE_SIZE || bytes.Length != length || BitConverter.ToUInt32(bytes, 4) != 0)
+            return null;
+        int count = BitConverter.ToInt32(bytes);
+        return count is >= 1 and <= 10 ? count : null;
+    }
+
     public static string DescribeCountResponse(byte[] bytes, uint length, string driverVersion)
     {
         if (length != STANDARD_RESPONSE_SIZE || bytes.Length != length)
