@@ -20,7 +20,7 @@ Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeit
 - In der Regel wird der Treiber auch automatisch über Windows Update (bzw. *Optionale Updates → Synaptics Incorporated – Biometric*) installiert.
 
 ## Build, Versionsverwaltung & Sicherheit
-- Die Projektdatei enthält die Version `X.Y.Z` und die fortlaufende Buildnummer. Fehlerkorrekturen erhöhen `Z`. Der erste Fork-Build ist `1.2.1 (11)` nach zehn Commits im Originalprojekt. Tags bleiben dreiteilig (`v1.2.1`)
+- Die Projektdatei enthält die Version `X.Y.Z` und die fortlaufende Buildnummer. Fehlerkorrekturen erhöhen `Z`. Der erste Fork-Build ist `1.2.1 (11)` nach zehn Commits im Originalprojekt. Tags dieses Forks haben drei Teile und kein Präfix (`1.2.1`)
 - Lokal mit .NET 8 SDK bauen und ohne Gerätezugriff testen
 
 ```powershell
