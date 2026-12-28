@@ -5,9 +5,13 @@ namespace BioKeyReset.Services;
 // WUA exposes the driver date separately. Keep the original title, which normally
 // includes the version, instead of deriving a version from the date or sorting it.
 public sealed record DriverOffer(string Id, int Revision, string HardwareId, string Title,
-    DateTime Date, string Terms, bool Interactive)
+    DateTime? Date, string Terms, bool Interactive)
 {
-    public string Description => $"{Title} · {Date:d}";
+    public string Description => Date is { } date ? $"{Title} · {date:d}" : Title;
+    public string? Version => System.Text.RegularExpressions.Regex.Match(Title,
+        @"(?<![\d.])\d+\.\d+\.\d+\.\d+(?![\d.])$") is { Success: true } match ? match.Value : null;
+    public string Label => Version == null ? Description : Date is { } date ? $"{Version}, {date:d}" : Version;
+    public bool MissingTerms { get; init; }
 }
 
 internal sealed record DriverSearchResult(DriverOffer[] Offers, bool Partial, int? Warning)
@@ -80,12 +84,20 @@ internal sealed class DriverUpdateService
             string? id = update.DriverHardwareID;
             if (!Matches(device, id)) continue;
             dynamic identity = update.Identity;
-            string terms = update.EulaAccepted ? "" : (string)update.EulaText;
-            if (!update.EulaAccepted && string.IsNullOrWhiteSpace(terms))
-                throw new InvalidOperationException(T("TermsMissing"));
+            bool needsTerms = !update.EulaAccepted;
+            string terms = "";
+            if (needsTerms)
+            {
+                try { terms = (string?)update.EulaText ?? ""; }
+                catch (System.Runtime.InteropServices.COMException) { }
+            }
+            DateTime? date;
+            try { date = (DateTime?)update.DriverVerDate; }
+            catch (System.Runtime.InteropServices.COMException) { date = null; }
             var offer = new DriverOffer((string)identity.UpdateID, (int)identity.RevisionNumber,
-                id!, (string)update.Title, (DateTime)update.DriverVerDate, terms,
-                (bool)update.InstallationBehavior.CanRequestUserInput);
+                id!, (string)update.Title, date, terms,
+                (bool)update.InstallationBehavior.CanRequestUserInput)
+                { MissingTerms = needsTerms && string.IsNullOrWhiteSpace(terms) };
             items.Add((offer, (object)update));
         }
         return (items, code == SucceededWithErrors, warning);
@@ -100,13 +112,16 @@ internal sealed class DriverUpdateService
     }
 
     // The caller has already shown the exact title, date, device and any terms.
-    internal bool Install(BiometricDeviceInfo device, DriverOffer selected)
+    internal bool Install(BiometricDeviceInfo device, DriverOffer selected, Action<string>? progress = null)
     {
         _check(device);
+        if (selected.MissingTerms) throw new InvalidOperationException(T("TermsMissing"));
         if (selected.Interactive || !Matches(device, selected.HardwareId))
             throw new InvalidOperationException(T("OfferChanged"));
         object sessionObject = Session();
-        var candidates = Candidates(sessionObject, device, selected).items.Where(c => c.offer == selected).ToArray();
+        var available = Candidates(sessionObject, device, selected).items;
+        if (available.Any(c => c.offer.MissingTerms)) throw new InvalidOperationException(T("TermsMissing"));
+        var candidates = available.Where(c => c.offer == selected).ToArray();
         if (candidates.Length != 1) throw new InvalidOperationException(T("OfferChanged"));
         dynamic session = sessionObject;
         dynamic update = candidates[0].update;
@@ -118,6 +133,7 @@ internal sealed class DriverUpdateService
         collection.Add(update);
         if (!update.IsDownloaded)
         {
+            progress?.Invoke("Downloading");
             dynamic downloader = session.CreateUpdateDownloader();
             downloader.Updates = collection;
             RequireSuccess((object)downloader.Download(), "DownloadFailed");
@@ -127,6 +143,7 @@ internal sealed class DriverUpdateService
         _check(device);
         installer.Updates = collection;
         installer.AllowSourcePrompts = false;
+        progress?.Invoke("InstallDriver");
         dynamic result = installer.Install();
         RequireSuccess((object)result, "InstallFailed");
         return (bool)result.RebootRequired;

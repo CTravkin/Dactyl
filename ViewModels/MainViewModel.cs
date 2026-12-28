@@ -62,8 +62,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _chipCountText = "—";
     private string _chipCountDetail = T("Unread");
     private Brush _chipCountBrush = new SolidColorBrush(Color.FromRgb(0x9A, 0xA8, 0xBC));
-    private string _alertBannerText = string.Empty;
-    private bool _showAlertBanner;
+    private string _toastText = string.Empty;
+    private bool _showToast;
     private bool _isExpertConfirmed;
     private string _expertConfirmText = string.Empty;
     private string _identifyStatusText = string.Empty;
@@ -112,7 +112,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
             else if (_scanCanceled) IdentifyStatusText = T("Canceled");
-            if (_warningKey != null) AlertBannerText = T(_warningKey);
+            if (_warningKey != null) ToastText = T(_warningKey);
             if (_chip != null) UpdateChipDisplay(_chip, logError: false);
             else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
             System.Windows.Data.CollectionViewSource.GetDefaultView(EnrolledFingers).Refresh();
@@ -126,7 +126,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             Log(LogLevel.Warning, ex.Message);
-            MessageBox.Show(T("SaveError"), "BioKey Reset", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Toast("SaveError");
         }
     }
 
@@ -186,8 +186,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(HasDevice));
                 OnPropertyChanged(nameof(ReaderName));
                 OnPropertyChanged(nameof(SupportsSyna123));
-                OnPropertyChanged(nameof(CompatibilityBadgeText));
-                OnPropertyChanged(nameof(CompatibilityBadgeBrush));
+                if (!RestartingSensor || value == null) SetNotice(Area.Sensor, null);
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -259,9 +258,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     internal void SetServiceStatus(uint state, string text)
     {
-        WbioStatusText = text;
+        if (state is not (AdvApi32Native.SERVICE_STOPPED or AdvApi32Native.SERVICE_RUNNING or
+            AdvApi32Native.SERVICE_START_PENDING or AdvApi32Native.SERVICE_STOP_PENDING)) state = 0;
+        WbioStatusText = state == 0 ? T("Unknown") : text;
+        OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
+        if (!ManagingService) SetNotice(Area.Service, null);
+        OnPropertyChanged(nameof(ServiceHint));
+        OnPropertyChanged(nameof(ServiceRunning));
         OnPropertyChanged(nameof(HasServiceAction));
         OnPropertyChanged(nameof(ServiceActionText));
         CommandManager.InvalidateRequerySuggested();
@@ -271,18 +276,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         var expected = _serviceState;
         RefreshServiceStatus();
-        if (expected != _serviceState || !ServiceCommand.CanExecute(null)) return;
+        if (expected != _serviceState)
+        {
+            Feedback(Area.Service, "ServiceChanged", true);
+            return;
+        }
+        if (!ServiceCommand.CanExecute(null)) return;
 
         bool restart = expected == AdvApi32Native.SERVICE_RUNNING;
-        await RunAsync(ServiceActionText, async () =>
+        if (restart && !ConfirmationDialog.Restart(null)) return;
+        var key = restart ? "RestartService" : "StartService";
+        await RunAsync(T(key), async () =>
         {
-            if (restart && new ConfirmationDialog(WbioServiceController.ServiceName, T("Service"), T("ServicePrompt"))
-                { Owner = Application.Current.MainWindow }.ShowDialog() != true) return;
-
+            SetNotice(Area.Service, key);
             await Task.Run(() => _wbioController.StartOrRestart(expected));
-            Log(LogLevel.Success, T(restart ? "ServiceRestarted" : "ServiceStarted"));
             await RefreshAfterOperationAsync();
-        });
+            Feedback(Area.Service, restart ? "ServiceRestarted" : "ServiceStarted");
+        }, area: Area.Service);
     }
 
     public string WindowsHelloCountText
@@ -309,16 +319,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set => SetField(ref _chipCountBrush, value);
     }
 
-    public string AlertBannerText
+    public string ToastText
     {
-        get => _alertBannerText;
-        private set => SetField(ref _alertBannerText, value);
+        get => _toastText;
+        private set => SetField(ref _toastText, value);
     }
 
-    public bool ShowAlertBanner
+    public bool ShowToast
     {
-        get => _showAlertBanner;
-        private set => SetField(ref _showAlertBanner, value);
+        get => _showToast;
+        private set => SetField(ref _showToast, value);
     }
 
     public bool IsExpertConfirmed
@@ -355,20 +365,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public string CompatibilityBadgeText => SelectedDevice switch
-    {
-        null => T("NoDevice"),
-        { SupportsSyna123Ioctls: true } => "VeriMark IT",
-        _ => T("WinBioOnly")
-    };
-
-    public Brush CompatibilityBadgeBrush => SelectedDevice switch
-    {
-        null => new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)),
-        { SupportsSyna123Ioctls: true } => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
-        _ => new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B))
-    };
-
     public ICommand ServiceCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand DeepCheckChipCommand { get; }
@@ -398,13 +394,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AccountName = id.Name;
         IsAdmin = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
 
+        DismissCommand = new RelayCommand(_ => Dismiss());
         InitializeDriverCommands();
         ServiceCommand = new RelayCommand(async _ => await ManageServiceAsync(),
             _ => IsIdle && IsAdmin && HasServiceAction);
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         DeepCheckChipCommand = DeviceCommand("ReadStorage", QueryChipCountAsync, () => CanUseVendor);
         EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
-        SoftResetCommand = DeviceCommand("SoftTitle", SoftResetAsync, () => CanUseDevice);
+        SoftResetCommand = new RelayCommand(async _ =>
+        {
+            if (SelectedDevice is { } device && ConfirmationDialog.Restart(device))
+                await RunAsync(T("SoftTitle"), () => SoftResetAsync(device), area: Area.Sensor);
+        }, _ => CanUseDevice);
         ResetOwnershipCommand = DeviceCommand("Ownership", ResetOwnershipAsync, () => CanRunOwnershipReset);
         DeleteFingerCommand = new RelayCommand(async p =>
         {
@@ -445,10 +446,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IsIdle && _enrollmentsKnown && parameter is EnrolledFingerItem item && EnrolledFingers.Contains(item) &&
         item.UnitId == SelectedDevice?.WinBioUnitId && item.IsCurrentUser && WinBioNative.IsFingerSlot(item.SubFactor);
 
-    internal async Task RunAsync(string title, Func<Task> operation, bool notify = true)
+    internal async Task RunAsync(string title, Func<Task> operation, Area area = Area.General)
     {
         if (!IsIdle) return;
-        SetBusy(true, title + "…");
+        _operation = area;
+        SetBusy(true, area == Area.General ? title + "…" : title);
+        OperationChanged();
         try
         {
             await operation();
@@ -457,26 +460,27 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             ClearEnrollments();
             ClearChip();
-            ShowWarning($"{title} – {ex.Message}");
-            if (notify)
+            if (area != Area.General) OverviewFailure(area, ex);
+            else
+            {
+                Log(LogLevel.Error, ex.Message);
                 MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         finally
         {
             // WinBio kann WbioSrvc bei Bedarf starten. Erst danach den Status anzeigen.
             RefreshServiceStatus();
             SetBusy(false, string.Empty);
+            _operation = Area.General;
+            OperationChanged();
         }
     }
 
-    private void ShowWarningKey(string key) => ShowWarning(T(key), key);
-
-    private void ShowWarning(string text, string? key = null)
+    private void ShowWarningKey(string key)
     {
-        _warningKey = key;
-        AlertBannerText = text;
-        ShowAlertBanner = true;
-        Log(LogLevel.Warning, text);
+        Log(LogLevel.Warning, T(key));
+        Toast(key);
     }
 
     private void ClearEnrollments()
@@ -498,7 +502,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ChipCountBrush = Brushes.Gray;
     }
 
-    public Task RefreshAllAsync() => RunAsync(T("Refresh"), RefreshAsync, notify: false);
+    public Task RefreshAllAsync() => RunAsync(T("Refreshing"), RefreshAsync, area: Area.Refresh);
 
     private Task RefreshAsync() => RefreshAsync(false);
 
@@ -506,18 +510,28 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         var previous = SelectedDevice;
         ReaderModel = "—";
-        DriverOffers.Clear();
-        SetDriverStatus(null);
-        SelectedDevice = null;
+        ClearOffers();
+        HelloError = false;
+        if (_operation == Area.Refresh)
+        {
+            SetNotice(Area.Service, null);
+            Dismiss();
+        }
         ClearEnrollments();
         ClearChip();
         IsExpertConfirmed = false;
         ExpertConfirmText = string.Empty;
-        _warningKey = null;
-        ShowAlertBanner = false;
-        AlertBannerText = string.Empty;
         Devices.Clear();
-        var readers = await Task.Run(_discovery.EnumerateReaders);
+        _hello = await Task.Run(HelloSettings.Read);
+        foreach (var field in new[] { nameof(Build), nameof(WindowsEdition), nameof(Biometrics), nameof(BiometricsHint),
+            nameof(Logon), nameof(LogonHint), nameof(Ess), nameof(EssHint) }) OnPropertyChanged(field);
+        List<BiometricDeviceInfo> readers;
+        try { readers = await Task.Run(_discovery.EnumerateReaders); }
+        catch
+        {
+            SelectedDevice = null;
+            throw;
+        }
         foreach (var reader in readers) Devices.Add(reader);
         var device = previous is null ? readers.FirstOrDefault()
             : readers.SingleOrDefault(d => driverChanged
@@ -525,7 +539,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 : DeviceDiscoveryService.SameReader(previous, d));
         if (device is null)
         {
-            ShowWarningKey(readers.Count == 0 ? "NoReader" : "ReaderGone");
+            SelectedDevice = null;
+            ShowWarningKey(readers.Count > 0 ? "ReaderChanged" : previous == null ? "NoReader" : "Disconnected");
             return;
         }
 
@@ -543,7 +558,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         if (unit is null)
         {
-            ShowWarningKey("NoUnit");
+            if (IsOverviewPage && (InView?.Invoke(Area.Hello) ?? true)) HelloError = true;
+            else ShowWarningKey("NoUnit");
             return;
         }
 
@@ -611,10 +627,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task SoftResetAsync(BiometricDeviceInfo device)
     {
-        if (!Confirm(device, T("SoftTitle"), $"{ServiceNotice}\n\n{T("RestartPrompt")}")) return;
+        SetNotice(Area.Sensor, "SoftTitle");
         await Task.Run(() => _ioctl.SoftResetSensor(device));
-        ReportResult(T("SoftTitle"), T("Restarted"), true);
         await RefreshAfterOperationAsync();
+        Feedback(Area.Sensor, "Restarted");
     }
 
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
@@ -658,7 +674,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ShowWarning($"{T("RefreshError")} {ex.Message}");
+            Log(LogLevel.Warning, ex.Message);
+            Toast("RefreshError");
         }
     }
 

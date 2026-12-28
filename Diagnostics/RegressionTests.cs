@@ -164,6 +164,7 @@ internal static class RegressionTests
                     System.Text.Json.JsonSerializer.Serialize(settings)));
             var vm = (MainViewModel)window.DataContext;
             LocalizationTests.CheckWindow(window, vm, () => saved, test);
+            OverviewTests.Run(window, vm, test);
             using var identity = WindowsIdentity.GetCurrent();
             test($"{theme} account", vm.AccountName == identity.Name && window.AccountLabel.Text == identity.Name);
             foreach (uint state in new[] { AdvApi32Native.SERVICE_STOPPED, AdvApi32Native.SERVICE_RUNNING,
@@ -193,12 +194,12 @@ internal static class RegressionTests
                 if (i != 2 && i != 9) continue;
                 int count = i == 2 ? 5 : 10;
                 vm.UpdateChipDisplay(Counter(count));
-                test($"{theme} scopes {i + 1}/{count}", !vm.ShowAlertBanner && vm.ChipCountText == count.ToString());
+                test($"{theme} scopes {i + 1}/{count}", !vm.ShowToast && vm.ChipCountText == count.ToString());
             }
             vm.UpdateChipDisplay(new() { ErrorMessage = "read error" });
-            test($"{theme} stale count", !vm.ShowAlertBanner && vm.ChipCountDetail == "read error");
-            var failed = vm.RunAsync("Test", () => throw new InvalidOperationException("open"), false);
-            test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.AlertBannerText.Contains("open") &&
+            test($"{theme} stale count", !vm.ShowToast && vm.ChipCountDetail == "read error");
+            var failed = vm.RunAsync("Test", () => throw new InvalidOperationException("open"), area: MainViewModel.Area.Refresh);
+            test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.ToastText == T("ActionFailed") && vm.Logs.Any(entry => entry.Message.Contains("open")) &&
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
             test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText.Contains("identify"));

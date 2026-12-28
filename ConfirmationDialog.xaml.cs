@@ -1,5 +1,6 @@
 using System.Windows;
 using BioKeyReset.Models;
+using BioKeyReset.Services;
 
 namespace BioKeyReset;
 
@@ -16,6 +17,56 @@ public partial class ConfirmationDialog : Window
         Title = title;
         Reader.Text = subject;
         Prompt.Text = message;
+    }
+
+    private void SetAction(string key)
+    {
+        Decline.Content = T("Cancel");
+        Accept.Content = T(key);
+        Decline.Style = (Style)FindResource("SecondaryButton");
+        Accept.Style = (Style)FindResource("PrimaryButton");
+    }
+
+    internal static ConfirmationDialog RestartDialog(BiometricDeviceInfo? device)
+    {
+        bool service = device == null;
+        var dialog = new ConfirmationDialog(device?.DisplayName ?? "",
+            T(service ? "RestartService" : "SoftTitle"), T(service ? "ServicePrompt" : "RestartPrompt"));
+        if (service)
+        {
+            dialog.Reader.Visibility = Visibility.Collapsed;
+            dialog.Warning.Margin = new Thickness(0);
+        }
+        dialog.SetAction("ServiceRestart");
+        return dialog;
+    }
+
+    internal static bool Restart(BiometricDeviceInfo? device) => RestartDialog(device).Confirm();
+
+    internal static ConfirmationDialog InstallDialog(BiometricDeviceInfo device, DriverOffer offer)
+    {
+        var dialog = new ConfirmationDialog(device.DisplayName, T("InstallDriver"), T("InstallPrompt"));
+        dialog.SetAction("Install");
+        dialog.Versions.Visibility = Visibility.Visible;
+        dialog.CurrentVersion.Text = F("CurrentVersion", device.DriverLabel);
+        dialog.NextVersion.Text = F("NextVersion", offer.Label);
+        if (offer.Version == null) dialog.Package.Visibility = Visibility.Collapsed;
+        else dialog.Package.Text = offer.Title;
+        if (offer.Terms.Length > 0)
+        {
+            dialog.Agreement.Visibility = Visibility.Visible;
+            dialog.Terms.Text = offer.Terms;
+        }
+        return dialog;
+    }
+
+    internal static bool Install(BiometricDeviceInfo device, DriverOffer offer) =>
+        !offer.MissingTerms && InstallDialog(device, offer).Confirm();
+
+    private bool Confirm()
+    {
+        Owner = Application.Current.MainWindow;
+        return ShowDialog() == true;
     }
 
     private void OnAccept(object sender, RoutedEventArgs e) => DialogResult = true;

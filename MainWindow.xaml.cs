@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel(settings, mode => ThemeService.ApplyTheme(mode, this), save);
         DataContext = _vm;
+        _vm.InView = IsInView;
 
         _vm.Logs.CollectionChanged += OnLogsChanged;
 
@@ -54,6 +55,20 @@ public partial class MainWindow : Window
             _closeRequested = false;
             Dispatcher.BeginInvoke(Close);
         };
+    }
+
+    private bool IsInView(MainViewModel.Area area)
+    {
+        FrameworkElement target = area switch
+        {
+            MainViewModel.Area.Service => ServiceBadge,
+            MainViewModel.Area.Sensor => SensorMessage,
+            MainViewModel.Area.Driver => DriverPanel,
+            _ => HelloCount
+        };
+        if (!target.IsVisible || WindowState == WindowState.Minimized) return false;
+        var bounds = target.TransformToAncestor(OverviewScroll).TransformBounds(new Rect(target.RenderSize));
+        return bounds.Top >= 0 && bounds.Bottom <= OverviewScroll.ActualHeight;
     }
 
     private bool _closeRequested;

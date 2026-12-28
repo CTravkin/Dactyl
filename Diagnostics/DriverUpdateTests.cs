@@ -32,7 +32,7 @@ internal static class DriverUpdateTests
         }, _ => checks++);
         var offer = service.Search(reader).Offers.Single();
         test("Only matching WUA offer", session.Online && session.Criteria.Contains("Type='Driver'") &&
-            offer.Title.EndsWith("6.0.25.1123") && offer.Date.Year == 2024 && offer.Terms == "terms" &&
+            offer.Title.EndsWith("6.0.25.1123") && offer.Date?.Year == 2024 && offer.Terms == "terms" &&
             !session.Candidate.EulaAccepted && session.Downloads == 0 && session.Installs == 0);
         bool Blocked(DriverOffer changed)
         {
@@ -42,6 +42,13 @@ internal static class DriverUpdateTests
         test("Driver offer binding", Blocked(offer with { Id = Guid.Empty.ToString() }) &&
             Blocked(offer with { Revision = 2 }) && Blocked(offer with { Terms = "" }) &&
             Blocked(offer with { Interactive = true }) && Blocked(offer with { Title = "changed" }));
+        test("Date optional and publisher title retained", (offer with { Date = null }).Label == "6.0.25.1123" &&
+            (offer with { Title = "Fingerprint reader", Date = null }).Label == "Fingerprint reader");
+        session.Candidate.EulaText = "";
+        var missingTerms = service.Search(reader).Offers.Single();
+        test("Missing terms visible but not accepted", missingTerms.MissingTerms && Blocked(missingTerms) &&
+            session.Downloads == 0 && !session.Candidate.EulaAccepted);
+        session.Candidate.EulaText = "terms";
         session.IsBusy = true;
         test("Driver installer busy", Blocked(offer) && session.Downloads == 0);
         session.IsBusy = false;
@@ -50,9 +57,11 @@ internal static class DriverUpdateTests
         session.FailDownload = false;
         offer = service.Search(reader).Offers.Single();
         checks = 0;
-        test("Selected driver only", service.Install(reader, offer) && session.Downloads == 2 &&
+        var phases = new List<string>();
+        test("Selected driver only", service.Install(reader, offer, phases.Add) && session.Downloads == 2 &&
             session.Installs == 1 && session.Updates.Single() == session.Candidate && session.Candidate.EulaAccepted &&
             !session.Online && session.Criteria.Contains(offer.Id) && checks == 2);
+        test("Separate download and install", phases.SequenceEqual(new[] { "Downloading", "InstallDriver" }));
         const int tlsError = unchecked((int)0x80072F8F);
         session.SearchCode = 3;
         var partial = service.Search(reader);
@@ -102,7 +111,7 @@ internal static class DriverUpdateTests
         public int Type => 2;
         public bool IsDownloaded { get; set; }
         public bool EulaAccepted { get; private set; }
-        public string EulaText => "terms";
+        public string EulaText { get; set; } = "terms";
         public void AcceptEula() => EulaAccepted = true;
     }
 

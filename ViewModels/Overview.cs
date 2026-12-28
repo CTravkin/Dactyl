@@ -1,0 +1,141 @@
+using System.Windows.Input;
+using BioKeyReset.Native;
+using BioKeyReset.Models;
+using BioKeyReset.Services;
+
+namespace BioKeyReset.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    private HelloSettings _hello = new("—", "—", default, default, default);
+    public string Rights => T(IsAdmin ? "Administrator" : "Standard");
+    public string Build => _hello.Build;
+    public string WindowsEdition => _hello.Windows;
+    public string Biometrics => _hello.Biometrics.Value;
+    public string BiometricsHint => _hello.Biometrics.Hint("BiometricsTip");
+    public string Logon => _hello.Logon.Value;
+    public string LogonHint => _hello.Logon.Hint("LogonTip");
+    public string Ess => _hello.Ess.Value;
+    public string EssHint => _hello.Ess.Hint("EssTip");
+
+    internal enum Area { General, Refresh, Service, Sensor, Driver, Hello }
+    internal Func<Area, bool>? InView { get; set; }
+    private Area _operation;
+    private string? _serviceMessage, _sensorMessage;
+    private int _serviceRevision, _sensorRevision, _toastRevision;
+    private bool _serviceError, _sensorError;
+    public bool BusyOverlay => IsBusy && _operation == Area.General;
+    public bool Refreshing => _operation == Area.Refresh;
+    public string RefreshText => T(Refreshing ? "Refreshing" : "Refresh");
+    public bool ManagingService => _operation == Area.Service;
+    public bool RestartingSensor => _operation == Area.Sensor;
+    public bool ServiceRunning => _serviceMessage == null && _serviceState == AdvApi32Native.SERVICE_RUNNING;
+    public bool ServiceError => _serviceError;
+    public bool SensorError => _sensorError;
+    public string ServiceText => _serviceMessage == null ? WbioStatusText : T(_serviceMessage);
+    public string? ServiceHint => _serviceMessage == null && _serviceState == 0 ? T("UnknownState") : null;
+    public string SensorText => T(_sensorMessage ?? "SoftDetail");
+    public ICommand DismissCommand { get; private set; } = null!;
+    public bool ToastWarning { get; private set; }
+
+    internal void Toast(string key, bool warning = true)
+    {
+        if (ShowToast && ToastWarning && !warning) return;
+        _warningKey = key;
+        ToastWarning = warning;
+        OnPropertyChanged(nameof(ToastWarning));
+        ToastText = T(key);
+        ShowToast = true;
+        _ = ExpireAsync(Area.General, ++_toastRevision);
+    }
+
+    private void Dismiss()
+    {
+        _toastRevision++;
+        _warningKey = null;
+        ShowToast = false;
+        ToastText = "";
+    }
+
+    private async Task ExpireAsync(Area area, int revision)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(7));
+        if (area == Area.General && revision == _toastRevision) Dismiss();
+        else if (area == Area.Service && revision == _serviceRevision) SetNotice(area, null);
+        else if (area == Area.Sensor && revision == _sensorRevision) SetNotice(area, null);
+    }
+
+    private int SetNotice(Area area, string? key, bool error = false)
+    {
+        if (area == Area.Service)
+        {
+            _serviceMessage = key;
+            _serviceError = error;
+            OnPropertyChanged(nameof(ServiceText));
+            OnPropertyChanged(nameof(ServiceRunning));
+            OnPropertyChanged(nameof(ServiceHint));
+            OnPropertyChanged(nameof(ServiceError));
+            return ++_serviceRevision;
+        }
+        _sensorMessage = key;
+        _sensorError = error;
+        OnPropertyChanged(nameof(SensorText));
+        OnPropertyChanged(nameof(SensorError));
+        return ++_sensorRevision;
+    }
+
+    internal void Feedback(Area area, string key, bool error = false)
+    {
+        Log(error ? LogLevel.Warning : LogLevel.Success, T(key));
+        bool visible = IsOverviewPage && (area != Area.Sensor || HasDevice) &&
+            (InView?.Invoke(area) ?? true);
+        if (!visible)
+        {
+            SetNotice(area, null);
+            Toast(key, error);
+            return;
+        }
+        int revision = SetNotice(area, key, error);
+        if (!error) _ = ExpireAsync(area, revision);
+    }
+
+    private void OperationChanged()
+    {
+        DriverChanged();
+        foreach (string name in new[] { nameof(BusyOverlay), nameof(Refreshing), nameof(RefreshText),
+            nameof(ManagingService), nameof(RestartingSensor) }) OnPropertyChanged(name);
+    }
+
+    private void OverviewFailure(Area area, Exception ex)
+    {
+        Log(LogLevel.Error, ex.Message);
+        if (ex.Message == T("ReaderChanged") || ex.Message.StartsWith(T("Disconnected"), StringComparison.Ordinal))
+        {
+            SelectedDevice = null;
+            ClearEnrollments();
+            ClearChip();
+            Toast(ex.Message == T("ReaderChanged") ? "ReaderChanged" : "Disconnected");
+            return;
+        }
+        if (area == Area.Refresh)
+        {
+            if (HasDevice && IsOverviewPage && (InView?.Invoke(Area.Hello) ?? true))
+                HelloError = true;
+            else Toast(HasDevice ? "ListFailed" : "ActionFailed");
+            return;
+        }
+        if (area == Area.Service || area == Area.Sensor)
+        {
+            string[] reasons = ["RestoreFailed", "ServiceChanged", "ServiceBusy", "StartTimeout", "StopTimeout",
+                "Denied", "InUse", "NotReady", "Unsupported", "BadReset", "OpenDevice"];
+            string key = reasons.FirstOrDefault(k => ex.Message.Contains(T(k), StringComparison.Ordinal))
+                ?? (area == Area.Sensor ? "SensorFailed" : _serviceMessage == "RestartService" ? "RestartFailed" : "ServiceFailed");
+            Feedback(area, key, true);
+            return;
+        }
+        Toast("ActionFailed");
+    }
+
+    private bool _helloError;
+    public bool HelloError { get => _helloError; private set => SetField(ref _helloError, value); }
+}

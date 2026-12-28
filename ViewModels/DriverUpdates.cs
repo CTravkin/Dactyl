@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using System.Windows.Input;
 using BioKeyReset.Models;
 using BioKeyReset.Services;
@@ -11,20 +10,66 @@ public sealed partial class MainViewModel
     private readonly DriverUpdateService _driverUpdates = new();
     private bool _checkingDrivers;
     private string? _driverStatusKey;
-    private string _driverError = "";
+    private DriverOffer? _offer;
 
     public ICommand CheckDriversCommand { get; private set; } = null!;
     public ICommand InstallDriverCommand { get; private set; } = null!;
     public ObservableCollection<DriverOffer> DriverOffers { get; } = new();
-    public bool HasDriverStatus => _driverStatusKey != null;
-    public string DriverStatus => _driverStatusKey == null ? "" : T(_driverStatusKey) + _driverError;
+    public DriverOffer? Offer
+    {
+        get => _offer;
+        set
+        {
+            if (SetField(ref _offer, value)) DriverChanged();
+        }
+    }
 
-    private void SetDriverStatus(string? key, string error = "")
+    public bool DriverWorking => _checkingDrivers || _operation == Area.Driver;
+    public bool MultipleOffers => DriverOffers.Count > 1;
+    public bool CanShowCheck => !CanShowInstall;
+    public bool CanShowInstall => Offer != null && !DriverWorking;
+    public bool HasDriverStatus => DriverStatus.Length > 0;
+    public string DriverAction => DriverWorking && _driverStatusKey != null ? T(_driverStatusKey) : T("CheckUpdates");
+    public string DriverStatus
+    {
+        get
+        {
+            if (DriverWorking || _driverStatusKey == null) return "";
+            if (Offer == null) return T(_driverStatusKey);
+            var detail = Offer.MissingTerms ? T("TermsMissing") : Offer.Interactive ? T("Interactive") :
+                _driverStatusKey == "PartialOffers" ? T("PartialOffers") : "";
+            if (MultipleOffers) return detail;
+            return detail == "" ? Offer.Label : Offer.Label + Environment.NewLine + detail;
+        }
+    }
+
+    private void DriverChanged()
+    {
+        foreach (string property in new[] { nameof(DriverStatus), nameof(HasDriverStatus), nameof(DriverWorking),
+            nameof(DriverAction), nameof(CanShowCheck), nameof(CanShowInstall), nameof(MultipleOffers) }) OnPropertyChanged(property);
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void SetDriverStatus(string? key)
     {
         _driverStatusKey = key;
-        _driverError = error;
-        OnPropertyChanged(nameof(DriverStatus));
-        OnPropertyChanged(nameof(HasDriverStatus));
+        DriverChanged();
+    }
+
+    private void ClearOffers()
+    {
+        Offer = null;
+        DriverOffers.Clear();
+        if (!_checkingDrivers && _operation != Area.Driver) SetDriverStatus(null);
+        else DriverChanged();
+    }
+
+    private void DriverResult(string key, bool error)
+    {
+        SetDriverStatus(key);
+        if (!HasDevice && ShowToast && ToastWarning) return;
+        if (!IsOverviewPage || !HasDevice || !(InView?.Invoke(Area.Driver) ?? true))
+            Toast(Offer?.MissingTerms == true ? "TermsMissing" : key, error || Offer?.MissingTerms == true);
     }
 
     private void InitializeDriverCommands()
@@ -38,7 +83,7 @@ public sealed partial class MainViewModel
         {
             if (p is DriverOffer offer && SelectedDevice is { } device)
                 await InstallDriverAsync(device, offer);
-        }, p => CanUseDevice && !_checkingDrivers && p is DriverOffer { Interactive: false } offer &&
+        }, p => CanUseDevice && !_checkingDrivers && p is DriverOffer { Interactive: false, MissingTerms: false } offer &&
             DriverOffers.Contains(offer));
     }
 
@@ -46,7 +91,7 @@ public sealed partial class MainViewModel
     {
         _checkingDrivers = true;
         CommandManager.InvalidateRequerySuggested();
-        DriverOffers.Clear();
+        ClearOffers();
         SetDriverStatus("Checking");
         try
         {
@@ -61,19 +106,22 @@ public sealed partial class MainViewModel
                 });
             if (!ReferenceEquals(device, SelectedDevice)) return;
             foreach (var offer in result.Offers) DriverOffers.Add(offer);
-            SetDriverStatus(result.StatusKey);
+            Offer = DriverOffers.FirstOrDefault();
+            DriverResult(result.StatusKey, result.Partial);
             if (result.Partial) LogPartialSearch(result);
         }
         catch (Exception ex)
         {
             if (!ReferenceEquals(device, SelectedDevice)) return;
-            SetDriverStatus("SearchFailed", $" (0x{ex.HResult:X8})");
-            Log(LogLevel.Warning, DriverStatus);
+            Log(LogLevel.Warning, $"{T("SearchFailed")} (0x{ex.HResult:X8})");
+            if (ex.Message == T("ReaderChanged")) OverviewFailure(Area.Driver, ex);
+            else DriverResult("SearchFailed", true);
         }
         finally
         {
             _checkingDrivers = false;
-            CommandManager.InvalidateRequerySuggested();
+            if (!ReferenceEquals(device, SelectedDevice)) _driverStatusKey = null;
+            DriverChanged();
         }
     }
 
@@ -94,25 +142,33 @@ public sealed partial class MainViewModel
 
     private async Task InstallDriverAsync(BiometricDeviceInfo device, DriverOffer offer)
     {
-        var prompt = $"{offer.Description}\n\n{T("InstallPrompt")}";
-        if (offer.Terms.Length > 0) prompt += $"\n\n{T("AcceptTerms")}\n\n{offer.Terms}";
-        if (!Confirm(device, T("InstallDriver"), prompt)) return;
+        if (!ConfirmationDialog.Install(device, offer)) return;
         await RunAsync(T("InstallDriver"), async () =>
         {
-            DriverOffers.Clear();
-            SetDriverStatus(null);
-            bool reboot;
-            try { reboot = await Task.Run(() => _driverUpdates.Install(device, offer)); }
+            ClearOffers();
+            SetDriverStatus("Checking");
+            var progress = new Progress<string>(key =>
+            {
+                if (_operation == Area.Driver) SetDriverStatus(key);
+            });
+            string key;
+            bool failed = false;
+            try
+            {
+                bool reboot = await Task.Run(() => _driverUpdates.Install(device, offer,
+                    ((IProgress<string>)progress).Report));
+                key = reboot ? "Reboot" : "Installed";
+            }
             catch (Exception ex)
             {
-                await RefreshAfterOperationAsync();
-                var detail = ex is InvalidOperationException ? ex.Message : $"0x{ex.HResult:X8}";
-                ReportResult(T("InstallDriver"), $"{T("InstallFailed")} {detail}", false);
-                return;
+                failed = true;
+                Log(LogLevel.Error, ex.Message);
+                string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged"];
+                key = reasons.FirstOrDefault(k => ex.Message.StartsWith(T(k), StringComparison.Ordinal)) ?? "InstallFailed";
             }
-
-            await RefreshAfterOperationAsync(driverChanged: true);
-            ReportResult(T("InstallDriver"), T(reboot ? "Reboot" : "Installed"), true);
-        });
+            await RefreshAfterOperationAsync(driverChanged: !failed);
+            Log(failed ? LogLevel.Warning : LogLevel.Success, T(key));
+            DriverResult(key, failed || key == "Reboot");
+        }, area: Area.Driver);
     }
 }
