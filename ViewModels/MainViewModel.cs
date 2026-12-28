@@ -56,6 +56,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isBusy;
     private bool _isIdentifying;
     private string _busyMessage = string.Empty;
+    private uint _serviceState;
     private string _wbioStatusText = T("Unknown");
     private string _windowsHelloCountText = "—";
     private string _chipCountText = "—";
@@ -108,7 +109,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _settings.Language = choice;
             Strings.Apply(choice);
             SaveSettings();
-            WbioStatusText = _wbioController.GetStatus().text;
+            RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
             else if (_scanCanceled) IdentifyStatusText = T("Canceled");
             if (_warningKey != null) AlertBannerText = T(_warningKey);
@@ -129,7 +130,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public string ReaderId => SelectedDevice?.VidPid ?? T("NoDevice");
+    public string AccountName { get; }
     public string ReaderName => SelectedDevice?.DisplayName ?? T("NoReader");
 
     public AppThemeMode ThemeMode
@@ -181,7 +182,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (SetField(ref _selectedDevice, value))
             {
                 OnPropertyChanged(nameof(HasDevice));
-                OnPropertyChanged(nameof(ReaderId));
                 OnPropertyChanged(nameof(ReaderName));
                 OnPropertyChanged(nameof(SupportsSyna123));
                 OnPropertyChanged(nameof(CompatibilityBadgeText));
@@ -239,6 +239,48 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         get => _wbioStatusText;
         private set => SetField(ref _wbioStatusText, value);
+    }
+
+    public bool HasServiceAction => _serviceState is AdvApi32Native.SERVICE_RUNNING or AdvApi32Native.SERVICE_STOPPED;
+    public string ServiceActionText => _serviceState switch
+    {
+        AdvApi32Native.SERVICE_STOPPED => T("ServiceStart"),
+        AdvApi32Native.SERVICE_RUNNING => T("ServiceRestart"),
+        _ => string.Empty
+    };
+
+    internal void RefreshServiceStatus()
+    {
+        var status = _wbioController.GetStatus();
+        SetServiceStatus(status.ok ? status.state : 0, status.text);
+    }
+
+    internal void SetServiceStatus(uint state, string text)
+    {
+        WbioStatusText = text;
+        if (state == _serviceState) return;
+        _serviceState = state;
+        OnPropertyChanged(nameof(HasServiceAction));
+        OnPropertyChanged(nameof(ServiceActionText));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task ManageServiceAsync()
+    {
+        var expected = _serviceState;
+        RefreshServiceStatus();
+        if (expected != _serviceState || !ServiceCommand.CanExecute(null)) return;
+
+        bool restart = expected == AdvApi32Native.SERVICE_RUNNING;
+        await RunAsync(ServiceActionText, async () =>
+        {
+            if (restart && new ConfirmationDialog(WbioServiceController.ServiceName, T("Service"), T("ServicePrompt"))
+                { Owner = Application.Current.MainWindow }.ShowDialog() != true) return;
+
+            await Task.Run(() => _wbioController.StartOrRestart(expected));
+            Log(LogLevel.Success, T(restart ? "ServiceRestarted" : "ServiceStarted"));
+            await RefreshAfterOperationAsync();
+        });
     }
 
     public string WindowsHelloCountText
@@ -325,6 +367,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _ => new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B))
     };
 
+    public ICommand ServiceCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand DeepCheckChipCommand { get; }
     public ICommand EraseDatabaseCommand { get; }
@@ -350,8 +393,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _ioctl = new SynapticsIoctlService(_wbioController, Log);
 
         using var id = WindowsIdentity.GetCurrent();
+        AccountName = id.Name;
         IsAdmin = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
 
+        ServiceCommand = new RelayCommand(async _ => await ManageServiceAsync(),
+            _ => IsIdle && IsAdmin && HasServiceAction);
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         DeepCheckChipCommand = DeviceCommand("ReadStorage", QueryChipCountAsync, () => CanUseVendor);
         EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
@@ -415,7 +461,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         finally
         {
             // WinBio kann WbioSrvc bei Bedarf starten. Erst danach den Status anzeigen.
-            WbioStatusText = _wbioController.GetStatus().text;
+            RefreshServiceStatus();
             SetBusy(false, string.Empty);
         }
     }

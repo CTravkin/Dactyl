@@ -106,8 +106,35 @@ internal static class RegressionTests
         }
         catch (InvalidOperationException ex) { bothErrors = ex.Message.Contains("open") && ex.Message.Contains("restart"); }
         Test("Open + restore failure", bothErrors);
+        TestServiceActions(Test);
         LocalizationTests.Run(Test);
         TestWindow(Test);
+    }
+
+    private static void TestServiceActions(Action<string, bool> test)
+    {
+        string calls = "";
+        string Run(uint expected, bool running = true, bool stopOk = true, bool startOk = true)
+        {
+            calls = "";
+            try
+            {
+                WbioServiceController.StartOrRestart(expected,
+                    () => { calls += "stop "; return (stopOk, running, "stop failed"); },
+                    () => { calls += "start"; return (startOk, "start failed"); });
+                return "";
+            }
+            catch (InvalidOperationException ex) { return ex.Message; }
+        }
+
+        const uint running = AdvApi32Native.SERVICE_RUNNING, stopped = AdvApi32Native.SERVICE_STOPPED;
+        test("Start never stops", Run(stopped) == "" && calls == "start");
+        test("Start failure", Run(stopped, startOk: false) == "start failed" && calls == "start");
+        test("Restart order", Run(running) == "" && calls == "stop start");
+        test("Restart lost race", Run(running, running: false) == T("ServiceChanged") && calls == "stop ");
+        test("Restart restores on timeout", Run(running, stopOk: false) == "stop failed" && calls == "stop start");
+        test("Restart reports failure", Run(running, startOk: false).Contains("start failed") && calls == "stop start");
+        test("No action during transition", Run(AdvApi32Native.SERVICE_START_PENDING) == T("ServiceBusy") && calls == "");
     }
 
     private static void TestWindow(Action<string, bool> test)
@@ -123,6 +150,19 @@ internal static class RegressionTests
                     System.Text.Json.JsonSerializer.Serialize(settings)));
             var vm = (MainViewModel)window.DataContext;
             LocalizationTests.CheckWindow(window, vm, () => saved, test);
+            using var identity = WindowsIdentity.GetCurrent();
+            test($"{theme} account", vm.AccountName == identity.Name && window.AccountLabel.Text == identity.Name);
+            foreach (uint state in new[] { AdvApi32Native.SERVICE_STOPPED, AdvApi32Native.SERVICE_RUNNING,
+                         AdvApi32Native.SERVICE_STOP_PENDING, AdvApi32Native.SERVICE_START_PENDING, 0u })
+            {
+                vm.SetServiceStatus(state, AdvApi32Native.StateLabel(state));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                string expected = state switch { 1 => "Start", 4 => "Restart", _ => "" };
+                test($"{theme} service {state}", (string)window.ServiceButton.Content == expected &&
+                    window.ServiceButton.Visibility == (expected.Length == 0 ? Visibility.Collapsed : Visibility.Visible) &&
+                    vm.ServiceCommand.CanExecute(null) == (vm.IsAdmin && expected.Length != 0));
+            }
+            vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
             vm.ActivePage = "Fingers";
             foreach (string message in new[] { "Wait", "Match", "Cancel", "Error", "" })
             {
@@ -151,7 +191,7 @@ internal static class RegressionTests
             var signal = new TaskCompletionSource<IdentificationResult>();
             CancellationToken token = default;
             var scan = vm.RunIdentificationAsync(ct => { token = ct; return signal.Task; });
-            test($"{theme} interlock", !vm.RefreshCommand.CanExecute(null) && !vm.SoftResetCommand.CanExecute(null)
+            test($"{theme} interlock", !vm.RefreshCommand.CanExecute(null) && !vm.ServiceCommand.CanExecute(null) && !vm.SoftResetCommand.CanExecute(null)
                 && !vm.EraseDatabaseCommand.CanExecute(null) && vm.IdentifyCommand.CanExecute(null));
             window.Close();
             test($"{theme} close requests cancel", token.IsCancellationRequested && !vm.IsIdle);

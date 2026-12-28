@@ -37,6 +37,30 @@ public sealed class WbioServiceController
         }
     }
 
+    internal void StartOrRestart(uint expectedState) =>
+        StartOrRestart(expectedState, () => EnsureStopped(), () => EnsureStarted());
+
+    internal static void StartOrRestart(uint expectedState,
+        Func<(bool ok, bool wasRunning, string message)> stop, Func<(bool ok, string message)> start)
+    {
+        if (expectedState == AdvApi32Native.SERVICE_STOPPED)
+        {
+            // A stale Start button must never stop a service that Windows started meanwhile.
+            var result = start();
+            if (!result.ok) throw new InvalidOperationException(result.message);
+            return;
+        }
+        if (expectedState != AdvApi32Native.SERVICE_RUNNING)
+            throw new InvalidOperationException(T("ServiceBusy"));
+
+        // Reuse the same recovery path if the stop times out or is still pending.
+        WithServiceStopped(() =>
+        {
+            var state = stop();
+            return state.ok && !state.wasRunning ? (false, false, T("ServiceChanged")) : state;
+        }, () => true, start);
+    }
+
     internal T WhileStopped<T>(Func<T> action) =>
         WithServiceStopped(() => EnsureStopped(), action, () => EnsureStarted());
 

@@ -57,8 +57,8 @@
                                  IsChecked="{Binding IsSettingsPage, Mode=TwoWay}" Content="{DynamicResource Loc.Settings}" />
                     <StackPanel Orientation="Horizontal" Margin="12,10,8,0">
                         <Ellipse Width="8" Height="8" Fill="{Binding CompatibilityBadgeBrush}" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding ReaderId}"
-                                   FontFamily="Consolas" FontSize="11.5"
+                        <TextBlock Text="{Binding CompatibilityBadgeText}" TextWrapping="Wrap"
+                                   MaxWidth="154" FontSize="11.5"
                                    Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                 </StackPanel>
@@ -81,8 +81,6 @@
                         <StackPanel>
                             <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Overview}" FontSize="22" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock TextWrapping="Wrap" Text="{Binding ReaderName}"
-                                       FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                         </StackPanel>
                         <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Refresh}"
                                 Style="{StaticResource PrimaryButton}" Command="{Binding RefreshCommand}" />
@@ -109,7 +107,7 @@
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBlock Text="{Binding WindowsHelloCountText}" FontSize="30" FontWeight="Bold"
                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,2" />
-                                <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.HelloScope}" FontSize="12"
+                                <TextBlock TextWrapping="Wrap" x:Name="AccountLabel" Text="{Binding AccountName}" FontSize="12"
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                             </StackPanel>
                         </Border>
@@ -129,82 +127,60 @@
                         </Border>
                     </Grid>
 
-                    <!-- Windows 11 Settings-Row List Card -->
+                    <!-- Reader properties and Windows Biometric Service -->
                     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,14">
                         <StackPanel>
-                            <Grid Margin="16,13">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DriverHardware}" FontSize="13" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0">
-                                        <Run Text="{Binding SelectedDevice.DriverVersion, FallbackValue='—', Mode=OneWay}" />
-                                        <Run Text=" (" /><Run Text="{Binding SelectedDevice.DriverInf, FallbackValue='—', Mode=OneWay}" /><Run Text=")" />
+                            <StackPanel Margin="16,14">
+                                <TextBlock x:Name="DeviceHeading" Text="{Binding ReaderName}" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" />
+                                <Grid Margin="0,9,0,0" Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}">
+                                    <Grid.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                            <Setter Property="FontSize" Value="12" />
+                                            <Setter Property="Margin" Value="0,2" />
+                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                        </Style>
+                                    </Grid.Resources>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Loc.DriverVersion}" />
+                                    <TextBlock Grid.Column="2" Foreground="{DynamicResource TextPrimaryBrush}">
+                                        <Run Text="{Binding SelectedDevice.DriverVersion, Mode=OneWay}" />
+                                        <Run Text=" (" /><Run Text="{Binding SelectedDevice.DriverInf, Mode=OneWay}" /><Run Text=")" />
                                     </TextBlock>
-                                </StackPanel>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Text="{Binding SelectedDevice.VidPid, FallbackValue='—'}" />
-                            </Grid>
-
+                                    <TextBlock Grid.Row="1" Text="{DynamicResource Loc.DeviceId}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="2" FontFamily="Consolas"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding SelectedDevice.VidPid}" />
+                                    <TextBlock Grid.Row="2" Text="{DynamicResource Loc.InstanceId}" />
+                                    <TextBlock Grid.Row="2" Grid.Column="2" FontFamily="Consolas"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding SelectedDevice.InstanceId}" />
+                                </Grid>
+                            </StackPanel>
                             <Border Height="1" Background="{DynamicResource DividerBrush}" />
-
                             <Grid Margin="16,13">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Service}" FontSize="13" FontWeight="SemiBold"
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                                    <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.ServiceNotice}"
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding WbioStatusText}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
                                 </StackPanel>
-                                <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
-                                        Background="{DynamicResource SuccessBgBrush}">
-                                    <TextBlock Text="{Binding WbioStatusText}" FontSize="12" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource SuccessTextBrush}" />
-                                </Border>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource DividerBrush}" />
-
-                            <Grid Margin="16,13">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.SerialAccess}" FontSize="13" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" Text="{Binding CompatibilityBadgeText}" FontSize="12"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding SelectedDevice.SerialNumber, FallbackValue='—'}"
-                                               FontFamily="Consolas" FontSize="12" Margin="0,0,12,0"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                    <Border CornerRadius="12" Padding="10,4" Background="{DynamicResource SurfaceAltBrush}"
-                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                        <TextBlock FontSize="11.5" FontWeight="SemiBold">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Text" Value="{DynamicResource Loc.Standard}" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsAdmin}" Value="True">
-                                                            <Setter Property="Text" Value="{DynamicResource Loc.Admin}" />
-                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Border>
-                                </StackPanel>
+                                <Button x:Name="ServiceButton" Grid.Column="1" VerticalAlignment="Center"
+                                        Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
+                                        Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}"
+                                        Style="{StaticResource SecondaryButton}" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -237,7 +213,7 @@
                     <StackPanel Margin="0,0,0,18">
                         <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Fingerprints}" FontSize="22" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.HelloScope}"
+                        <TextBlock TextWrapping="Wrap" Text="{Binding AccountName}"
                                    FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                     </StackPanel>
                     <WrapPanel Margin="0,0,0,14">

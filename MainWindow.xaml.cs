@@ -26,7 +26,21 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) =>
             ThemeService.ApplyWindowTitleBarTheme(this, ThemeService.ResolveIsLight(_vm.ThemeMode));
 
-        Loaded += async (_, _) => await _vm.RefreshAllAsync();
+        // Windows can stop the idle service while the overview is open.
+        var statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        void UpdateStatus()
+        {
+            if (_vm.IsIdle && _vm.IsOverviewPage && WindowState != WindowState.Minimized)
+                _vm.RefreshServiceStatus();
+        }
+        statusTimer.Tick += (_, _) => UpdateStatus();
+        Activated += (_, _) => UpdateStatus();
+        Loaded += async (_, _) =>
+        {
+            statusTimer.Start();
+            await _vm.RefreshAllAsync();
+        };
+        Closed += (_, _) => statusTimer.Stop();
         Closing += (_, e) =>
         {
             if (_vm.IsIdle) return;
