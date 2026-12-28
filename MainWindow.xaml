@@ -1,6 +1,7 @@
 <Window x:Class="BioKeyReset.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="BioKey Reset"
         Width="940" Height="650" MinWidth="780" MinHeight="540"
         WindowStartupLocation="CenterScreen"
@@ -66,6 +67,7 @@
             <ScrollViewer x:Name="OverviewScroll" Visibility="{Binding IsOverviewPage, Converter={StaticResource BoolToVis}}"
                           VerticalScrollBarVisibility="Auto" Padding="24,16">
                 <ScrollViewer.Resources>
+                    <sys:Double x:Key="OverviewActionWidth">120</sys:Double>
                     <Style x:Key="NavigateCard" TargetType="Button">
                         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         <Setter Property="Cursor" Value="Hand"/>
@@ -126,7 +128,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="150"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="192"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -146,7 +148,7 @@
                                         <TextBlock Grid.Row="5" Style="{StaticResource Field}" Text="ESS" ToolTip="{Binding EssHint}"/>
                                         <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Ess}" ToolTip="{Binding EssHint}"/>
                                         <StackPanel Grid.RowSpan="6" Grid.Column="2" VerticalAlignment="Center"
-                                                    ToolTip="{DynamicResource Loc.CountTip}" x:Name="HelloCount">
+                                                    Width="{StaticResource OverviewActionWidth}" ToolTip="{DynamicResource Loc.CountTip}" x:Name="HelloCount">
                                             <TextBlock Text="{DynamicResource Loc.Count}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding WindowsHelloCountText}" FontSize="38" FontWeight="SemiBold" TextAlignment="Center"/>
                                             <TextBlock Visibility="{Binding HelloError, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource WarningTextBrush}"
@@ -158,7 +160,7 @@
                             <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                             <Grid>
                                 <DockPanel Margin="16,12">
-                                    <Button x:Name="ServiceButton" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0"
+                                    <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0"
                                             Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
                                             Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" Style="{StaticResource SecondaryButton}"/>
                                     <StackPanel>
@@ -241,7 +243,7 @@
                             <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                             <Grid>
                                 <DockPanel Margin="16,10">
-                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
                                             Content="{DynamicResource Loc.SoftReset}" Command="{Binding SoftResetCommand}" Margin="10,0,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
