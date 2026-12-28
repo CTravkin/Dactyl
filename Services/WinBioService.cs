@@ -88,81 +88,116 @@ public sealed class WinBioService
         return list;
     }
 
-    public (List<EnrolledFingerItem> items, string? error) EnumCurrentUserEnrollments(uint unitId)
+    internal static WinBioNative.WINBIO_UNIT_SCHEMA? MatchUnit(
+        string instanceId, IReadOnlyList<WinBioNative.WINBIO_UNIT_SCHEMA> units)
     {
-        var items = new List<EnrolledFingerItem>();
-        var sid = WindowsIdentity.GetCurrent().User;
-        if (sid is null)
-            return (items, "Aktuelle Benutzer-SID konnte nicht ermittelt werden.");
+        if (string.IsNullOrWhiteSpace(instanceId)) return null;
+        var matches = units.Where(u => instanceId.Equals(u.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (matches.Length != 1 || matches[0].UnitId == 0 ||
+            matches[0].PoolType != WinBioNative.WINBIO_POOL_SYSTEM ||
+            units.Count(u => u.UnitId == matches[0].UnitId) != 1)
+            return null;
+        return matches[0];
+    }
 
-        byte[] sidBytes = new byte[sid.BinaryLength];
-        sid.GetBinaryForm(sidBytes, 0);
-        var identity = WinBioNative.WINBIO_IDENTITY.FromSidBytes(sidBytes);
+    private void RequireUnit(BiometricDeviceInfo device)
+    {
+        if (device.WinBioUnitId is not > 0 || MatchUnit(device.InstanceId, EnumUnits())?.UnitId != device.WinBioUnitId)
+            throw new InvalidOperationException("Gerätezuordnung geändert. Bitte den Status aktualisieren.");
+    }
 
-        int hr = WinBioNative.WinBioOpenSession(
-            WinBioNative.WINBIO_TYPE_FINGERPRINT,
-            WinBioNative.WINBIO_POOL_SYSTEM,
-            WinBioNative.WINBIO_FLAG_DEFAULT,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            out uint session);
-
-        if (hr != WinBioNative.S_OK)
+    internal static string CurrentSid
+    {
+        get
         {
-            string msg = WinBioNative.FormatHResult(hr);
-            _log(LogLevel.Warning, $"WinBioOpenSession: {msg}");
-            return (items, msg);
+            using var user = WindowsIdentity.GetCurrent();
+            return user.User?.Value ?? throw new InvalidOperationException("Benutzer-SID nicht verfügbar.");
         }
+    }
+
+    private static WinBioNative.WINBIO_IDENTITY IdentityFor(string accountSid)
+    {
+        var sid = new SecurityIdentifier(accountSid);
+        byte[] bytes = new byte[sid.BinaryLength];
+        sid.GetBinaryForm(bytes, 0);
+        return WinBioNative.WINBIO_IDENTITY.FromSidBytes(bytes);
+    }
+
+    private static uint OpenSession()
+    {
+        int hr = WinBioNative.WinBioOpenSession(WinBioNative.WINBIO_TYPE_FINGERPRINT,
+            WinBioNative.WINBIO_POOL_SYSTEM, WinBioNative.WINBIO_FLAG_DEFAULT,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out uint session);
+        if (hr != WinBioNative.S_OK)
+            throw new InvalidOperationException($"WinBioOpenSession: {WinBioNative.FormatHResult(hr)}");
+        return session;
+    }
+
+    public List<EnrolledFingerItem> EnumCurrentUserEnrollments(BiometricDeviceInfo device)
+    {
+        uint session = OpenSession();
+        try
+        {
+            return ReadEnrollments(session, device, CurrentSid);
+        }
+        finally
+        {
+            WinBioNative.WinBioCloseSession(session);
+        }
+    }
+
+    private List<EnrolledFingerItem> ReadEnrollments(uint session, BiometricDeviceInfo device, string sid)
+    {
+        RequireUnit(device);
+        uint unitId = device.WinBioUnitId!.Value;
+        var identity = IdentityFor(sid);
+        int hr = WinBioNative.WinBioEnumEnrollments(session, unitId, ref identity, out var ptr, out var count);
+        if (hr is WinBioNative.WINBIO_E_UNKNOWN_ID or WinBioNative.WINBIO_E_DATABASE_NO_RESULTS)
+            return [];
+        if (hr != WinBioNative.S_OK)
+            throw new InvalidOperationException($"WinBioEnumEnrollments: {WinBioNative.FormatHResult(hr)}");
 
         try
         {
-            hr = WinBioNative.WinBioEnumEnrollments(
-                session,
-                unitId,
-                ref identity,
-                out IntPtr subPtr,
-                out IntPtr subCountPtr);
-
-            if (hr == WinBioNative.WINBIO_E_UNKNOWN_ID || hr == WinBioNative.WINBIO_E_DATABASE_NO_RESULTS)
+            var slots = new byte[count.ToInt32()];
+            if (slots.Length > 0)
+                Marshal.Copy(ptr, slots, 0, slots.Length);
+            return slots.Select(slot => new EnrolledFingerItem
             {
-                return (items, null);
-            }
+                UnitId = unitId,
+                SubFactor = slot,
+                FingerName = WinBioNative.GetSubFactorName(slot),
+                AccountSid = sid,
+                IsCurrentUser = true
+            }).ToList();
+        }
+        finally
+        {
+            if (ptr != IntPtr.Zero) WinBioNative.WinBioFree(ptr);
+        }
+    }
 
+    internal static bool HasSlot(IEnumerable<EnrolledFingerItem> items, uint unit, byte slot, string sid) =>
+        unit != 0 && WinBioNative.IsFingerSlot(slot) && !string.IsNullOrEmpty(sid) &&
+        items.Count(i => i.UnitId == unit && i.SubFactor == slot && i.AccountSid == sid && i.IsCurrentUser) == 1;
+
+    // Vor dem Dialog prüfen und direkt vor dem Löschen in derselben Sitzung erneut prüfen.
+    public void CheckFinger(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete = false)
+    {
+        uint session = OpenSession();
+        try
+        {
+            string sid = CurrentSid;
+            if (device.WinBioUnitId != item.UnitId || item.AccountSid != sid || !item.IsCurrentUser ||
+                !HasSlot(ReadEnrollments(session, device, sid), item.UnitId, item.SubFactor, sid))
+                throw new InvalidOperationException("Konto, Gerät oder Finger-Slot geändert. Bitte den Status aktualisieren.");
+
+            if (!delete) return;
+            var identity = IdentityFor(sid);
+            RequireUnit(device);
+            int hr = WinBioNative.WinBioDeleteTemplate(session, item.UnitId, ref identity, item.SubFactor);
             if (hr != WinBioNative.S_OK)
-            {
-                string msg = WinBioNative.FormatHResult(hr);
-                _log(LogLevel.Warning, $"WinBioEnumEnrollments(Unit {unitId}): {msg}");
-                return (items, msg);
-            }
-
-            try
-            {
-                int count = subCountPtr.ToInt32();
-                byte[] subs = new byte[count];
-                if (count > 0)
-                    Marshal.Copy(subPtr, subs, 0, count);
-
-                foreach (byte sf in subs)
-                {
-                    items.Add(new EnrolledFingerItem
-                    {
-                        UnitId = unitId,
-                        SubFactor = sf,
-                        FingerName = WinBioNative.GetSubFactorName(sf),
-                        AccountSid = sid.Value,
-                        IsCurrentUser = true,
-                        Source = "Windows Hello"
-                    });
-                }
-            }
-            finally
-            {
-                if (subPtr != IntPtr.Zero)
-                    WinBioNative.WinBioFree(subPtr);
-            }
-
-            return (items, null);
+                throw new InvalidOperationException($"WinBioDeleteTemplate: {WinBioNative.FormatHResult(hr)}");
         }
         finally
         {
@@ -170,84 +205,60 @@ public sealed class WinBioService
         }
     }
 
-    public (bool ok, string message) DeleteCurrentUserFinger(uint unitId, byte subFactor)
+    internal static bool SameSid(WinBioNative.WINBIO_IDENTITY actual, string sid)
     {
-        var sid = WindowsIdentity.GetCurrent().User;
-        if (sid is null)
-            return (false, "Aktuelle Benutzer-SID nicht verfügbar.");
+        if (actual.Type != WinBioNative.WINBIO_ID_TYPE_SID) return false;
+        var expected = IdentityFor(sid);
+        return actual.SidSize == expected.SidSize &&
+            actual.ToBytes().AsSpan(8, (int)actual.SidSize).SequenceEqual(expected.ToBytes().AsSpan(8, (int)expected.SidSize));
+    }
 
-        byte[] sidBytes = new byte[sid.BinaryLength];
-        sid.GetBinaryForm(sidBytes, 0);
-        var identity = WinBioNative.WINBIO_IDENTITY.FromSidBytes(sidBytes);
+    public (bool matched, string message) IdentifyFinger(BiometricDeviceInfo device,
+        IReadOnlyList<EnrolledFingerItem> items, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string sid = CurrentSid;
+        RequireUnit(device);
+        int status = WinBioNative.WINBIO_E_CAPTURE_ABORTED;
+        uint unit = 0, reject = 0;
+        byte slot = 0;
+        WinBioNative.WINBIO_IDENTITY identity = default;
+        WinBioNative.IdentifyCallback callback = (_, hr, id, ptr, sf, detail) =>
+        {
+            status = hr;
+            unit = id;
+            reject = detail;
+            slot = sf;
+            if (hr == WinBioNative.S_OK && ptr != IntPtr.Zero)
+                identity = Marshal.PtrToStructure<WinBioNative.WINBIO_IDENTITY>(ptr);
+        };
 
-        int hr = WinBioNative.WinBioOpenSession(
-            WinBioNative.WINBIO_TYPE_FINGERPRINT,
-            WinBioNative.WINBIO_POOL_SYSTEM,
-            WinBioNative.WINBIO_FLAG_DEFAULT,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            out uint session);
-
-        if (hr != WinBioNative.S_OK)
-            return (false, $"WinBioOpenSession: {WinBioNative.FormatHResult(hr)}");
-
+        uint session = OpenSession();
         try
         {
-            hr = WinBioNative.WinBioDeleteTemplate(session, unitId, ref identity, subFactor);
-            if (hr == WinBioNative.S_OK)
-                return (true, $"{WinBioNative.GetSubFactorName(subFactor)} wurde gelöscht.");
+            ct.ThrowIfCancellationRequested();
+            int hr = WinBioNative.WinBioIdentifyWithCallback(session, callback, IntPtr.Zero);
+            if (hr != WinBioNative.S_OK)
+                throw new InvalidOperationException($"WinBioIdentifyWithCallback: {WinBioNative.FormatHResult(hr)}");
 
-            return (false, WinBioNative.FormatHResult(hr));
+            // Erst nach Auftragserteilung registrieren. Bei früherem Abbruch läuft der Handler sofort.
+            using var registration = ct.Register(() => WinBioNative.WinBioCancel(session));
+            hr = WinBioNative.WinBioWait(session);
+            ct.ThrowIfCancellationRequested();
+            if (hr != WinBioNative.S_OK)
+                throw new InvalidOperationException($"WinBioWait: {WinBioNative.FormatHResult(hr)}");
+            if (status != WinBioNative.S_OK)
+                return (false, $"{WinBioNative.FormatHResult(status)} (RejectDetail={reject})");
+
+            RequireUnit(device);
+            if (unit != device.WinBioUnitId || !SameSid(identity, sid) || !HasSlot(items, unit, slot, sid))
+                return (false, "Kein Treffer für dieses Gerät und Konto in der aktuellen Liste.");
+            return (true, $"Erkannt: {WinBioNative.GetSubFactorName(slot)} (Unit #{unit}, Slot 0x{slot:X2})");
         }
         finally
         {
             WinBioNative.WinBioCloseSession(session);
-        }
-    }
-
-    public WinBioNative.WINBIO_IDENTITY GetCurrentUserIdentity()
-    {
-        var sid = WindowsIdentity.GetCurrent().User
-            ?? throw new InvalidOperationException("Aktuelle Benutzer-SID nicht verfügbar.");
-        byte[] sidBytes = new byte[sid.BinaryLength];
-        sid.GetBinaryForm(sidBytes, 0);
-        return WinBioNative.WINBIO_IDENTITY.FromSidBytes(sidBytes);
-    }
-
-    public (bool matched, bool canceled, string message, uint? unitId, byte? subFactor) IdentifyFinger(CancellationToken ct)
-    {
-        int hr = WinBioNative.WinBioOpenSession(
-            WinBioNative.WINBIO_TYPE_FINGERPRINT,
-            WinBioNative.WINBIO_POOL_SYSTEM,
-            WinBioNative.WINBIO_FLAG_DEFAULT,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            out uint session);
-
-        if (hr != WinBioNative.S_OK)
-            return (false, false, $"WinBioOpenSession: {WinBioNative.FormatHResult(hr)}", null, null);
-
-        using var reg = ct.Register(() => WinBioNative.WinBioCancel(session));
-        try
-        {
-            hr = WinBioNative.WinBioIdentify(session, out uint unitId, out _, out byte subFactor, out uint reject);
-            if (hr == WinBioNative.S_OK)
-            {
-                return (true, false,
-                    $"Erkannt: {WinBioNative.GetSubFactorName(subFactor)} (Unit #{unitId}, Slot 0x{subFactor:X2})",
-                    unitId, subFactor);
-            }
-            if (hr == WinBioNative.WINBIO_E_CANCELED || ct.IsCancellationRequested)
-            {
-                return (false, true, "Finger-Test abgebrochen.", null, null);
-            }
-            return (false, false, $"{WinBioNative.FormatHResult(hr)} (RejectDetail={reject})", null, null);
-        }
-        finally
-        {
-            WinBioNative.WinBioCloseSession(session);
+            GC.KeepAlive(callback);
         }
     }
 }

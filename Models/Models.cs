@@ -44,6 +44,7 @@ public sealed class BiometricDeviceInfo
     public string FirmwareVersion { get; set; } = "—";
     public bool SupportsSyna123Ioctls { get; init; }
     public string CompatibilityNote { get; init; } = string.Empty;
+    public string DiagnosticSummary => $"{ModelFamily} ({VidPid}), Treiber {DriverVersion} ({DriverInf})";
     public string ModelFamily { get; init; } = "Generisches WBF-Gerät";
 }
 
@@ -68,15 +69,13 @@ public sealed class IoctlResult
 
     public string OutputHex => OutputBytes.Length == 0
         ? "(leer)"
-        : BitConverter.ToString(OutputBytes, 0, (int)Math.Min(OutputBytes.Length, Math.Max(BytesReturned, (uint)OutputBytes.Length))).Replace("-", " ");
+        : BitConverter.ToString(OutputBytes).Replace("-", " ");
 }
 
 public sealed class ChipCountResult
 {
     public bool Success { get; init; }
     public int? RecordCount { get; init; }
-    public uint RawDword0 { get; init; }
-    public uint RawDword1 { get; init; }
     public string RawHex { get; init; } = string.Empty;
     public string Summary { get; init; } = string.Empty;
     public string ErrorMessage { get; init; } = string.Empty;

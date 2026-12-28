@@ -17,7 +17,6 @@ public enum AppThemeMode
 public sealed class AppSettings
 {
     public AppThemeMode Theme { get; set; } = AppThemeMode.System;
-    public bool AutoCheckChipOnStart { get; set; } = true;
 }
 
 public static class ThemeService
@@ -51,16 +50,9 @@ public static class ThemeService
 
     public static void SaveSettings(AppSettings settings)
     {
-        try
-        {
-            Directory.CreateDirectory(SettingsDir);
-            var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(SettingsFile, json);
-        }
-        catch
-        {
-            // Non-fatal: continue with in-memory setting.
-        }
+        Directory.CreateDirectory(SettingsDir);
+        var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(SettingsFile, json);
     }
 
     public static bool IsSystemLightTheme()

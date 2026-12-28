@@ -25,9 +25,23 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) =>
             ThemeService.ApplyWindowTitleBarTheme(this, ThemeService.ResolveIsLight(_vm.ThemeMode));
 
-        Loaded += async (_, _) =>
-            await _vm.RefreshAllAsync(includeChipQuery: _vm.AutoCheckChipOnStart);
+        Loaded += async (_, _) => await _vm.RefreshAllAsync();
+        Closing += (_, e) =>
+        {
+            if (_vm.IsIdle) return;
+            e.Cancel = true;
+            _closeRequested = true;
+            _vm.CancelIdentify();
+        };
+        _vm.PropertyChanged += (_, _) =>
+        {
+            if (!_closeRequested || !_vm.IsIdle) return;
+            _closeRequested = false;
+            Dispatcher.BeginInvoke(Close);
+        };
     }
+
+    private bool _closeRequested;
 
     private void OnLogsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {

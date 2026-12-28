@@ -57,14 +57,13 @@ public static class WinBioNative
     public const int WINBIO_E_DATABASE_NO_RESULTS = unchecked((int)0x8009801F);
     public const int WINBIO_E_DATABASE_NO_MORE_RECORDS = unchecked((int)0x80098020);
     public const int WINBIO_E_DATABASE_EOF = unchecked((int)0x80098021);
-    public const int WINBIO_E_DATABASE_BAD_INDEX_VECTOR = unchecked((int)0x80098024);
-    public const int WINBIO_E_CONFIGURATION_FAILURE = unchecked((int)0x80098027);
-    public const int WINBIO_E_NO_PREBOOT_IDENTITY = unchecked((int)0x8009802F);
-    public const int WINBIO_E_WINLOGON_DISABLED = unchecked((int)0x80098032);
-    public const int WINBIO_E_INCORRECT_SENSOR_POOL = unchecked((int)0x80098035);
-    public const int WINBIO_E_DEADLOCK_DETECTED = unchecked((int)0x80098038);
-    public const int WINBIO_E_NO_MORE_RECORDS = unchecked((int)0x80098020);
-    public const int WINBIO_E_POLICY_PROTECTION_UNAVAILABLE = unchecked((int)0x8009803F);
+    public const int WINBIO_E_DATABASE_BAD_INDEX_VECTOR = unchecked((int)0x80098022);
+    public const int WINBIO_E_INCORRECT_SENSOR_POOL = unchecked((int)0x80098025);
+    public const int WINBIO_E_INVALID_SENSOR_MODE = unchecked((int)0x80098027);
+    public const int WINBIO_E_DISABLED = unchecked((int)0x80098032);
+    public const int WINBIO_E_CONFIGURATION_FAILURE = unchecked((int)0x80098033);
+    public const int WINBIO_E_DEADLOCK_DETECTED = unchecked((int)0x80098040);
+    public const int WINBIO_E_NO_PREBOOT_IDENTITY = unchecked((int)0x80098041);
     public const int E_ACCESSDENIED = unchecked((int)0x80070005);
     public const int E_INVALIDARG = unchecked((int)0x80070057);
     public const int E_POINTER = unchecked((int)0x80004003);
@@ -206,12 +205,14 @@ public static class WinBioNative
         byte SubFactor);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Winapi)]
-    public static extern int WinBioIdentify(
-        uint SessionHandle,
-        out uint UnitId,
-        out WINBIO_IDENTITY Identity,
-        out byte SubFactor,
-        out uint RejectDetail);
+    public static extern int WinBioIdentifyWithCallback(uint session, IdentifyCallback callback, IntPtr context);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    public delegate void IdentifyCallback(IntPtr context, int status, uint unitId, IntPtr identity,
+        byte subFactor, uint rejectDetail);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Winapi)]
+    public static extern int WinBioWait(uint session);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Winapi)]
     public static extern int WinBioCancel(uint SessionHandle);
@@ -239,12 +240,15 @@ public static class WinBioNative
         WINBIO_E_BAD_CAPTURE => "WINBIO_E_BAD_CAPTURE (0x80098008) – Scan fehlgeschlagen (nochmal versuchen)",
         WINBIO_E_CAPTURE_ABORTED => "WINBIO_E_CAPTURE_ABORTED (0x80098006) – Aufnahme abgebrochen",
         WINBIO_E_INVALID_CONTROL_CODE => "WINBIO_E_INVALID_CONTROL_CODE (0x80098009) – Ungültiger Control-Code",
-        WINBIO_E_CONFIGURATION_FAILURE => "WINBIO_E_CONFIGURATION_FAILURE (0x80098027) – Konfigurationsfehler",
+        WINBIO_E_INVALID_SENSOR_MODE => "WINBIO_E_INVALID_SENSOR_MODE (0x80098027) – Ungültiger Sensormodus",
+        WINBIO_E_CONFIGURATION_FAILURE => "WINBIO_E_CONFIGURATION_FAILURE (0x80098033) – Konfigurationsfehler",
         E_ACCESSDENIED => "E_ACCESSDENIED (0x80070005) – Zugriff verweigert (Administratorrechte erforderlich)",
         E_INVALIDARG => "E_INVALIDARG (0x80070057) – Ungültiger Parameter",
         E_POINTER => "E_POINTER (0x80004003) – Ungültiger Zeiger",
         _ => $"HRESULT 0x{hr:X8}"
     };
+
+    public static bool IsFingerSlot(byte value) => value is >= 1 and <= 10 or >= 0xF5 and <= 0xFE;
 
     public static string GetSubFactorName(byte subFactor) => subFactor switch
     {
@@ -258,7 +262,8 @@ public static class WinBioNative
         0x08 => "Linker Mittelfinger",
         0x09 => "Linker Ringfinger",
         0x0A => "Linker kleiner Finger",
-        0xF5 => "Beliebiger Finger (Wildcard)",
+        >= 0xF5 and <= 0xFE => $"Fingerabdruck {subFactor - 0xF4} (Position unbekannt)",
+        0xFF => "Beliebiger Finger (Wildcard)",
         _ => $"Finger-Slot 0x{subFactor:X2}"
     };
 }

@@ -10,6 +10,18 @@ public sealed class DeviceDiscoveryService
 {
     private static readonly Regex VidPidRegex = new(@"VID_[0-9A-F]{4}&PID_[0-9A-F]{4}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    internal static bool SameReader(BiometricDeviceInfo expected, BiometricDeviceInfo current) =>
+        !string.IsNullOrWhiteSpace(expected.InstanceId) && !string.IsNullOrWhiteSpace(expected.DevicePath) &&
+        expected.InstanceId.Equals(current.InstanceId, StringComparison.OrdinalIgnoreCase) &&
+        expected.DevicePath.Equals(current.DevicePath, StringComparison.OrdinalIgnoreCase) &&
+        expected.DriverVersion == current.DriverVersion && expected.DriverInf == current.DriverInf;
+
+    internal static void RequirePresent(BiometricDeviceInfo expected)
+    {
+        if (new DeviceDiscoveryService().EnumerateReaders().Count(d => SameReader(expected, d)) != 1)
+            throw new InvalidOperationException("Gerät nicht mehr eindeutig verfügbar. Bitte den Status aktualisieren.");
+    }
+
     public List<BiometricDeviceInfo> EnumerateReaders()
     {
         var result = new List<BiometricDeviceInfo>();

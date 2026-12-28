@@ -44,23 +44,25 @@ public static class SynapticsIoctls
     {
         if (string.IsNullOrWhiteSpace(instanceOrHardwareId))
             return false;
-        return SupportedSyna123VidPids.Any(id =>
-            instanceOrHardwareId.Contains(id, StringComparison.OrdinalIgnoreCase));
+        var parts = instanceOrHardwareId.Split('\\');
+        return parts.Length >= 2 && parts[0].Equals("USB", StringComparison.OrdinalIgnoreCase) &&
+            SupportedSyna123VidPids.Any(id => parts[1].Equals(id, StringComparison.OrdinalIgnoreCase) ||
+                parts[1].StartsWith(id + "&", StringComparison.OrdinalIgnoreCase));
     }
 
     public static string ClassifyModel(string instanceOrHardwareId, out bool supports123, out string note)
     {
         supports123 = false;
-        if (instanceOrHardwareId.Contains("VID_047D&PID_8054", StringComparison.OrdinalIgnoreCase))
+        if (IsSyna123Supported(instanceOrHardwareId) && instanceOrHardwareId.Contains("VID_047D&PID_8054", StringComparison.OrdinalIgnoreCase))
         {
             supports123 = true;
-            note = "Voll unterstützt (VeriMark IT / kensington-123 Vendor-IOCTLs aktiv)";
+            note = "kensington-123, Antwortformat nicht bestätigt";
             return "Kensington VeriMark IT Fingerprint Key";
         }
-        if (instanceOrHardwareId.Contains("VID_06CB&PID_00D6", StringComparison.OrdinalIgnoreCase))
+        if (IsSyna123Supported(instanceOrHardwareId) && instanceOrHardwareId.Contains("VID_06CB&PID_00D6", StringComparison.OrdinalIgnoreCase))
         {
             supports123 = true;
-            note = "Voll unterstützt (kensington-123 kompatibel)";
+            note = "kensington-123, Antwortformat nicht bestätigt";
             return "Synaptics VeriMark IT (OEM)";
         }
         if (instanceOrHardwareId.Contains("VID_047D&PID_00F2", StringComparison.OrdinalIgnoreCase) ||
@@ -98,45 +100,27 @@ public static class SynapticsIoctls
         return payload;
     }
 
-    /// <summary>
-    /// Interpretiert eine 8-Byte-Antwort von OnGetDatabaseAllRecordsCount (0x0044202C) transparent.
-    /// Gibt beide uint32-Werte und den plausibelsten Record-Count zurück.
-    /// </summary>
-    public static (uint d0, uint d1, int? count, string interpretation) ParseAllRecordsCount(byte[] buf, uint bytesReturned)
+    // Für die herstellerspezifische Antwort liegt kein bestätigtes Zählerformat vor.
+    // Weder die Position des Zählers noch die Bedeutung von 0 sind durch WBDI festgelegt.
+    public static string DescribeCountResponse(byte[] bytes, uint length, string driverVersion)
     {
-        uint d0 = bytesReturned >= 4 && buf.Length >= 4 ? BitConverter.ToUInt32(buf, 0) : 0;
-        uint d1 = bytesReturned >= 8 && buf.Length >= 8 ? BitConverter.ToUInt32(buf, 4) : 0;
-
-        if (bytesReturned == 4)
+        if (length != STANDARD_RESPONSE_SIZE || bytes.Length != length)
+            return $"Unerwartete Antwortlänge ({length} B)";
+        for (int offset = 0; offset < STANDARD_RESPONSE_SIZE; offset += 4)
         {
-            return (d0, 0, d0 <= 1000 ? (int)d0 : null, $"4-Byte-Antwort: Count = {d0}");
+            int value = BitConverter.ToInt32(bytes, offset);
+            if (value < 0)
+                return $"Möglicher Fehler bei Byte {offset}: {WinBioNative.FormatHResult(value)}";
         }
+        return $"Zählerformat für Treiber {driverVersion} nicht bestätigt";
+    }
 
-        if (bytesReturned >= 8)
-        {
-            // Fall A: [0..3] = HRESULT (z.B. 0 = S_OK oder 0x8009xxxx), [4..7] = Count
-            if (d0 == 0 && d1 <= 100)
-                return (d0, d1, (int)d1, $"[0..3]=0x{d0:X8} (OK), [4..7]=Count={d1}");
-
-            // Fall B: [0..3] = Count (0..100), [4..7] = HRESULT (0) oder Zusatzwert
-            if (d0 <= 100 && d1 == 0)
-                return (d0, d1, (int)d0, $"[0..3]=Count={d0}, [4..7]=0x{d1:X8}");
-
-            // Fall C: [0..3] = PayloadSize (z.B. 8), [4..7] = Count (0..100)
-            if (d0 == 8 && d1 <= 100)
-                return (d0, d1, (int)d1, $"[0..3]=PayloadSize={d0}, [4..7]=Count={d1}");
-
-            // Fall D: [0..3] = Count (0..100), [4..7] = andere Metadaten
-            if (d0 <= 100)
-                return (d0, d1, (int)d0, $"[0..3]={d0} (0x{d0:X8}), [4..7]={d1} (0x{d1:X8})");
-
-            // HRESULT-Fehlercode in d0 oder d1?
-            if ((d0 & 0x80000000) != 0)
-                return (d0, d1, null, $"Fehler-HRESULT in [0..3]: {WinBioNative.FormatHResult(unchecked((int)d0))}");
-            if ((d1 & 0x80000000) != 0)
-                return (d0, d1, null, $"Fehler-HRESULT in [4..7]: {WinBioNative.FormatHResult(unchecked((int)d1))}");
-        }
-
-        return (d0, d1, null, $"Unbekanntes Format: {bytesReturned} Bytes, d0=0x{d0:X8}, d1=0x{d1:X8}");
+    public static string? ResetError(byte[] bytes, uint length)
+    {
+        // WINBIO_BLANK_PAYLOAD: DWORD PayloadSize, HRESULT WinBioHresult
+        if (length != STANDARD_RESPONSE_SIZE || bytes.Length != length || BitConverter.ToUInt32(bytes) != length)
+            return "Soft-Reset nicht bestätigt. Ungültige Antwort.";
+        int hr = BitConverter.ToInt32(bytes, 4);
+        return hr == WinBioNative.S_OK ? null : WinBioNative.FormatHResult(hr);
     }
 }

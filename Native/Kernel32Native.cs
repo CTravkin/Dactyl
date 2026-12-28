@@ -13,6 +13,7 @@ public static class Kernel32Native
     public const uint OPEN_EXISTING = 3;
     public const uint FILE_FLAG_OVERLAPPED = 0x40000000;
 
+    public const uint ERROR_IO_INCOMPLETE = 996;
     public const uint ERROR_IO_PENDING = 997;
     public const uint ERROR_ACCESS_DENIED = 5;
     public const uint ERROR_SHARING_VIOLATION = 32;
@@ -42,12 +43,12 @@ public static class Kernel32Native
         string? lpName);
 
     [DllImport(Dll, SetLastError = true)]
-    public static extern bool DeviceIoControl(
+    public static extern unsafe bool DeviceIoControl(
         IntPtr hDevice,
         uint dwIoControlCode,
-        byte[]? lpInBuffer,
+        byte* lpInBuffer,
         uint nInBufferSize,
-        byte[]? lpOutBuffer,
+        byte* lpOutBuffer,
         uint nOutBufferSize,
         out uint lpBytesReturned,
         ref NativeOverlapped lpOverlapped);

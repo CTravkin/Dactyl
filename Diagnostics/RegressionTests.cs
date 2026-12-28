@@ -1,0 +1,200 @@
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Windows;
+using System.Windows.Threading;
+using BioKeyReset.Models;
+using BioKeyReset.Native;
+using BioKeyReset.Services;
+using BioKeyReset.ViewModels;
+
+namespace BioKeyReset.Diagnostics;
+
+// Ohne Fingerabdruckleser, Änderungen am Dienst oder Schreibzugriff auf Einstellungen.
+internal static class RegressionTests
+{
+    internal static void Run(Action<string, bool, string> check)
+    {
+        void Test(string name, bool result) => check(name, result, result ? "OK" : "Fehler");
+        string[] names = ["Rechter Daumen", "Rechter Zeigefinger", "Rechter Mittelfinger", "Rechter Ringfinger",
+            "Rechter kleiner Finger", "Linker Daumen", "Linker Zeigefinger", "Linker Mittelfinger",
+            "Linker Ringfinger", "Linker kleiner Finger"];
+        for (int i = 0; i < 10; i++)
+        {
+            Test($"Finger {i + 1}", WinBioNative.GetSubFactorName((byte)(i + 1)) == names[i]);
+            Test($"Slot 0x{0xF5 + i:X2}", WinBioNative.GetSubFactorName((byte)(0xF5 + i)) ==
+                $"Fingerabdruck {i + 1} (Position unbekannt)");
+        }
+        Test("Wildcard/unknown", !WinBioNative.IsFingerSlot(0xFF) && !WinBioNative.IsFingerSlot(0) &&
+            !WinBioNative.IsFingerSlot(0xF4) && WinBioNative.GetSubFactorName(0x40) == "Finger-Slot 0x40");
+        Test("SDK HRESULTs", WinBioNative.WINBIO_E_DATABASE_BAD_INDEX_VECTOR == unchecked((int)0x80098022) &&
+            WinBioNative.WINBIO_E_INCORRECT_SENSOR_POOL == unchecked((int)0x80098025) &&
+            WinBioNative.WINBIO_E_DEADLOCK_DETECTED == unchecked((int)0x80098040) &&
+            WinBioNative.WINBIO_E_NO_PREBOOT_IDENTITY == unchecked((int)0x80098041) &&
+            WinBioNative.FormatHResult(unchecked((int)0x80098027)).Contains("INVALID_SENSOR_MODE") &&
+            WinBioNative.FormatHResult(unchecked((int)0x80098033)).Contains("CONFIGURATION_FAILURE"));
+
+        var a = new WinBioNative.WINBIO_UNIT_SCHEMA { UnitId = 1, DeviceInstanceId = "A", PoolType = 1 };
+        var b = new WinBioNative.WINBIO_UNIT_SCHEMA { UnitId = 2, DeviceInstanceId = "B", PoolType = 1 };
+        Test("Unit reorder", WinBioService.MatchUnit("a", [b, a])?.UnitId == 1);
+        Test("Unit missing", WinBioService.MatchUnit("A", [b]) is null && WinBioService.MatchUnit("", []) is null);
+        Test("Unit ambiguous", WinBioService.MatchUnit("A", [a, a]) is null &&
+            WinBioService.MatchUnit("A", [a, b with { UnitId = 1 }]) is null);
+        Test("Private pool", WinBioService.MatchUnit("A", [a with { PoolType = 2 }]) is null);
+        var device = new BiometricDeviceInfo { InstanceId = "A", DevicePath = "private-id", SerialNumber = "private-id" };
+        Test("Device path", !DeviceDiscoveryService.SameReader(device, new() { InstanceId = "A", DevicePath = "other" }));
+        Test("Diagnostic redaction", !device.DiagnosticSummary.Contains("private-id"));
+        Test("Model boundary", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_80540\fake"));
+
+        const string sid = "S-1-5-18", other = "S-1-5-19";
+        var account = new SecurityIdentifier(sid);
+        var bytes = new byte[account.BinaryLength];
+        account.GetBinaryForm(bytes, 0);
+        var id = WinBioNative.WINBIO_IDENTITY.FromSidBytes(bytes);
+        Test("Identity", WinBioService.SameSid(id, sid) && !WinBioService.SameSid(id, other) &&
+            !WinBioService.SameSid(WinBioNative.WINBIO_IDENTITY.Wildcard(), sid));
+        EnrolledFingerItem[] list = [new() { UnitId = 1, SubFactor = 0xF5, AccountSid = sid, IsCurrentUser = true }];
+        Test("Enrollment scope", WinBioService.HasSlot(list, 1, 0xF5, sid) &&
+            !WinBioService.HasSlot(list, 2, 0xF5, sid) && !WinBioService.HasSlot(list, 1, 0xF5, other) &&
+            !WinBioService.HasSlot(list, 1, 0xF6, sid) && !WinBioService.HasSlot([], 1, 0xF5, sid));
+
+        static byte[] Pair(uint first, uint second) => [.. BitConverter.GetBytes(first), .. BitConverter.GetBytes(second)];
+        foreach (var version in new[] { "6.0.20.1123", "6.0.25.1123", "unknown" })
+        {
+            Test($"Count {version}", SynapticsIoctls.DescribeCountResponse(Pair(8, 0), 8, version).Contains("nicht bestätigt") &&
+                SynapticsIoctls.DescribeCountResponse(Pair(0, 0), 8, version).Contains("nicht bestätigt") &&
+                SynapticsIoctls.DescribeCountResponse(Pair(0, 0x80098003), 8, version).Contains("UNKNOWN_ID") &&
+                SynapticsIoctls.DescribeCountResponse(Pair(2, 0x80098003), 8, version).Contains("UNKNOWN_ID") &&
+                SynapticsIoctls.DescribeCountResponse([0, 0], 8, version).Contains("Antwortlänge"));
+        }
+        Test("WINBIO_BLANK_PAYLOAD", SynapticsIoctls.ResetError(Pair(8, 0), 8) is null &&
+            SynapticsIoctls.ResetError(Pair(8, 0x80098003), 8) is not null &&
+            SynapticsIoctls.ResetError(Pair(4, 0), 8) is not null && SynapticsIoctls.ResetError([], 0) is not null);
+        Test("Erase readback", MainViewModel.EraseOutcome(new() { Success = true, RecordCount = 0 }).confirmed &&
+            !MainViewModel.EraseOutcome(new() { Success = true, RecordCount = 2 }).confirmed &&
+            !MainViewModel.EraseOutcome(new() { Success = true }).confirmed &&
+            !MainViewModel.EraseOutcome(new() { RecordCount = 0 }).confirmed);
+
+        foreach (uint wait in new[] { Kernel32Native.WAIT_TIMEOUT, uint.MaxValue, Kernel32Native.WAIT_OBJECT_0 })
+        {
+            var io = new PendingIo(wait);
+            var result = SynapticsIoctlService.SendIoctl(IntPtr.Zero, 0, 8, 1, io);
+            Test($"Pending IO {wait}", io.Finished && (wait == 0
+                ? result.Success && result.OutputBytes[0] == 42 && !io.Cancelled
+                : !result.Success && io.Cancelled));
+        }
+
+        foreach (bool running in new[] { true, false })
+        {
+            int restores = 0;
+            int value = WbioServiceController.WithServiceStopped(() => (true, running, ""), () => 42,
+                () => { restores++; return (true, ""); });
+            Test($"Service running={running}", value == 42 && restores == (running ? 1 : 0));
+        }
+        bool restored = false, called = false;
+        try
+        {
+            WbioServiceController.WithServiceStopped(() => (false, true, "timeout"), () => called = true,
+                () => { restored = true; return (true, ""); });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "timeout") { }
+        Test("Stop timeout", restored && !called);
+        bool bothErrors = false;
+        try
+        {
+            WbioServiceController.WithServiceStopped<int>(() => (true, true, ""),
+                () => throw new InvalidOperationException("open"), () => (false, "restart"));
+        }
+        catch (InvalidOperationException ex) { bothErrors = ex.Message.Contains("open") && ex.Message.Contains("restart"); }
+        Test("Open + restore failure", bothErrors);
+        TestWindow(Test);
+    }
+
+    private static void TestWindow(Action<string, bool> test)
+    {
+        var app = Application.Current;
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        foreach (var theme in new[] { AppThemeMode.Light, AppThemeMode.Dark })
+        {
+            ThemeService.ApplyTheme(theme);
+            var window = new MainWindow(new AppSettings { Theme = theme });
+            var vm = (MainViewModel)window.DataContext;
+            vm.ActivePage = "Fingers";
+            foreach (string message in new[] { "Wait", "Match", "Cancel", "Error", "" })
+            {
+                vm.IdentifyStatusText = message;
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                test($"{theme} panel '{message}'", window.IdentifyPanel.Visibility ==
+                    (message.Length == 0 ? Visibility.Collapsed : Visibility.Visible));
+            }
+            var v = typeof(MainViewModel).Assembly.GetName().Version!;
+            test($"{theme} version", vm.AppVersion == $"{v.ToString(3)} ({v.Revision})");
+            for (int i = 0; i < 10; i++)
+            {
+                vm.EnrolledFingers.Add(new() { UnitId = 1, SubFactor = (byte)(i + 1) });
+                if (i != 2 && i != 9) continue;
+                int count = i == 2 ? 5 : 10;
+                vm.UpdateChipDisplay(new() { Success = true, RecordCount = count });
+                test($"{theme} scopes {i + 1}/{count}", !vm.ShowAlertBanner && vm.ChipCountText == $"{count} / 10");
+            }
+            vm.UpdateChipDisplay(new() { ErrorMessage = "read error" });
+            test($"{theme} stale count", !vm.ShowAlertBanner && vm.ChipCountDetail == "read error");
+            var failed = vm.RunAsync("Test", () => throw new InvalidOperationException("open"), false);
+            test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.AlertBannerText.Contains("open") &&
+                vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
+            var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
+            test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText.Contains("identify"));
+            var signal = new TaskCompletionSource<(bool, string)>();
+            CancellationToken token = default;
+            var scan = vm.RunIdentificationAsync(ct => { token = ct; return signal.Task; });
+            test($"{theme} interlock", !vm.RefreshCommand.CanExecute(null) && !vm.SoftResetCommand.CanExecute(null)
+                && !vm.EraseDatabaseCommand.CanExecute(null) && vm.IdentifyCommand.CanExecute(null));
+            window.Close();
+            test($"{theme} close requests cancel", token.IsCancellationRequested && !vm.IsIdle);
+            signal.SetResult((true, "late match"));
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            test($"{theme} cancellation", scan.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText.Contains("abgebrochen"));
+        }
+    }
+
+    private sealed unsafe class PendingIo(uint wait) : SynapticsIoctlService.IDeviceIo
+    {
+        private byte* _buffer;
+        public bool Cancelled { get; private set; }
+        public bool Finished { get; private set; }
+
+        public bool Start(IntPtr device, uint code, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request)
+        {
+            _buffer = buffer;
+            bytes = 0;
+            Marshal.SetLastPInvokeError(997);
+            return false;
+        }
+
+        public uint Wait(IntPtr signal, uint timeout)
+        {
+            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            Marshal.SetLastPInvokeError(6);
+            return wait;
+        }
+
+        public void Cancel(IntPtr device, ref NativeOverlapped request) => Cancelled = true;
+
+        private bool _pending = true;
+
+        public bool Complete(IntPtr device, ref NativeOverlapped request, out uint bytes, bool block)
+        {
+            if (!block && _pending)
+            {
+                _pending = false;
+                bytes = 0;
+                Marshal.SetLastPInvokeError(996);
+                return false;
+            }
+            Finished = (wait == 0 ? block : Cancelled && !_pending) &&
+                Kernel32Native.WaitForSingleObject(request.EventHandle, 0) == Kernel32Native.WAIT_TIMEOUT;
+            bytes = 8;
+            _buffer[0] = 42;
+            return true;
+        }
+    }
+}

@@ -45,7 +45,8 @@ public static class SelfTestRunner
             $"0x{SynapticsIoctls.IOCTL_SYNA_RESET_OWNERSHIP:X8}");
 
         // 3. DeleteFinger-Payload-Layout (0x50 Bytes, SubFactor @ 0x4C)
-        var sid = WindowsIdentity.GetCurrent().User!;
+        using var user = WindowsIdentity.GetCurrent();
+        var sid = user.User!;
         byte[] sidBytes = new byte[sid.BinaryLength];
         sid.GetBinaryForm(sidBytes, 0);
         var identity = WinBioNative.WINBIO_IDENTITY.FromSidBytes(sidBytes);
@@ -57,7 +58,7 @@ public static class SelfTestRunner
             $"Type={BitConverter.ToUInt32(delBuf, 0)}");
 
         // 4. VID/PID Whitelist
-        Check("Whitelist VeriMark IT (047D:8054)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_8054\8C34748DB807"), "erlaubt");
+        Check("Whitelist VeriMark IT (047D:8054)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_8054\SAMPLE"), "erlaubt");
         Check("Whitelist OEM (06CB:00D6)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_06CB&PID_00D6\1234"), "erlaubt");
         Check("Blacklist VeriMark DT (047D:00F2)", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_00F2&MI_01\1234"), "gesperrt");
         Check("Blacklist VeriMark alt (06CB:0088)", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_06CB&PID_0088\1234"), "gesperrt");
@@ -66,6 +67,8 @@ public static class SelfTestRunner
         Check("SubFactor 0x02", WinBioNative.GetSubFactorName(0x02) == "Rechter Zeigefinger", WinBioNative.GetSubFactorName(0x02));
         Check("Error DATABASE_FULL", WinBioNative.FormatHResult(WinBioNative.WINBIO_E_DATABASE_FULL).Contains("voll"),
             WinBioNative.FormatHResult(WinBioNative.WINBIO_E_DATABASE_FULL));
+
+        RegressionTests.Run(Check);
 
         sb.AppendLine();
         sb.AppendLine(allOk ? "SELF-TEST OK" : "SELF-TEST FEHLGESCHLAGEN");
@@ -83,8 +86,7 @@ public static class SelfTestRunner
         sb.AppendLine($"Gefundene Biometrie-Geräte: {readers.Count}");
         foreach (var r in readers)
         {
-            sb.AppendLine($"  - {r.DisplayName} | {r.VidPid} | Driver={r.DriverVersion} ({r.DriverInf}) | Syna123={r.SupportsSyna123Ioctls}");
-            sb.AppendLine($"    Path: {r.DevicePath}");
+            sb.AppendLine($"  - {r.DiagnosticSummary}");
         }
 
         var wbio = new WbioServiceController();

@@ -15,190 +15,92 @@ public sealed class SynapticsIoctlService
         _log = log;
     }
 
-    /// <summary>
-    /// Führt eine direkte IOCTL-Operation exklusiv am Gerät aus.
-    /// WbioSrvc wird wegen HKR,,"Exclusive"=1 vorher sauber gestoppt und im finally-Block wieder gestartet.
-    /// </summary>
-    public T ExecuteExclusive<T>(string devicePath, bool restartServiceAfter, Func<IntPtr, T> action)
+    private T ExecuteExclusive<T>(BiometricDeviceInfo device, Func<IntPtr, T> action)
     {
-        if (string.IsNullOrWhiteSpace(devicePath))
-            throw new InvalidOperationException("Kein Gerätepfad vorhanden.");
+        if (string.IsNullOrWhiteSpace(device.DevicePath) || string.IsNullOrWhiteSpace(device.InstanceId))
+            throw new InvalidOperationException("Gerätepfad oder Gerätekennung fehlt.");
 
-        var (stopOk, wasRunning, stopMsg) = _wbioController.EnsureStopped();
-        if (!stopOk)
-            throw new InvalidOperationException(stopMsg);
-
-        _log(LogLevel.Debug, stopMsg);
-
-        IntPtr hDevice = Kernel32Native.INVALID_HANDLE_VALUE;
-        try
+        DeviceDiscoveryService.RequirePresent(device);
+        return _wbioController.WhileStopped(() =>
         {
-            // Kurze Pause, damit UMDF das exklusive Handle vollständig freigibt
-            if (wasRunning)
-                Thread.Sleep(300);
-
-            hDevice = OpenDeviceWithRetry(devicePath);
-            if (hDevice == Kernel32Native.INVALID_HANDLE_VALUE)
+            var handle = OpenDeviceWithRetry(device.DevicePath);
+            if (handle == Kernel32Native.INVALID_HANDLE_VALUE)
+                throw new InvalidOperationException(ExplainOpenError(Marshal.GetLastWin32Error()));
+            try
             {
-                int err = Marshal.GetLastWin32Error();
-                throw new InvalidOperationException(ExplainOpenError(err));
+                DeviceDiscoveryService.RequirePresent(device);
+                return action(handle);
             }
-
-            return action(hDevice);
-        }
-        finally
-        {
-            if (hDevice != Kernel32Native.INVALID_HANDLE_VALUE && hDevice != IntPtr.Zero)
+            finally
             {
-                Kernel32Native.CloseHandle(hDevice);
+                Kernel32Native.CloseHandle(handle);
             }
+        });
+    }
 
-            if (restartServiceAfter)
-            {
-                Thread.Sleep(200);
-                var (startOk, startMsg) = _wbioController.EnsureStarted();
-                _log(startOk ? LogLevel.Debug : LogLevel.Warning, startMsg);
-            }
-        }
+    private static void RequireVendorDevice(BiometricDeviceInfo device)
+    {
+        if (!device.SupportsSyna123Ioctls || !SynapticsIoctls.IsSyna123Supported(device.InstanceId))
+            throw new InvalidOperationException("Kein unterstütztes kensington-123-Gerät.");
     }
 
     public ChipCountResult GetAllRecordsCount(BiometricDeviceInfo device)
     {
-        if (!device.SupportsSyna123Ioctls)
-        {
-            return new ChipCountResult
-            {
-                Success = false,
-                ErrorMessage = "Dieses Gerät unterstützt den kensington-123 IOCTL 0x0044202C nicht."
-            };
-        }
-
-        try
-        {
-            return ExecuteExclusive(device.DevicePath, restartServiceAfter: true, hDevice =>
-                QueryAllRecordsCountOnHandle(hDevice));
-        }
-        catch (Exception ex)
-        {
-            return new ChipCountResult
-            {
-                Success = false,
-                ErrorMessage = ex.Message
-            };
-        }
+        RequireVendorDevice(device);
+        return ExecuteExclusive(device, handle => QueryAllRecordsCountOnHandle(handle, device.DriverVersion));
     }
 
-    public ChipCountResult QueryAllRecordsCountOnHandle(IntPtr hDevice)
+    private ChipCountResult QueryAllRecordsCountOnHandle(IntPtr handle, string driverVersion)
     {
-        _log(LogLevel.Debug, $"Sende IOCTL 0x{SynapticsIoctls.IOCTL_SYNA_GET_DB_ALL_RECORDS_COUNT:X8} (OnGetDatabaseAllRecordsCount)…");
-        var res = SendIoctl(hDevice, SynapticsIoctls.IOCTL_SYNA_GET_DB_ALL_RECORDS_COUNT, null, SynapticsIoctls.STANDARD_RESPONSE_SIZE, 8000);
+        var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_GET_DB_ALL_RECORDS_COUNT, 8, 8000);
         if (!res.Success)
-        {
-            _log(LogLevel.Warning, $"OnGetDatabaseAllRecordsCount fehlgeschlagen: {res.ErrorMessage}");
-            return new ChipCountResult
-            {
-                Success = false,
-                ErrorMessage = res.ErrorMessage,
-                RawHex = res.OutputHex
-            };
-        }
+            return new ChipCountResult { ErrorMessage = res.ErrorMessage };
 
-        var (d0, d1, count, interpretation) = SynapticsIoctls.ParseAllRecordsCount(res.OutputBytes, res.BytesReturned);
-        _log(LogLevel.Debug, $"Antwort ({res.BytesReturned} B): {res.OutputHex} → {interpretation}");
-
-        return new ChipCountResult
-        {
-            Success = true,
-            RecordCount = count,
-            RawDword0 = d0,
-            RawDword1 = d1,
-            RawHex = res.OutputHex,
-            Summary = interpretation
-        };
+        string summary = SynapticsIoctls.DescribeCountResponse(res.OutputBytes, res.BytesReturned, driverVersion);
+        _log(LogLevel.Debug, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex} – {summary}");
+        return new ChipCountResult { Success = true, RawHex = res.OutputHex, Summary = summary };
     }
 
-    public IoctlResult SoftResetSensor(BiometricDeviceInfo device)
+    public void SoftResetSensor(BiometricDeviceInfo device)
     {
-        _log(LogLevel.Info, "Führe Sensor Soft-Reset (IOCTL 0x00440008 / OnReset) aus…");
-        return ExecuteExclusive(device.DevicePath, restartServiceAfter: true, hDevice =>
+        ExecuteExclusive(device, handle =>
         {
-            var res = SendIoctl(hDevice, SynapticsIoctls.IOCTL_BIOMETRIC_RESET, null, SynapticsIoctls.STANDARD_RESPONSE_SIZE, 15000);
-            LogIoctlResult("OnReset (0x00440008)", res);
-            return res;
+            var res = SendIoctl(handle, SynapticsIoctls.IOCTL_BIOMETRIC_RESET, 8, 15000);
+            RequireTransport(res);
+            if (SynapticsIoctls.ResetError(res.OutputBytes, res.BytesReturned) is string error)
+                throw new InvalidOperationException(error);
+            return true;
         });
     }
 
-    public (IoctlResult eraseResult, ChipCountResult? verifyCount) EraseDatabase(BiometricDeviceInfo device)
+    public ChipCountResult EraseDatabase(BiometricDeviceInfo device)
     {
-        if (!device.SupportsSyna123Ioctls)
-            throw new InvalidOperationException("OnEraseDatabase (0x00442028) ist nur für VeriMark IT (kensington-123) freigegeben.");
-
-        _log(LogLevel.Info, "Lösche komplette On-Chip-Fingerabdruckdatenbank (IOCTL 0x00442028 / OnEraseDatabase)…");
-
-        return ExecuteExclusive(device.DevicePath, restartServiceAfter: true, hDevice =>
+        RequireVendorDevice(device);
+        return ExecuteExclusive(device, handle =>
         {
-            // Exakt wie synaFpAdapter123.dll @ 0x9c40: In=NULL/0, Out=NULL/0
-            var res = SendIoctl(hDevice, SynapticsIoctls.IOCTL_SYNA_ERASE_DATABASE, null, 0, 20000);
-            LogIoctlResult("OnEraseDatabase (0x00442028)", res);
-
-            ChipCountResult? verify = null;
-            if (res.Success)
-            {
-                Thread.Sleep(400);
-                verify = QueryAllRecordsCountOnHandle(hDevice);
-            }
-
-            return (res, verify);
+            var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_ERASE_DATABASE, 0, 20000);
+            RequireTransport(res);
+            Thread.Sleep(400);
+            return QueryAllRecordsCountOnHandle(handle, device.DriverVersion);
         });
     }
 
-    public IoctlResult DeleteFingerDirect(BiometricDeviceInfo device, WinBioNative.WINBIO_IDENTITY identity, byte subFactor)
+    public void ResetOwnership(BiometricDeviceInfo device)
     {
-        if (!device.SupportsSyna123Ioctls)
-            throw new InvalidOperationException("OnDeleteFinger (0x00442034) ist nur für VeriMark IT (kensington-123) freigegeben.");
-
-        byte[] input = SynapticsIoctls.BuildDeleteFingerInput(identity, subFactor);
-        _log(LogLevel.Info, $"Lösche Finger-Slot 0x{subFactor:X2} direkt via Treiber (0x00442034)…");
-
-        return ExecuteExclusive(device.DevicePath, restartServiceAfter: true, hDevice =>
+        RequireVendorDevice(device);
+        ExecuteExclusive(device, handle =>
         {
-            var res = SendIoctl(hDevice, SynapticsIoctls.IOCTL_SYNA_DELETE_FINGER, input, SynapticsIoctls.STANDARD_RESPONSE_SIZE, 10000);
-            LogIoctlResult("OnDeleteFinger (0x00442034)", res);
-            return res;
+            var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_RESET_OWNERSHIP, 8, 25000);
+            RequireTransport(res);
+            return true;
         });
     }
 
-    public IoctlResult ResetOwnership(BiometricDeviceInfo device)
+    private void RequireTransport(IoctlResult result)
     {
-        if (!device.SupportsSyna123Ioctls)
-            throw new InvalidOperationException("OnResetOwnership (0x00442040) ist nur für VeriMark IT (kensington-123) freigegeben.");
-
-        _log(LogLevel.Warning, "Starte Experten-Reset: OnResetOwnership (IOCTL 0x00442040)…");
-
-        return ExecuteExclusive(device.DevicePath, restartServiceAfter: true, hDevice =>
-        {
-            var res = SendIoctl(hDevice, SynapticsIoctls.IOCTL_SYNA_RESET_OWNERSHIP, null, SynapticsIoctls.STANDARD_RESPONSE_SIZE, 25000);
-            if (!res.Success && res.Win32Error is 87 or 122 or 1784) // INVALID_PARAMETER / INSUFFICIENT_BUFFER / INVALID_USER_BUFFER
-            {
-                _log(LogLevel.Debug, $"Retry OnResetOwnership mit Out=0 B (Grund: Win32 {res.Win32Error})…");
-                res = SendIoctl(hDevice, SynapticsIoctls.IOCTL_SYNA_RESET_OWNERSHIP, null, 0, 25000);
-            }
-            LogIoctlResult("OnResetOwnership (0x00442040)", res);
-            return res;
-        });
-    }
-
-    private void LogIoctlResult(string name, IoctlResult res)
-    {
-        if (res.Success)
-        {
-            string extra = res.BytesReturned > 0 ? $" | {res.BytesReturned} B: {res.OutputHex}" : " | 0 Bytes zurück";
-            _log(LogLevel.Success, $"{name} erfolgreich{extra}");
-        }
-        else
-        {
-            _log(LogLevel.Error, $"{name} fehlgeschlagen: {res.ErrorMessage}");
-        }
+        if (!result.Success)
+            throw new InvalidOperationException($"IOCTL 0x{result.IoctlCode:X8}: {result.ErrorMessage}");
+        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8} übertragen. Antwort: {result.OutputHex}");
     }
 
     private static IntPtr OpenDeviceWithRetry(string devicePath)
@@ -219,7 +121,7 @@ public sealed class SynapticsIoctlService
                 return h;
 
             int err = Marshal.GetLastWin32Error();
-            if (err != Kernel32Native.ERROR_SHARING_VIOLATION)
+            if (err != Kernel32Native.ERROR_SHARING_VIOLATION || attempt == 4)
                 break;
 
             Thread.Sleep(350);
@@ -227,72 +129,76 @@ public sealed class SynapticsIoctlService
         return h;
     }
 
-    private static IoctlResult SendIoctl(IntPtr hDevice, uint ioctlCode, byte[]? input, int outBufferSize, uint timeoutMs)
+    internal unsafe interface IDeviceIo
     {
-        IntPtr hEvent = Kernel32Native.CreateEventW(IntPtr.Zero, true, false, null);
-        if (hEvent == IntPtr.Zero)
-        {
-            int err = Marshal.GetLastWin32Error();
-            return Fail(ioctlCode, err, $"CreateEvent fehlgeschlagen (Win32 {err}).");
-        }
+        bool Start(IntPtr device, uint code, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request);
+        uint Wait(IntPtr signal, uint timeout);
+        void Cancel(IntPtr device, ref NativeOverlapped request);
+        bool Complete(IntPtr device, ref NativeOverlapped request, out uint bytes, bool wait);
+    }
+
+    private sealed unsafe class DeviceIo : IDeviceIo
+    {
+        public bool Start(IntPtr device, uint code, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request)
+            => Kernel32Native.DeviceIoControl(device, code, null, 0, buffer, size, out bytes, ref request);
+        public uint Wait(IntPtr signal, uint timeout) => Kernel32Native.WaitForSingleObject(signal, timeout);
+        public void Cancel(IntPtr device, ref NativeOverlapped request) => Kernel32Native.CancelIoEx(device, ref request);
+        public bool Complete(IntPtr device, ref NativeOverlapped request, out uint bytes, bool wait)
+            => Kernel32Native.GetOverlappedResult(device, ref request, out bytes, wait);
+    }
+
+    internal static unsafe IoctlResult SendIoctl(IntPtr device, uint code, int size, uint timeout, IDeviceIo? io = null)
+    {
+        io ??= new DeviceIo();
+        var output = new byte[size];
+        var signal = Kernel32Native.CreateEventW(IntPtr.Zero, true, false, null);
+        if (signal == IntPtr.Zero)
+            return Fail(code, Marshal.GetLastWin32Error(), "CreateEvent fehlgeschlagen.");
 
         try
         {
-            byte[]? outBuf = outBufferSize > 0 ? new byte[outBufferSize] : null;
-            var overlapped = new NativeOverlapped { EventHandle = hEvent };
-
-            bool ok = Kernel32Native.DeviceIoControl(
-                hDevice,
-                ioctlCode,
-                input,
-                (uint)(input?.Length ?? 0),
-                outBuf,
-                (uint)(outBuf?.Length ?? 0),
-                out uint bytesReturned,
-                ref overlapped);
-
-            if (!ok)
+            var request = new NativeOverlapped { EventHandle = signal };
+            fixed (byte* buffer = output)
             {
-                int err = Marshal.GetLastWin32Error();
-                if (err != Kernel32Native.ERROR_IO_PENDING)
+                if (!io.Start(device, code, buffer, (uint)size, out uint bytes, ref request))
                 {
-                    return Fail(ioctlCode, err, ExplainWin32Error(err));
+                    int error = Marshal.GetLastWin32Error();
+                    if (error != Kernel32Native.ERROR_IO_PENDING)
+                        return Fail(code, error, ExplainWin32Error(error));
+
+                    uint wait = io.Wait(signal, timeout);
+                    int waitError = wait == Kernel32Native.WAIT_TIMEOUT ? 1460 : Marshal.GetLastWin32Error();
+                    if (wait != Kernel32Native.WAIT_OBJECT_0)
+                        io.Cancel(device, ref request);
+
+                    // CancelIoEx ist nur eine Anforderung. Puffer, OVERLAPPED und Ereignis
+                    // bleiben bis zum Abschluss gültig, auch wenn die Abbruchanforderung scheitert.
+                    if (wait != Kernel32Native.WAIT_OBJECT_0)
+                    {
+                        // Nach einem Wartefehler nicht erneut vom selben Ereignis abhängen.
+                        while (!io.Complete(device, ref request, out bytes, false) &&
+                               Marshal.GetLastWin32Error() == Kernel32Native.ERROR_IO_INCOMPLETE)
+                            Thread.Sleep(10);
+                        return Fail(code, waitError, "Warten fehlgeschlagen. Ergebnis nicht bestätigt.");
+                    }
+                    if (!io.Complete(device, ref request, out bytes, true))
+                    {
+                        error = Marshal.GetLastWin32Error();
+                        return Fail(code, error, ExplainWin32Error(error));
+                    }
                 }
 
-                uint wait = Kernel32Native.WaitForSingleObject(hEvent, timeoutMs);
-                if (wait == Kernel32Native.WAIT_TIMEOUT)
+                if (bytes > size)
+                    return Fail(code, 13, "Ungültige Antwortlänge.");
+                return new IoctlResult
                 {
-                    Kernel32Native.CancelIoEx(hDevice, ref overlapped);
-                    return Fail(ioctlCode, 1460, $"Zeitüberschreitung nach {timeoutMs / 1000} s.");
-                }
-                if (wait != Kernel32Native.WAIT_OBJECT_0)
-                {
-                    int wErr = Marshal.GetLastWin32Error();
-                    return Fail(ioctlCode, wErr, $"WaitForSingleObject fehlgeschlagen (Win32 {wErr}).");
-                }
-
-                if (!Kernel32Native.GetOverlappedResult(hDevice, ref overlapped, out bytesReturned, false))
-                {
-                    int ovErr = Marshal.GetLastWin32Error();
-                    return Fail(ioctlCode, ovErr, ExplainWin32Error(ovErr));
-                }
+                    Success = true, IoctlCode = code, BytesReturned = bytes, OutputBytes = output[..(int)bytes]
+                };
             }
-
-            byte[] returned = outBuf is null || bytesReturned == 0
-                ? Array.Empty<byte>()
-                : outBuf.Take((int)Math.Min(bytesReturned, (uint)outBuf.Length)).ToArray();
-
-            return new IoctlResult
-            {
-                Success = true,
-                IoctlCode = ioctlCode,
-                BytesReturned = bytesReturned,
-                OutputBytes = returned
-            };
         }
         finally
         {
-            Kernel32Native.CloseHandle(hEvent);
+            Kernel32Native.CloseHandle(signal);
         }
     }
 

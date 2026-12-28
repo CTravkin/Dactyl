@@ -25,15 +25,17 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Optionaler manueller Release-Job: erhöht <Version> in .csproj, committet, taggt und pusht
   bump-version:
-    if: github.event_name == 'workflow_dispatch' && inputs.bump != 'none (nur bauen)'
+    permissions:
+      contents: write
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.bump != 'none (nur bauen)'
     runs-on: ubuntu-latest
     outputs:
-      new_version: ${{ steps.calc.outputs.new_version }}
+      release_sha: ${{ steps.push.outputs.release_sha }}
       new_tag: ${{ steps.calc.outputs.new_tag }}
 
     steps:
@@ -45,6 +47,9 @@ jobs:
 
       - name: Calculate & update version in BioKeyReset.csproj
         id: calc
+        env:
+          CUSTOM_VERSION: ${{ inputs.custom_version }}
+          BUMP: ${{ inputs.bump }}
         shell: pwsh
         run: |
           $csprojPath = "BioKeyReset.csproj"
@@ -58,78 +63,87 @@ jobs:
           $minor = [int]$parts[1]
           $patch = [int]$parts[2]
 
-          $custom = "${{ inputs.custom_version }}".Trim().TrimStart('v')
+          if ($content -notmatch '<BuildNumber>([0-9]+)</BuildNumber>') { throw "BuildNumber fehlt" }
+          $build = [int]$Matches[1] + 1
+          $custom = ([string]$env:CUSTOM_VERSION).Trim()
           if ($custom -ne '') {
-            if ($custom -notmatch '^\d+\.\d+\.\d+$') {
+            $custom = $custom -creplace '^v', ''
+            if ($custom -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
               throw "Ungültige Version '$custom'. Erwartet: X.Y.Z (z. B. 1.2.0)."
             }
             $next = $custom
           } else {
-            switch ("${{ inputs.bump }}") {
+            switch ($env:BUMP) {
               'major' { $major++; $minor = 0; $patch = 0 }
               'minor' { $minor++; $patch = 0 }
               'patch' { $patch++ }
+              default { throw 'Ungültiger Versionssprung' }
             }
             $next = "$major.$minor.$patch"
           }
 
+          if ([version]$next -le [version]$current -or $build -gt 65534 -or
+              ($next.Split('.') | Where-Object { [int]$_ -gt 65534 })) { throw 'Ungültige Folgeversion' }
           $tag = "v$next"
           Write-Host "Version: $current -> $next ($tag)"
 
           $updated = $content -replace '<Version>\d+\.\d+\.\d+</Version>', "<Version>$next</Version>"
+          $updated = $updated -replace '<BuildNumber>[0-9]+</BuildNumber>', "<BuildNumber>$build</BuildNumber>"
           Set-Content -Path $csprojPath -Value $updated -NoNewline
 
-          "new_version=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "display_version=$next ($build)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "new_tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Commit version bump and push tag
+        id: push
+        env:
+          TAG: ${{ steps.calc.outputs.new_tag }}
+          DISPLAY_VERSION: ${{ steps.calc.outputs.display_version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add BioKeyReset.csproj
-          git commit -m "chore(release): ${{ steps.calc.outputs.new_tag }}"
-          git tag -a "${{ steps.calc.outputs.new_tag }}" -m "BioKey Reset ${{ steps.calc.outputs.new_tag }}"
-          git push origin main
-          git push origin "${{ steps.calc.outputs.new_tag }}"
+          git commit -m "$DISPLAY_VERSION Prepare release"
+          git tag -a "$TAG" -m "BioKey Reset $DISPLAY_VERSION"
+          git push --atomic origin main "refs/tags/$TAG"
+          echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: [ bump-version ]
     if: always() && (needs.bump-version.result == 'success' || needs.bump-version.result == 'skipped')
     runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      is_release: ${{ steps.ver.outputs.is_release }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.bump-version.outputs.new_tag || github.ref }}
+          ref: ${{ needs.bump-version.outputs.release_sha || github.sha }}
+          persist-credentials: false
 
       - name: Resolve build version
         id: ver
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.bump-version.outputs.new_tag }}
         run: |
-          $tag = "${{ needs.bump-version.outputs.new_tag }}"
-          if ($tag -eq '' -and "${{ github.ref }}".StartsWith("refs/tags/v")) {
-            $tag = "${{ github.ref_name }}"
+          $project = [xml](Get-Content BioKeyReset.csproj -Raw)
+          $version = $project.Project.PropertyGroup.Version
+          $build = $project.Project.PropertyGroup.BuildNumber
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -or $build -cnotmatch '^[1-9][0-9]*\z') {
+            throw "Ungültige Projektversion"
           }
-
-          if ($tag -ne '') {
-            $version = $tag.TrimStart('v')
-            $isRelease = "true"
-          } else {
-            $content = Get-Content -Path "BioKeyReset.csproj" -Raw
-            if ($content -match '<Version>(\d+\.\d+\.\d+)</Version>') {
-              $version = $Matches[1]
-            } else {
-              $version = "0.0.0"
-            }
-            $tag = "v$version"
-            $isRelease = "false"
+          $tag = "v$version"
+          $requested = $env:RELEASE_TAG
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag') {
+            $requested = $env:GITHUB_REF_NAME
           }
-
-          Write-Host "Build-Version: $version (Tag: $tag, Release: $isRelease)"
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "is_release=$isRelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          if ($requested -and $requested -cne $tag) { throw "Tag und Projektversion stimmen nicht überein" }
+          $isRelease = [bool]$requested
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "is_release=$($isRelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v6
@@ -140,10 +154,6 @@ jobs:
         run: >
           dotnet build BioKeyReset.csproj
           -c Release -p:Platform=x64 --nologo
-          -p:Version=${{ steps.ver.outputs.version }}
-          -p:AssemblyVersion=${{ steps.ver.outputs.version }}.0
-          -p:FileVersion=${{ steps.ver.outputs.version }}.0
-          -p:InformationalVersion=${{ steps.ver.outputs.version }}
 
       - name: Run self-tests
         run: dotnet bin/x64/Release/net8.0-windows/BioKeyReset.dll --self-test
@@ -153,6 +163,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $files = @(
+            "LICENSE",
             "bin/x64/Release/net8.0-windows/BioKeyReset.exe",
             "bin/x64/Release/net8.0-windows/BioKeyReset.dll",
             "bin/x64/Release/net8.0-windows/BioKeyReset.runtimeconfig.json",
@@ -167,38 +178,47 @@ jobs:
           name: BioKeyReset-${{ steps.ver.outputs.tag }}-win-x64-unsigned
           path: dist/
 
-      # Optional: Sobald das Projekt von der SignPath Foundation angenommen wurde,
-      # diesen Block einkommentieren und SIGNPATH_API_TOKEN als Repository-Secret setzen.
-      #
-      # - name: Sign artifacts via SignPath
-      #   if: steps.ver.outputs.is_release == 'true'
-      #   uses: signpath/github-action-submit-signing-request@v3
-      #   with:
-      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-      #     organization-id: '<YOUR-SIGNPATH-ORG-ID>'
-      #     project-slug: 'BioKeyReset'
-      #     signing-policy-slug: 'release-signing'
-      #     github-artifact-id: ${{ steps.upload-unsigned-artifact.outputs.artifact-id }}
-      #     wait-for-completion: true
-      #     output-artifact-directory: './signed-output'
-
       - name: Package release ZIP and SHA256SUMS
+        env:
+          PACKAGE_TAG: ${{ steps.ver.outputs.tag }}
         if: steps.ver.outputs.is_release == 'true'
         shell: pwsh
         run: |
-          $tag = "${{ steps.ver.outputs.tag }}"
+          $tag = $env:PACKAGE_TAG
           $zipName = "BioKeyReset-$tag-win-x64.zip"
           Compress-Archive -Path "dist/*" -DestinationPath $zipName -Force
           $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash.ToLower()
           "$hash  $zipName" | Out-File -FilePath "SHA256SUMS.txt" -Encoding ascii
 
-      - name: Publish GitHub Release
+      - name: Upload release files
         if: steps.ver.outputs.is_release == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-files
+          if-no-files-found: error
+          path: |
+            BioKeyReset-${{ steps.ver.outputs.tag }}-win-x64.zip
+            SHA256SUMS.txt
+
+  publish:
+    needs: build
+    if: always() && needs.build.result == 'success' && needs.build.outputs.is_release == 'true' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+      - name: Verify archive
+        run: sha256sum --check SHA256SUMS.txt
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: BioKey Reset ${{ steps.ver.outputs.tag }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: BioKey Reset ${{ needs.build.outputs.tag }}
+          fail_on_unmatched_files: true
           files: |
-            BioKeyReset-${{ steps.ver.outputs.tag }}-win-x64.zip
+            BioKeyReset-${{ needs.build.outputs.tag }}-win-x64.zip
             SHA256SUMS.txt
           generate_release_notes: true
