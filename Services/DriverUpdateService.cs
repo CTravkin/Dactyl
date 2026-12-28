@@ -10,10 +10,21 @@ public sealed record DriverOffer(string Id, int Revision, string HardwareId, str
     public string Description => $"{Title} · {Date:d}";
 }
 
+internal sealed record DriverSearchResult(DriverOffer[] Offers, bool Partial, int? Warning)
+{
+    public string StatusKey => (Partial, Offers.Length == 0) switch
+    {
+        (true, true) => "PartialEmpty",
+        (true, false) => "PartialOffers",
+        (false, true) => "NoOffers",
+        _ => "Offered"
+    };
+}
+
 internal sealed class DriverUpdateService
 {
     private const string Criteria = "IsInstalled=0 and IsHidden=0 and Type='Driver'";
-    private const int Succeeded = 2;
+    private const int Succeeded = 2, SucceededWithErrors = 3;
     private readonly Func<string, object> _create;
     private readonly Action<BiometricDeviceInfo> _check;
 
@@ -37,7 +48,7 @@ internal sealed class DriverUpdateService
         return session;
     }
 
-    private static IEnumerable<(DriverOffer offer, object update)> Candidates(
+    private static (List<(DriverOffer offer, object update)> items, bool partial, int? warning) Candidates(
         object sessionObject, BiometricDeviceInfo device, DriverOffer? selected = null)
     {
         dynamic session = sessionObject;
@@ -49,12 +60,18 @@ internal sealed class DriverUpdateService
         if (selected != null)
             criteria += $" and UpdateID='{Guid.Parse(selected.Id):D}' and RevisionNumber={selected.Revision}";
         dynamic result = searcher.Search(criteria);
-        if ((int)result.ResultCode != Succeeded)
+        int code = result.ResultCode;
+        int? warning = code != Succeeded && (int)result.Warnings.Count > 0
+            ? (int)result.Warnings[0].HResult : null;
+        // A federated online search can return usable results from one catalog
+        // while another is unavailable. Revalidation for installation must be complete.
+        if (code != Succeeded && (code != SucceededWithErrors || selected != null))
         {
-            if ((int)result.Warnings.Count > 0)
-                throw new System.Runtime.InteropServices.COMException(T("SearchFailed"), (int)result.Warnings[0].HResult);
+            if (warning.HasValue)
+                throw new System.Runtime.InteropServices.COMException(T("SearchFailed"), warning.Value);
             throw new InvalidOperationException(T("SearchFailed"));
         }
+        var items = new List<(DriverOffer, object)>();
         dynamic updates = result.Updates;
         for (int i = 0; i < (int)updates.Count; ++i)
         {
@@ -69,16 +86,17 @@ internal sealed class DriverUpdateService
             var offer = new DriverOffer((string)identity.UpdateID, (int)identity.RevisionNumber,
                 id!, (string)update.Title, (DateTime)update.DriverVerDate, terms,
                 (bool)update.InstallationBehavior.CanRequestUserInput);
-            yield return (offer, (object)update);
+            items.Add((offer, (object)update));
         }
+        return (items, code == SucceededWithErrors, warning);
     }
 
-    internal DriverOffer[] Search(BiometricDeviceInfo device)
+    internal DriverSearchResult Search(BiometricDeviceInfo device)
     {
         _check(device);
-        var offers = Candidates(Session(), device).Select(c => c.offer).ToArray();
+        var result = Candidates(Session(), device);
         _check(device);
-        return offers;
+        return new(result.items.Select(c => c.offer).ToArray(), result.partial, result.warning);
     }
 
     // The caller has already shown the exact title, date, device and any terms.
@@ -88,7 +106,7 @@ internal sealed class DriverUpdateService
         if (selected.Interactive || !Matches(device, selected.HardwareId))
             throw new InvalidOperationException(T("OfferChanged"));
         object sessionObject = Session();
-        var candidates = Candidates(sessionObject, device, selected).Where(c => c.offer == selected).ToArray();
+        var candidates = Candidates(sessionObject, device, selected).items.Where(c => c.offer == selected).ToArray();
         if (candidates.Length != 1) throw new InvalidOperationException(T("OfferChanged"));
         dynamic session = sessionObject;
         dynamic update = candidates[0].update;

@@ -51,10 +51,18 @@ public sealed partial class MainViewModel
         try
         {
             // A scan may take minutes. Do not lock the window or the biometric service.
-            var offers = await Task.Run(() => _driverUpdates.Search(device));
+            var result = await SearchWithRetryAsync(
+                () => Task.Run(() => _driverUpdates.Search(device)),
+                () => ReferenceEquals(device, SelectedDevice),
+                first =>
+                {
+                    LogPartialSearch(first);
+                    SetDriverStatus("RetrySearch");
+                });
             if (!ReferenceEquals(device, SelectedDevice)) return;
-            foreach (var offer in offers) DriverOffers.Add(offer);
-            SetDriverStatus(offers.Length == 0 ? "NoOffers" : "Offered");
+            foreach (var offer in result.Offers) DriverOffers.Add(offer);
+            SetDriverStatus(result.StatusKey);
+            if (result.Partial) LogPartialSearch(result);
         }
         catch (Exception ex)
         {
@@ -67,6 +75,21 @@ public sealed partial class MainViewModel
             _checkingDrivers = false;
             CommandManager.InvalidateRequerySuggested();
         }
+    }
+
+    internal static async Task<DriverSearchResult> SearchWithRetryAsync(
+        Func<Task<DriverSearchResult>> search, Func<bool> isCurrent, Action<DriverSearchResult> retrying)
+    {
+        var first = await search();
+        if (!first.Partial || first.Offers.Length > 0 || !isCurrent()) return first;
+        retrying(first);
+        return await search();
+    }
+
+    private void LogPartialSearch(DriverSearchResult result)
+    {
+        var code = result.Warning is int hr ? $" (0x{hr:X8})" : "";
+        Log(LogLevel.Warning, T(result.StatusKey) + code);
     }
 
     private async Task InstallDriverAsync(BiometricDeviceInfo device, DriverOffer offer)

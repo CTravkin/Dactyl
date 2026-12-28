@@ -30,7 +30,7 @@ internal static class DriverUpdateTests
             "Microsoft.Update.UpdateColl" => new List<Update>(),
             _ => throw new InvalidOperationException()
         }, _ => checks++);
-        var offer = service.Search(reader).Single();
+        var offer = service.Search(reader).Offers.Single();
         test("Only matching WUA offer", session.Online && session.Criteria.Contains("Type='Driver'") &&
             offer.Title.EndsWith("6.0.25.1123") && offer.Date.Year == 2024 && offer.Terms == "terms" &&
             !session.Candidate.EulaAccepted && session.Downloads == 0 && session.Installs == 0);
@@ -48,14 +48,45 @@ internal static class DriverUpdateTests
         session.FailDownload = true;
         test("No install after failed download", Blocked(offer) && session.Downloads == 1);
         session.FailDownload = false;
-        offer = service.Search(reader).Single();
+        offer = service.Search(reader).Offers.Single();
         checks = 0;
         test("Selected driver only", service.Install(reader, offer) && session.Downloads == 2 &&
             session.Installs == 1 && session.Updates.Single() == session.Candidate && session.Candidate.EulaAccepted &&
             !session.Online && session.Criteria.Contains(offer.Id) && checks == 2);
-        session.Partial = true;
-        try { service.Search(reader); test("Incomplete WUA search", false); }
-        catch (System.Runtime.InteropServices.COMException ex) { test("Incomplete WUA search", ex.HResult == -1); }
+        const int tlsError = unchecked((int)0x80072F8F);
+        session.SearchCode = 3;
+        var partial = service.Search(reader);
+        test("Partial search preserves matching driver", partial.StatusKey == "PartialOffers" &&
+            partial.Offers.Single() == offer && partial.Warning == tlsError);
+        try { service.Install(reader, offer); test("Incomplete driver recheck", false); }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            test("Incomplete driver recheck", ex.HResult == tlsError && session.Downloads == 2 && session.Installs == 1);
+        }
+
+        session.NoUpdates = true;
+        var incomplete = service.Search(reader);
+        session.SearchCode = 2;
+        var empty = service.Search(reader);
+        test("Distinguish partial and complete empty searches", incomplete.StatusKey == "PartialEmpty" &&
+            incomplete.Warning == tlsError && empty.StatusKey == "NoOffers" && empty.Warning == null);
+        session.SearchCode = 4;
+        try { service.Search(reader); test("Failed WUA search", false); }
+        catch (System.Runtime.InteropServices.COMException ex) { test("Failed WUA search", ex.HResult == tlsError); }
+
+        bool VerifyRetry(DriverSearchResult first, DriverSearchResult next, bool current, int expected)
+        {
+            int calls = 0, retries = 0;
+            var result = ViewModels.MainViewModel.SearchWithRetryAsync(
+                () => Task.FromResult(++calls == 1 ? first : next), () => current, _ => retries++)
+                .GetAwaiter().GetResult();
+            return calls == expected && retries == expected - 1 && result == (expected == 1 ? first : next);
+        }
+        test("Retry incomplete empty search once", VerifyRetry(incomplete, empty, true, 2) &&
+            VerifyRetry(incomplete, incomplete, true, 2));
+        test("No retry for complete search, usable offers or changed reader",
+            VerifyRetry(empty, incomplete, true, 1) && VerifyRetry(partial, empty, true, 1) &&
+            VerifyRetry(incomplete, empty, false, 1));
     }
 
     // Simulate the WUA automation interfaces without any live update operation.
@@ -82,7 +113,8 @@ internal static class DriverUpdateTests
         public string Criteria { get; set; } = "";
         public Update Candidate { get; } = new();
         public List<Update> Updates { get; set; } = [];
-        public bool Partial, FailDownload;
+        public bool NoUpdates, FailDownload;
+        public int SearchCode = 2;
         public int Downloads, Installs;
         public bool AllowSourcePrompts { get; set; }
         public bool IsBusy { get; set; }
@@ -95,9 +127,9 @@ internal static class DriverUpdateTests
             Criteria = criteria;
             return new
             {
-                ResultCode = Partial ? 3 : 2,
-                Warnings = new List<object> { new { HResult = -1 } },
-                Updates = new List<Update> { new() { DriverHardwareID = Hardware + "0" },
+                ResultCode = SearchCode,
+                Warnings = new List<object> { new { HResult = unchecked((int)0x80072F8F) } },
+                Updates = NoUpdates ? new List<Update>() : new List<Update> { new() { DriverHardwareID = Hardware + "0" },
                     new() { IsHidden = true }, Candidate }
             };
         }
