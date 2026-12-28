@@ -30,7 +30,7 @@ public sealed class LogEntry
 
 public sealed class BiometricDeviceInfo
 {
-    public string DisplayName { get; init; } = "Unbekanntes Biometrie-Gerät";
+    public string DisplayName { get; init; } = T("UnknownReader");
     public string DevicePath { get; init; } = string.Empty;
     public string InstanceId { get; init; } = string.Empty;
     public string HardwareId { get; init; } = string.Empty;
@@ -44,18 +44,27 @@ public sealed class BiometricDeviceInfo
     public string FirmwareVersion { get; set; } = "—";
     public bool SupportsSyna123Ioctls { get; init; }
     public string CompatibilityNote { get; init; } = string.Empty;
-    public string DiagnosticSummary => $"{ModelFamily} ({VidPid}), Treiber {DriverVersion} ({DriverInf})";
-    public string ModelFamily { get; init; } = "Generisches WBF-Gerät";
+    public string DiagnosticSummary => $"{ModelFamily} ({VidPid}), {T("Driver")} {DriverVersion} ({DriverInf})";
+    public string ModelFamily { get; init; } = T("UnknownReader");
 }
 
 public sealed class EnrolledFingerItem
 {
     public uint UnitId { get; init; }
     public byte SubFactor { get; init; }
-    public string FingerName { get; init; } = string.Empty;
+    public string FingerName => Native.WinBioNative.GetSubFactorName(SubFactor);
     public string AccountSid { get; init; } = string.Empty;
     public bool IsCurrentUser { get; init; }
     public string Source { get; init; } = "Windows Hello";
+}
+
+internal sealed record IdentificationResult(uint? Unit = null, byte Slot = 0, int Status = 0, uint RejectDetail = 0)
+{
+    public bool Matched => Unit.HasValue && Status == 0;
+    public string Message => Status != 0
+        ? $"{Native.WinBioNative.FormatHResult(Status)} (RejectDetail={RejectDetail})"
+        : !Matched ? T("Mismatch")
+        : $"{F("Match", Native.WinBioNative.GetSubFactorName(Slot))} ({T("Unit")} #{Unit}, {T("Slot")} 0x{Slot:X2})";
 }
 
 public sealed class IoctlResult
@@ -68,7 +77,7 @@ public sealed class IoctlResult
     public string ErrorMessage { get; init; } = string.Empty;
 
     public string OutputHex => OutputBytes.Length == 0
-        ? "(leer)"
+        ? T("Empty")
         : BitConverter.ToString(OutputBytes).Replace("-", " ");
 }
 
@@ -76,8 +85,11 @@ public sealed class ChipCountResult
 {
     public bool Success { get; init; }
     public int? RecordCount { get; init; }
-    public string RawHex { get; init; } = string.Empty;
-    public string Summary { get; init; } = string.Empty;
+    public IoctlResult? Response { get; init; }
+    public string DriverVersion { get; init; } = string.Empty;
+    public string RawHex => Response?.OutputHex ?? string.Empty;
+    public string Summary => Response == null ? string.Empty :
+        Services.SynapticsIoctls.DescribeCountResponse(Response.OutputBytes, Response.BytesReturned, DriverVersion);
     public string ErrorMessage { get; init; } = string.Empty;
 }
 

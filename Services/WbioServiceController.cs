@@ -11,20 +11,20 @@ public sealed class WbioServiceController
     {
         IntPtr scm = AdvApi32Native.OpenSCManagerW(null, null, AdvApi32Native.SC_MANAGER_CONNECT);
         if (scm == IntPtr.Zero)
-            return (false, 0, $"SCM-Fehler ({Marshal.GetLastWin32Error()})");
+            return (false, 0, $"OpenSCManager ({Marshal.GetLastWin32Error()})");
 
         try
         {
             IntPtr svc = AdvApi32Native.OpenServiceW(scm, ServiceName, AdvApi32Native.SERVICE_QUERY_STATUS);
             if (svc == IntPtr.Zero)
-                return (false, 0, $"Dienst nicht gefunden ({Marshal.GetLastWin32Error()})");
+                return (false, 0, $"OpenService ({Marshal.GetLastWin32Error()})");
 
             try
             {
                 if (!AdvApi32Native.QueryServiceStatus(svc, out var status))
-                    return (false, 0, $"Status-Fehler ({Marshal.GetLastWin32Error()})");
+                    return (false, 0, $"QueryServiceStatus ({Marshal.GetLastWin32Error()})");
 
-                return (true, status.dwCurrentState, AdvApi32Native.StateToGerman(status.dwCurrentState));
+                return (true, status.dwCurrentState, AdvApi32Native.StateLabel(status.dwCurrentState));
             }
             finally
             {
@@ -63,7 +63,7 @@ public sealed class WbioServiceController
                 var result = restore();
                 if (!result.ok)
                     throw new InvalidOperationException(
-                        $"{failure?.Message} WbioSrvc konnte nicht wiederhergestellt werden. {result.message}".Trim(), failure);
+                        $"{failure?.Message} {Strings.T("RestoreFailed")} {result.message}".Trim(), failure);
             }
         }
     }
@@ -72,30 +72,30 @@ public sealed class WbioServiceController
     {
         IntPtr scm = AdvApi32Native.OpenSCManagerW(null, null, AdvApi32Native.SC_MANAGER_CONNECT);
         if (scm == IntPtr.Zero)
-            return (false, false, $"OpenSCManager fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}). Läuft die App als Administrator?");
+            return (false, false, $"OpenSCManager (Win32 {Marshal.GetLastWin32Error()})");
 
         try
         {
             IntPtr svc = AdvApi32Native.OpenServiceW(scm, ServiceName,
                 AdvApi32Native.SERVICE_QUERY_STATUS | AdvApi32Native.SERVICE_STOP);
             if (svc == IntPtr.Zero)
-                return (false, false, $"OpenService({ServiceName}) fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}).");
+                return (false, false, $"OpenService({ServiceName}) (Win32 {Marshal.GetLastWin32Error()}).");
 
             try
             {
                 if (!AdvApi32Native.QueryServiceStatus(svc, out var status))
-                    return (false, false, $"QueryServiceStatus fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}).");
+                    return (false, false, $"QueryServiceStatus (Win32 {Marshal.GetLastWin32Error()}).");
 
                 if (status.dwCurrentState == AdvApi32Native.SERVICE_STOPPED)
-                    return (true, false, "WbioSrvc war bereits gestoppt.");
+                    return (true, false, T("Stopped"));
 
                 if (status.dwCurrentState != AdvApi32Native.SERVICE_RUNNING)
-                    return (false, false, "WbioSrvc ist nicht in einem stabilen Zustand.");
+                    return (false, false, T("ServiceBusy"));
 
                 if (!AdvApi32Native.ControlService(svc, AdvApi32Native.SERVICE_CONTROL_STOP, out _))
                 {
                     int err = Marshal.GetLastWin32Error();
-                    return (false, true, $"Stoppen von WbioSrvc fehlgeschlagen (Win32 {err}).");
+                    return (false, true, $"ControlService(WbioSrvc, STOP) (Win32 {err}).");
                 }
 
                 var deadline = Environment.TickCount64 + timeoutMs;
@@ -105,11 +105,11 @@ public sealed class WbioServiceController
                     if (AdvApi32Native.QueryServiceStatus(svc, out status) &&
                         status.dwCurrentState == AdvApi32Native.SERVICE_STOPPED)
                     {
-                        return (true, true, "WbioSrvc sauber gestoppt.");
+                        return (true, true, T("Stopped"));
                     }
                 }
 
-                return (false, true, $"Zeitüberschreitung beim Stoppen von WbioSrvc (aktuell: {AdvApi32Native.StateToGerman(status.dwCurrentState)}).");
+                return (false, true, $"{T("StopTimeout")} ({AdvApi32Native.StateLabel(status.dwCurrentState)}).");
             }
             finally
             {
@@ -126,32 +126,32 @@ public sealed class WbioServiceController
     {
         IntPtr scm = AdvApi32Native.OpenSCManagerW(null, null, AdvApi32Native.SC_MANAGER_CONNECT);
         if (scm == IntPtr.Zero)
-            return (false, $"OpenSCManager fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}).");
+            return (false, $"OpenSCManager (Win32 {Marshal.GetLastWin32Error()}).");
 
         try
         {
             IntPtr svc = AdvApi32Native.OpenServiceW(scm, ServiceName,
                 AdvApi32Native.SERVICE_QUERY_STATUS | AdvApi32Native.SERVICE_START);
             if (svc == IntPtr.Zero)
-                return (false, $"OpenService({ServiceName}) fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}).");
+                return (false, $"OpenService({ServiceName}) (Win32 {Marshal.GetLastWin32Error()}).");
 
             try
             {
                 if (!AdvApi32Native.QueryServiceStatus(svc, out var status))
-                    return (false, $"QueryServiceStatus fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}).");
+                    return (false, $"QueryServiceStatus (Win32 {Marshal.GetLastWin32Error()}).");
 
                 var stopDeadline = Environment.TickCount64 + timeoutMs;
                 while (status.dwCurrentState == AdvApi32Native.SERVICE_STOP_PENDING)
                 {
                     if (Environment.TickCount64 >= stopDeadline)
-                        return (false, "Stopp noch nicht abgeschlossen.");
+                        return (false, T("StopTimeout"));
                     Thread.Sleep(200);
                     if (!AdvApi32Native.QueryServiceStatus(svc, out status))
-                        return (false, $"QueryServiceStatus fehlgeschlagen (Win32 {Marshal.GetLastWin32Error()}).");
+                        return (false, $"QueryServiceStatus (Win32 {Marshal.GetLastWin32Error()}).");
                 }
 
                 if (status.dwCurrentState == AdvApi32Native.SERVICE_RUNNING)
-                    return (true, "WbioSrvc läuft bereits.");
+                    return (true, T("Running"));
 
                 if (status.dwCurrentState != AdvApi32Native.SERVICE_START_PENDING)
                 {
@@ -159,7 +159,7 @@ public sealed class WbioServiceController
                     {
                         int err = Marshal.GetLastWin32Error();
                         if (err != AdvApi32Native.ERROR_SERVICE_ALREADY_RUNNING)
-                            return (false, $"Starten von WbioSrvc fehlgeschlagen (Win32 {err}).");
+                            return (false, $"StartService(WbioSrvc) (Win32 {err}).");
                     }
                 }
 
@@ -170,11 +170,11 @@ public sealed class WbioServiceController
                     if (AdvApi32Native.QueryServiceStatus(svc, out status) &&
                         status.dwCurrentState == AdvApi32Native.SERVICE_RUNNING)
                     {
-                        return (true, "WbioSrvc läuft wieder.");
+                        return (true, T("Running"));
                     }
                 }
 
-                return (false, $"Zeitüberschreitung beim Starten von WbioSrvc (aktuell: {AdvApi32Native.StateToGerman(status.dwCurrentState)}).");
+                return (false, $"{T("StartTimeout")} ({AdvApi32Native.StateLabel(status.dwCurrentState)}).");
             }
             finally
             {

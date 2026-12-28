@@ -14,18 +14,18 @@ internal static class RegressionTests
 {
     internal static void Run(Action<string, bool, string> check)
     {
-        void Test(string name, bool result) => check(name, result, result ? "OK" : "Fehler");
-        string[] names = ["Rechter Daumen", "Rechter Zeigefinger", "Rechter Mittelfinger", "Rechter Ringfinger",
-            "Rechter kleiner Finger", "Linker Daumen", "Linker Zeigefinger", "Linker Mittelfinger",
-            "Linker Ringfinger", "Linker kleiner Finger"];
+        void Test(string name, bool result) => check(name, result, result ? "OK" : "Failed");
+        string[] names = ["Right thumb", "Right index finger", "Right middle finger", "Right ring finger",
+            "Right little finger", "Left thumb", "Left index finger", "Left middle finger",
+            "Left ring finger", "Left little finger"];
         for (int i = 0; i < 10; i++)
         {
             Test($"Finger {i + 1}", WinBioNative.GetSubFactorName((byte)(i + 1)) == names[i]);
             Test($"Slot 0x{0xF5 + i:X2}", WinBioNative.GetSubFactorName((byte)(0xF5 + i)) ==
-                $"Fingerabdruck {i + 1} (Position unbekannt)");
+                $"Fingerprint {i + 1} (finger unspecified)");
         }
         Test("Wildcard/unknown", !WinBioNative.IsFingerSlot(0xFF) && !WinBioNative.IsFingerSlot(0) &&
-            !WinBioNative.IsFingerSlot(0xF4) && WinBioNative.GetSubFactorName(0x40) == "Finger-Slot 0x40");
+            !WinBioNative.IsFingerSlot(0xF4) && WinBioNative.GetSubFactorName(0x40) == "Slot 0x40");
         Test("SDK HRESULTs", WinBioNative.WINBIO_E_DATABASE_BAD_INDEX_VECTOR == unchecked((int)0x80098022) &&
             WinBioNative.WINBIO_E_INCORRECT_SENSOR_POOL == unchecked((int)0x80098025) &&
             WinBioNative.WINBIO_E_DEADLOCK_DETECTED == unchecked((int)0x80098040) &&
@@ -60,11 +60,11 @@ internal static class RegressionTests
         static byte[] Pair(uint first, uint second) => [.. BitConverter.GetBytes(first), .. BitConverter.GetBytes(second)];
         foreach (var version in new[] { "6.0.20.1123", "6.0.25.1123", "unknown" })
         {
-            Test($"Count {version}", SynapticsIoctls.DescribeCountResponse(Pair(8, 0), 8, version).Contains("nicht bestätigt") &&
-                SynapticsIoctls.DescribeCountResponse(Pair(0, 0), 8, version).Contains("nicht bestätigt") &&
+            Test($"Count {version}", SynapticsIoctls.DescribeCountResponse(Pair(8, 0), 8, version).Contains("Unverified") &&
+                SynapticsIoctls.DescribeCountResponse(Pair(0, 0), 8, version).Contains("Unverified") &&
                 SynapticsIoctls.DescribeCountResponse(Pair(0, 0x80098003), 8, version).Contains("UNKNOWN_ID") &&
                 SynapticsIoctls.DescribeCountResponse(Pair(2, 0x80098003), 8, version).Contains("UNKNOWN_ID") &&
-                SynapticsIoctls.DescribeCountResponse([0, 0], 8, version).Contains("Antwortlänge"));
+                SynapticsIoctls.DescribeCountResponse([0, 0], 8, version).Contains("Invalid response length"));
         }
         Test("WINBIO_BLANK_PAYLOAD", SynapticsIoctls.ResetError(Pair(8, 0), 8) is null &&
             SynapticsIoctls.ResetError(Pair(8, 0x80098003), 8) is not null &&
@@ -106,6 +106,7 @@ internal static class RegressionTests
         }
         catch (InvalidOperationException ex) { bothErrors = ex.Message.Contains("open") && ex.Message.Contains("restart"); }
         Test("Open + restore failure", bothErrors);
+        LocalizationTests.Run(Test);
         TestWindow(Test);
     }
 
@@ -116,8 +117,12 @@ internal static class RegressionTests
         foreach (var theme in new[] { AppThemeMode.Light, AppThemeMode.Dark })
         {
             ThemeService.ApplyTheme(theme);
-            var window = new MainWindow(new AppSettings { Theme = theme });
+            AppSettings? saved = null;
+            var window = new MainWindow(new AppSettings { Theme = theme, Language = "en" },
+                settings => saved = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
+                    System.Text.Json.JsonSerializer.Serialize(settings)));
             var vm = (MainViewModel)window.DataContext;
+            LocalizationTests.CheckWindow(window, vm, () => saved, test);
             vm.ActivePage = "Fingers";
             foreach (string message in new[] { "Wait", "Match", "Cancel", "Error", "" })
             {
@@ -143,16 +148,16 @@ internal static class RegressionTests
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
             test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText.Contains("identify"));
-            var signal = new TaskCompletionSource<(bool, string)>();
+            var signal = new TaskCompletionSource<IdentificationResult>();
             CancellationToken token = default;
             var scan = vm.RunIdentificationAsync(ct => { token = ct; return signal.Task; });
             test($"{theme} interlock", !vm.RefreshCommand.CanExecute(null) && !vm.SoftResetCommand.CanExecute(null)
                 && !vm.EraseDatabaseCommand.CanExecute(null) && vm.IdentifyCommand.CanExecute(null));
             window.Close();
             test($"{theme} close requests cancel", token.IsCancellationRequested && !vm.IsIdle);
-            signal.SetResult((true, "late match"));
+            signal.SetResult(new(1, 2));
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            test($"{theme} cancellation", scan.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText.Contains("abgebrochen"));
+            test($"{theme} cancellation", scan.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText == T("Canceled"));
         }
     }
 

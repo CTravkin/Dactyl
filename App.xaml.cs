@@ -28,6 +28,7 @@ public partial class App : Application
         if (e.Args.Any(a => string.Equals(a, "--probe", StringComparison.OrdinalIgnoreCase)))
         {
             AttachConsole(ATTACH_PARENT_PROCESS);
+            Strings.Apply(ThemeService.LoadSettings().Language);
             var report = SelfTestRunner.RunReadOnlyProbe();
             Console.WriteLine(report);
             Shutdown(0);

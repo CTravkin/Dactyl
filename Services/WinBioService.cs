@@ -100,7 +100,7 @@ public sealed class WinBioService
     private void RequireUnit(BiometricDeviceInfo device)
     {
         if (device.WinBioUnitId is not > 0 || MatchUnit(device.InstanceId, EnumUnits())?.UnitId != device.WinBioUnitId)
-            throw new InvalidOperationException("Gerätezuordnung geändert. Bitte den Status aktualisieren.");
+            throw new InvalidOperationException(T("ReaderChanged"));
     }
 
     internal static string CurrentSid
@@ -108,7 +108,7 @@ public sealed class WinBioService
         get
         {
             using var user = WindowsIdentity.GetCurrent();
-            return user.User?.Value ?? throw new InvalidOperationException("Benutzer-SID nicht verfügbar.");
+            return user.User?.Value ?? throw new InvalidOperationException(T("SidMissing"));
         }
     }
 
@@ -163,7 +163,6 @@ public sealed class WinBioService
             {
                 UnitId = unitId,
                 SubFactor = slot,
-                FingerName = WinBioNative.GetSubFactorName(slot),
                 AccountSid = sid,
                 IsCurrentUser = true
             }).ToList();
@@ -187,7 +186,7 @@ public sealed class WinBioService
             string sid = CurrentSid;
             if (device.WinBioUnitId != item.UnitId || item.AccountSid != sid || !item.IsCurrentUser ||
                 !HasSlot(ReadEnrollments(session, device, sid), item.UnitId, item.SubFactor, sid))
-                throw new InvalidOperationException("Konto, Gerät oder Finger-Slot geändert. Bitte den Status aktualisieren.");
+                throw new InvalidOperationException(T("SlotChanged"));
 
             if (!delete) return;
             var identity = IdentityFor(sid);
@@ -210,7 +209,7 @@ public sealed class WinBioService
             actual.ToBytes().AsSpan(8, (int)actual.SidSize).SequenceEqual(expected.ToBytes().AsSpan(8, (int)expected.SidSize));
     }
 
-    public (bool matched, string message) IdentifyFinger(BiometricDeviceInfo device,
+    internal IdentificationResult IdentifyFinger(BiometricDeviceInfo device,
         IReadOnlyList<EnrolledFingerItem> items, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -245,12 +244,12 @@ public sealed class WinBioService
             if (hr != WinBioNative.S_OK)
                 throw new InvalidOperationException($"WinBioWait: {WinBioNative.FormatHResult(hr)}");
             if (status != WinBioNative.S_OK)
-                return (false, $"{WinBioNative.FormatHResult(status)} (RejectDetail={reject})");
+                return new(Status: status, RejectDetail: reject);
 
             RequireUnit(device);
             if (unit != device.WinBioUnitId || !SameSid(identity, sid) || !HasSlot(items, unit, slot, sid))
-                return (false, "Kein Treffer für dieses Gerät und Konto in der aktuellen Liste.");
-            return (true, $"Erkannt: {WinBioNative.GetSubFactorName(slot)} (Unit #{unit}, Slot 0x{slot:X2})");
+                return new();
+            return new(unit, slot);
         }
         finally
         {

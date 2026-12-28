@@ -81,7 +81,7 @@ public static class WinBioNative
         public static WINBIO_IDENTITY FromSidBytes(byte[] sidBytes)
         {
             if (sidBytes.Length > WINBIO_SECURITY_SID_MAX_SIZE)
-                throw new ArgumentException($"SID zu lang ({sidBytes.Length} > {WINBIO_SECURITY_SID_MAX_SIZE} Bytes).");
+                throw new ArgumentException($"SID: {sidBytes.Length} > {WINBIO_SECURITY_SID_MAX_SIZE} B");
 
             WINBIO_IDENTITY id = new()
             {
@@ -222,29 +222,29 @@ public static class WinBioNative
 
     public static string FormatHResult(int hr) => hr switch
     {
-        S_OK => "S_OK (0x00000000) – Erfolgreich",
-        WINBIO_E_DATABASE_FULL => "WINBIO_E_DATABASE_FULL (0x80098018) – Fingerabdruck-Datenbank ist voll",
-        WINBIO_E_DATABASE_NO_RESULTS => "WINBIO_E_DATABASE_NO_RESULTS (0x8009801F) – Keine Einträge gefunden",
-        WINBIO_E_DATABASE_NO_MORE_RECORDS => "WINBIO_E_DATABASE_NO_MORE_RECORDS (0x80098020) – Keine weiteren Einträge",
-        WINBIO_E_DATABASE_NO_SUCH_RECORD => "WINBIO_E_DATABASE_NO_SUCH_RECORD (0x8009801B) – Eintrag nicht vorhanden",
-        WINBIO_E_DATABASE_CORRUPTED => "WINBIO_E_DATABASE_CORRUPTED (0x8009801A) – Datenbank beschädigt",
-        WINBIO_E_DATABASE_CANT_OPEN => "WINBIO_E_DATABASE_CANT_OPEN (0x80098012) – Datenbank kann nicht geöffnet werden",
-        WINBIO_E_DATABASE_CANT_ERASE => "WINBIO_E_DATABASE_CANT_ERASE (0x80098014) – Datenbank kann nicht gelöscht werden",
-        WINBIO_E_DATABASE_LOCKED => "WINBIO_E_DATABASE_LOCKED (0x80098019) – Datenbank ist gesperrt",
-        WINBIO_E_DEVICE_BUSY => "WINBIO_E_DEVICE_BUSY (0x80098010) – Gerät ist belegt",
-        WINBIO_E_INVALID_DEVICE_STATE => "WINBIO_E_INVALID_DEVICE_STATE (0x8009800F) – Ungültiger Gerätezustand",
-        WINBIO_E_INVALID_UNIT => "WINBIO_E_INVALID_UNIT (0x80098002) – Ungültige Biometrie-Einheit",
-        WINBIO_E_UNKNOWN_ID => "WINBIO_E_UNKNOWN_ID (0x80098003) – Unbekannte Identität",
-        WINBIO_E_CANCELED => "WINBIO_E_CANCELED (0x80098004) – Vorgang abgebrochen",
-        WINBIO_E_NO_MATCH => "WINBIO_E_NO_MATCH (0x80098005) – Fingerabdruck wurde nicht erkannt",
-        WINBIO_E_BAD_CAPTURE => "WINBIO_E_BAD_CAPTURE (0x80098008) – Scan fehlgeschlagen (nochmal versuchen)",
-        WINBIO_E_CAPTURE_ABORTED => "WINBIO_E_CAPTURE_ABORTED (0x80098006) – Aufnahme abgebrochen",
-        WINBIO_E_INVALID_CONTROL_CODE => "WINBIO_E_INVALID_CONTROL_CODE (0x80098009) – Ungültiger Control-Code",
-        WINBIO_E_INVALID_SENSOR_MODE => "WINBIO_E_INVALID_SENSOR_MODE (0x80098027) – Ungültiger Sensormodus",
-        WINBIO_E_CONFIGURATION_FAILURE => "WINBIO_E_CONFIGURATION_FAILURE (0x80098033) – Konfigurationsfehler",
-        E_ACCESSDENIED => "E_ACCESSDENIED (0x80070005) – Zugriff verweigert (Administratorrechte erforderlich)",
-        E_INVALIDARG => "E_INVALIDARG (0x80070057) – Ungültiger Parameter",
-        E_POINTER => "E_POINTER (0x80004003) – Ungültiger Zeiger",
+        S_OK => "S_OK (0x00000000) – " + T("Success"),
+        WINBIO_E_DATABASE_FULL => "WINBIO_E_DATABASE_FULL (0x80098018) – " + T("DbFull"),
+        WINBIO_E_DATABASE_NO_RESULTS => "WINBIO_E_DATABASE_NO_RESULTS (0x8009801F) – " + T("NoResults"),
+        WINBIO_E_DATABASE_NO_MORE_RECORDS => "WINBIO_E_DATABASE_NO_MORE_RECORDS (0x80098020) – " + T("NoMore"),
+        WINBIO_E_DATABASE_NO_SUCH_RECORD => "WINBIO_E_DATABASE_NO_SUCH_RECORD (0x8009801B) – " + T("RecordMissing"),
+        WINBIO_E_DATABASE_CORRUPTED => "WINBIO_E_DATABASE_CORRUPTED (0x8009801A) – " + T("DbCorrupt"),
+        WINBIO_E_DATABASE_CANT_OPEN => "WINBIO_E_DATABASE_CANT_OPEN (0x80098012) – " + T("DbOpen"),
+        WINBIO_E_DATABASE_CANT_ERASE => "WINBIO_E_DATABASE_CANT_ERASE (0x80098014) – " + T("DbErase"),
+        WINBIO_E_DATABASE_LOCKED => "WINBIO_E_DATABASE_LOCKED (0x80098019) – " + T("DbLocked"),
+        WINBIO_E_DEVICE_BUSY => "WINBIO_E_DEVICE_BUSY (0x80098010) – " + T("Busy"),
+        WINBIO_E_INVALID_DEVICE_STATE => "WINBIO_E_INVALID_DEVICE_STATE (0x8009800F) – " + T("BadState"),
+        WINBIO_E_INVALID_UNIT => "WINBIO_E_INVALID_UNIT (0x80098002) – " + T("BadUnit"),
+        WINBIO_E_UNKNOWN_ID => "WINBIO_E_UNKNOWN_ID (0x80098003) – " + T("UnknownId"),
+        WINBIO_E_CANCELED => "WINBIO_E_CANCELED (0x80098004) – " + T("OperationCanceled"),
+        WINBIO_E_NO_MATCH => "WINBIO_E_NO_MATCH (0x80098005) – " + T("NoMatch"),
+        WINBIO_E_BAD_CAPTURE => "WINBIO_E_BAD_CAPTURE (0x80098008) – " + T("BadCapture"),
+        WINBIO_E_CAPTURE_ABORTED => "WINBIO_E_CAPTURE_ABORTED (0x80098006) – " + T("CaptureAborted"),
+        WINBIO_E_INVALID_CONTROL_CODE => "WINBIO_E_INVALID_CONTROL_CODE (0x80098009) – " + T("BadControl"),
+        WINBIO_E_INVALID_SENSOR_MODE => "WINBIO_E_INVALID_SENSOR_MODE (0x80098027) – " + T("BadMode"),
+        WINBIO_E_CONFIGURATION_FAILURE => "WINBIO_E_CONFIGURATION_FAILURE (0x80098033) – " + T("ConfigError"),
+        E_ACCESSDENIED => "E_ACCESSDENIED (0x80070005) – " + T("Denied"),
+        E_INVALIDARG => "E_INVALIDARG (0x80070057) – " + T("InvalidArg"),
+        E_POINTER => "E_POINTER (0x80004003) – " + T("InvalidPointer"),
         _ => $"HRESULT 0x{hr:X8}"
     };
 
@@ -252,18 +252,18 @@ public static class WinBioNative
 
     public static string GetSubFactorName(byte subFactor) => subFactor switch
     {
-        0x01 => "Rechter Daumen",
-        0x02 => "Rechter Zeigefinger",
-        0x03 => "Rechter Mittelfinger",
-        0x04 => "Rechter Ringfinger",
-        0x05 => "Rechter kleiner Finger",
-        0x06 => "Linker Daumen",
-        0x07 => "Linker Zeigefinger",
-        0x08 => "Linker Mittelfinger",
-        0x09 => "Linker Ringfinger",
-        0x0A => "Linker kleiner Finger",
-        >= 0xF5 and <= 0xFE => $"Fingerabdruck {subFactor - 0xF4} (Position unbekannt)",
-        0xFF => "Beliebiger Finger (Wildcard)",
-        _ => $"Finger-Slot 0x{subFactor:X2}"
+        0x01 => T("RightThumb"),
+        0x02 => T("RightIndex"),
+        0x03 => T("RightMiddle"),
+        0x04 => T("RightRing"),
+        0x05 => T("RightLittle"),
+        0x06 => T("LeftThumb"),
+        0x07 => T("LeftIndex"),
+        0x08 => T("LeftMiddle"),
+        0x09 => T("LeftRing"),
+        0x0A => T("LeftLittle"),
+        >= 0xF5 and <= 0xFE => F("Unspecified", subFactor - 0xF4),
+        0xFF => T("AnyFinger"),
+        _ => $"{T("Slot")} 0x{subFactor:X2}"
     };
 }

@@ -19,7 +19,7 @@ public sealed class DeviceDiscoveryService
     internal static void RequirePresent(BiometricDeviceInfo expected)
     {
         if (new DeviceDiscoveryService().EnumerateReaders().Count(d => SameReader(expected, d)) != 1)
-            throw new InvalidOperationException("Gerät nicht mehr eindeutig verfügbar. Bitte den Status aktualisieren.");
+            throw new InvalidOperationException(T("ReaderChanged"));
     }
 
     public List<BiometricDeviceInfo> EnumerateReaders()

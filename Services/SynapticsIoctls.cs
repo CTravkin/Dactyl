@@ -56,29 +56,29 @@ public static class SynapticsIoctls
         if (IsSyna123Supported(instanceOrHardwareId) && instanceOrHardwareId.Contains("VID_047D&PID_8054", StringComparison.OrdinalIgnoreCase))
         {
             supports123 = true;
-            note = "kensington-123, Antwortformat nicht bestätigt";
+            note = T("VendorNotice");
             return "Kensington VeriMark IT Fingerprint Key";
         }
         if (IsSyna123Supported(instanceOrHardwareId) && instanceOrHardwareId.Contains("VID_06CB&PID_00D6", StringComparison.OrdinalIgnoreCase))
         {
             supports123 = true;
-            note = "kensington-123, Antwortformat nicht bestätigt";
+            note = T("VendorNotice");
             return "Synaptics VeriMark IT (OEM)";
         }
         if (instanceOrHardwareId.Contains("VID_047D&PID_00F2", StringComparison.OrdinalIgnoreCase) ||
             instanceOrHardwareId.Contains("VID_06CB&PID_00DE", StringComparison.OrdinalIgnoreCase))
         {
-            note = "VeriMark DT erkannt (kensington-132). Nur WinBio-Standardfunktionen aktiv; keine 123-IOCTLs.";
+            note = T("WinBioOnly");
             return "Kensington VeriMark DT Fingerprint Key";
         }
         if (instanceOrHardwareId.Contains("VID_06CB&PID_0088", StringComparison.OrdinalIgnoreCase))
         {
-            note = "Älterer VeriMark erkannt (kensington-066). Nur WinBio-Standardfunktionen aktiv; keine 123-IOCTLs.";
+            note = T("WinBioOnly");
             return "Kensington VeriMark Fingerprint Key";
         }
 
-        note = "Unbekanntes WBF-Gerät. Nur sichere WinBio-Standardfunktionen aktiv; keine Vendor-IOCTLs.";
-        return "Unbekannter Fingerabdruckleser";
+        note = T("WinBioOnly");
+        return T("UnknownReader");
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ public static class SynapticsIoctls
     {
         byte[] idBytes = identity.ToBytes();
         if (idBytes.Length != 76)
-            throw new InvalidOperationException($"WINBIO_IDENTITY muss 76 Bytes sein, war aber {idBytes.Length}.");
+            throw new InvalidOperationException($"WINBIO_IDENTITY: {idBytes.Length} B ≠ 76 B");
 
         byte[] payload = new byte[DELETE_FINGER_INPUT_SIZE];
         Buffer.BlockCopy(idBytes, 0, payload, 0, 76);
@@ -105,21 +105,21 @@ public static class SynapticsIoctls
     public static string DescribeCountResponse(byte[] bytes, uint length, string driverVersion)
     {
         if (length != STANDARD_RESPONSE_SIZE || bytes.Length != length)
-            return $"Unerwartete Antwortlänge ({length} B)";
+            return $"{T("BadLength")} ({length} B)";
         for (int offset = 0; offset < STANDARD_RESPONSE_SIZE; offset += 4)
         {
             int value = BitConverter.ToInt32(bytes, offset);
             if (value < 0)
-                return $"Möglicher Fehler bei Byte {offset}: {WinBioNative.FormatHResult(value)}";
+                return $"{F("PossibleError", offset)}: {WinBioNative.FormatHResult(value)}";
         }
-        return $"Zählerformat für Treiber {driverVersion} nicht bestätigt";
+        return F("UnknownFormat", driverVersion);
     }
 
     public static string? ResetError(byte[] bytes, uint length)
     {
         // WINBIO_BLANK_PAYLOAD: DWORD PayloadSize, HRESULT WinBioHresult
         if (length != STANDARD_RESPONSE_SIZE || bytes.Length != length || BitConverter.ToUInt32(bytes) != length)
-            return "Soft-Reset nicht bestätigt. Ungültige Antwort.";
+            return T("BadReset");
         int hr = BitConverter.ToInt32(bytes, 4);
         return hr == WinBioNative.S_OK ? null : WinBioNative.FormatHResult(hr);
     }

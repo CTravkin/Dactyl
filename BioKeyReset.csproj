@@ -11,16 +11,20 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BioKeyReset</AssemblyName>
     <RootNamespace>BioKeyReset</RootNamespace>
-    <Version>1.2.2</Version>
-    <BuildNumber>12</BuildNumber>
+    <Version>1.3.0</Version>
+    <BuildNumber>13</BuildNumber>
     <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(Version) ($(BuildNumber))</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>BioKey Reset</Product>
-    <Description>Verwaltungs- und Reset-Tool für den Kensington VeriMark IT USB-Fingerprint-Reader</Description>
+    <Description>Windows Hello fingerprint management and diagnostics for Kensington VeriMark IT</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/*.json" LogicalName="BioKeyReset.Localization.%(Filename).json" WithCulture="false" />
+  </ItemGroup>
 
 </Project>

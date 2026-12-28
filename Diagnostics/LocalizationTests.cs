@@ -1,0 +1,78 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using BioKeyReset.Models;
+using BioKeyReset.Services;
+using BioKeyReset.ViewModels;
+
+namespace BioKeyReset.Diagnostics;
+
+internal static class LocalizationTests
+{
+    internal static void Run(Action<string, bool> test)
+    {
+        var legacy = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":2}")!;
+        test("Legacy settings", legacy.Language == Auto && legacy.Theme == AppThemeMode.Dark);
+        test("Explicit language", Resolve("de", new("es-ES")) == "de" && Resolve("invalid", new("ru-RU")) == "ru");
+        foreach (var (locale, code) in new Dictionary<string, string>
+        {
+            ["en-GB"] = "en", ["ru-RU"] = "ru", ["es-MX"] = "es", ["de-AT"] = "de",
+            ["pt-BR"] = "pt", ["pt-PT"] = "pt", ["pt-AO"] = "pt",
+            ["zh-CN"] = "zh-Hans", ["zh-SG"] = "zh-Hans", ["zh-Hans"] = "zh-Hans",
+            ["zh-TW"] = "en", ["zh-HK"] = "en", ["fr-FR"] = "en", [""] = "en"
+        })
+            test($"Auto {locale}", Resolve(Auto, new(locale)) == code);
+
+        static IEnumerable<string> Slots(string value) =>
+            Regex.Matches(value, @"\{[^{}]+\}").Select(m => m.Value).Order();
+        var english = Read("en");
+        foreach (string code in Languages)
+        {
+            var catalog = Read(code);
+            test($"{code} keys", catalog.Keys.ToHashSet().SetEquals(english.Keys));
+            foreach (var (key, value) in catalog)
+            {
+                if (string.IsNullOrWhiteSpace(value) || !english.TryGetValue(key, out var original) ||
+                    !Slots(value).SequenceEqual(Slots(original)))
+                    test($"{code} invalid string {key}", false);
+                try { _ = string.Format(value, 1, 2); }
+                catch (FormatException) { test($"{code} invalid format {key}", false); }
+            }
+        }
+    }
+
+    internal static void CheckWindow(MainWindow window, MainViewModel vm, Func<AppSettings?> saved, Action<string, bool> test)
+    {
+        var theme = vm.ThemeMode;
+        vm.IsSettingsPage = true;
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        var picker = window.LanguagePicker;
+        test($"{theme} initial selection", (string)picker.SelectedValue == "en" && saved() == null);
+        test($"{theme} choices", picker.Items.Cast<ComboBoxItem>().Select(i => (string)i.Tag)
+            .SequenceEqual(Languages.Prepend(Auto)));
+        vm.EnrolledFingers.Add(new() { SubFactor = 2 });
+        _ = vm.RunIdentificationAsync(_ => Task.FromResult(new IdentificationResult(1, 2)));
+        vm.UpdateChipDisplay(new() { Success = true, Response = new() { OutputBytes = new byte[8], BytesReturned = 8 } });
+        foreach (string choice in Languages.Skip(1).Append(Auto).Append("en"))
+        {
+            picker.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, choice);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            var expected = Read(Resolve(choice, CultureInfo.CurrentUICulture));
+            test($"{theme} {choice} settings", vm.Language == choice && saved()?.Language == choice &&
+                saved()?.Theme == theme && window.LanguageLabel.Text == expected["Language"] &&
+                (string)((ComboBoxItem)picker.Items[0]).Content == expected["Automatic"]);
+            test($"{theme} {choice} live", vm.IdentifyButtonText == expected["Test"] &&
+                vm.EnrolledFingers[0].FingerName == expected["RightIndex"] &&
+                vm.IdentifyStatusText.Contains(string.Format(expected["Match"], expected["RightIndex"])) &&
+                vm.ChipCountDetail.Contains(string.Format(expected["UnknownFormat"], "")));
+            var dialog = new ConfirmationDialog(new BiometricDeviceInfo(), T("EraseTitle"), T("ErasePrompt"));
+            test($"{theme} {choice} confirmation", (string)dialog.Accept.Content == expected["Yes"] &&
+                (string)dialog.Decline.Content == expected["No"] && dialog.Decline.IsCancel &&
+                dialog.Decline.IsDefault && !dialog.Accept.IsDefault && dialog.Prompt.Text == expected["ErasePrompt"]);
+            dialog.Close();
+        }
+        vm.EnrolledFingers.Clear();
+    }
+}

@@ -14,10 +14,11 @@ public partial class MainWindow : Window
     {
     }
 
-    public MainWindow(AppSettings settings)
+    public MainWindow(AppSettings settings, Action<AppSettings>? save = null)
     {
+        Strings.Apply(settings.Language);
         InitializeComponent();
-        _vm = new MainViewModel(settings, mode => ThemeService.ApplyTheme(mode, this));
+        _vm = new MainViewModel(settings, mode => ThemeService.ApplyTheme(mode, this), save);
         DataContext = _vm;
 
         _vm.Logs.CollectionChanged += OnLogsChanged;

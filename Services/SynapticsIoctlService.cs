@@ -18,7 +18,7 @@ public sealed class SynapticsIoctlService
     private T ExecuteExclusive<T>(BiometricDeviceInfo device, Func<IntPtr, T> action)
     {
         if (string.IsNullOrWhiteSpace(device.DevicePath) || string.IsNullOrWhiteSpace(device.InstanceId))
-            throw new InvalidOperationException("Gerätepfad oder Gerätekennung fehlt.");
+            throw new InvalidOperationException(Strings.T("NoPath"));
 
         DeviceDiscoveryService.RequirePresent(device);
         return _wbioController.WhileStopped(() =>
@@ -41,7 +41,7 @@ public sealed class SynapticsIoctlService
     private static void RequireVendorDevice(BiometricDeviceInfo device)
     {
         if (!device.SupportsSyna123Ioctls || !SynapticsIoctls.IsSyna123Supported(device.InstanceId))
-            throw new InvalidOperationException("Kein unterstütztes kensington-123-Gerät.");
+            throw new InvalidOperationException(T("ITOnly"));
     }
 
     public ChipCountResult GetAllRecordsCount(BiometricDeviceInfo device)
@@ -56,9 +56,9 @@ public sealed class SynapticsIoctlService
         if (!res.Success)
             return new ChipCountResult { ErrorMessage = res.ErrorMessage };
 
-        string summary = SynapticsIoctls.DescribeCountResponse(res.OutputBytes, res.BytesReturned, driverVersion);
-        _log(LogLevel.Debug, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex} – {summary}");
-        return new ChipCountResult { Success = true, RawHex = res.OutputHex, Summary = summary };
+        var result = new ChipCountResult { Success = true, Response = res, DriverVersion = driverVersion };
+        _log(LogLevel.Debug, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex} – {result.Summary}");
+        return result;
     }
 
     public void SoftResetSensor(BiometricDeviceInfo device)
@@ -100,7 +100,7 @@ public sealed class SynapticsIoctlService
     {
         if (!result.Success)
             throw new InvalidOperationException($"IOCTL 0x{result.IoctlCode:X8}: {result.ErrorMessage}");
-        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8} übertragen. Antwort: {result.OutputHex}");
+        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8} · {T("Sent")} · {result.OutputHex}");
     }
 
     private static IntPtr OpenDeviceWithRetry(string devicePath)
@@ -153,7 +153,7 @@ public sealed class SynapticsIoctlService
         var output = new byte[size];
         var signal = Kernel32Native.CreateEventW(IntPtr.Zero, true, false, null);
         if (signal == IntPtr.Zero)
-            return Fail(code, Marshal.GetLastWin32Error(), "CreateEvent fehlgeschlagen.");
+            return Fail(code, Marshal.GetLastWin32Error(), "CreateEvent");
 
         try
         {
@@ -179,7 +179,7 @@ public sealed class SynapticsIoctlService
                         while (!io.Complete(device, ref request, out bytes, false) &&
                                Marshal.GetLastWin32Error() == Kernel32Native.ERROR_IO_INCOMPLETE)
                             Thread.Sleep(10);
-                        return Fail(code, waitError, "Warten fehlgeschlagen. Ergebnis nicht bestätigt.");
+                        return Fail(code, waitError, T("WaitFailed"));
                     }
                     if (!io.Complete(device, ref request, out bytes, true))
                     {
@@ -189,7 +189,7 @@ public sealed class SynapticsIoctlService
                 }
 
                 if (bytes > size)
-                    return Fail(code, 13, "Ungültige Antwortlänge.");
+                    return Fail(code, 13, T("BadLength"));
                 return new IoctlResult
                 {
                     Success = true, IoctlCode = code, BytesReturned = bytes, OutputBytes = output[..(int)bytes]
@@ -210,27 +210,27 @@ public sealed class SynapticsIoctlService
         ErrorMessage = $"{msg} (Win32 {err} / 0x{err:X})"
     };
 
-    private static string ExplainOpenError(int err) => err switch
+    private static string ExplainOpenError(int err)
     {
-        (int)Kernel32Native.ERROR_ACCESS_DENIED =>
-            "Zugriff verweigert beim Öffnen des Sticks (Win32 5). Bitte die App als Administrator starten.",
-        (int)Kernel32Native.ERROR_SHARING_VIOLATION =>
-            "Der Stick ist noch exklusiv belegt (Win32 32). Schließe die Windows-Einstellungen oder andere Biometrie-Apps und versuche es erneut.",
-        2 or 3 =>
-            $"Gerätepfad nicht gefunden (Win32 {err}). Prüfe, ob der USB-Stick fest steckt.",
-        _ =>
-            $"Gerät konnte nicht geöffnet werden (Win32 {err})."
-    };
+        var text = err switch
+        {
+            (int)Kernel32Native.ERROR_ACCESS_DENIED => T("Denied"),
+            (int)Kernel32Native.ERROR_SHARING_VIOLATION => T("InUse"),
+            2 or 3 => T("Disconnected"),
+            _ => T("OpenDevice")
+        };
+        return $"{text} (Win32 {err})";
+    }
 
     private static string ExplainWin32Error(int err) => err switch
     {
-        1 => "Funktion vom Treiber nicht unterstützt (ERROR_INVALID_FUNCTION).",
-        5 => "Zugriff verweigert (ERROR_ACCESS_DENIED).",
-        21 => "Gerät ist nicht bereit (ERROR_NOT_READY).",
-        31 => "Ein am System angeschlossenes Gerät funktioniert nicht (ERROR_GEN_FAILURE).",
-        87 => "Ungültiger Parameter (ERROR_INVALID_PARAMETER).",
-        122 => "Ausgabepuffer zu klein (ERROR_INSUFFICIENT_BUFFER).",
-        1167 => "Gerät ist nicht angeschlossen (ERROR_DEVICE_NOT_CONNECTED).",
+        1 => T("Unsupported") + " (ERROR_INVALID_FUNCTION)",
+        5 => T("Denied") + " (ERROR_ACCESS_DENIED)",
+        21 => T("NotReady") + " (ERROR_NOT_READY)",
+        31 => T("DeviceError") + " (ERROR_GEN_FAILURE)",
+        87 => T("InvalidArg") + " (ERROR_INVALID_PARAMETER)",
+        122 => T("Buffer") + " (ERROR_INSUFFICIENT_BUFFER)",
+        1167 => T("Disconnected") + " (ERROR_DEVICE_NOT_CONNECTED)",
         _ => new System.ComponentModel.Win32Exception(err).Message
     };
 }

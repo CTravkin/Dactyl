@@ -16,6 +16,7 @@ public enum AppThemeMode
 
 public sealed class AppSettings
 {
+    public string Language { get; set; } = Strings.Auto;
     public AppThemeMode Theme { get; set; } = AppThemeMode.System;
 }
 

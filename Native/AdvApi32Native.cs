@@ -64,12 +64,12 @@ public static class AdvApi32Native
     [DllImport(Dll, SetLastError = true)]
     public static extern bool CloseServiceHandle(IntPtr hSCObject);
 
-    public static string StateToGerman(uint state) => state switch
+    public static string StateLabel(uint state) => state switch
     {
-        SERVICE_STOPPED => "Gestoppt",
-        SERVICE_START_PENDING => "Wird gestartet…",
-        SERVICE_STOP_PENDING => "Wird gestoppt…",
-        SERVICE_RUNNING => "Läuft",
-        _ => $"Status {state}"
+        SERVICE_STOPPED => T("Stopped"),
+        SERVICE_START_PENDING => T("Starting"),
+        SERVICE_STOP_PENDING => T("Stopping"),
+        SERVICE_RUNNING => T("Running"),
+        _ => $"{T("Unknown")} ({state})"
     };
 }

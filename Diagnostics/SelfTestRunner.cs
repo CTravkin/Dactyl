@@ -12,6 +12,7 @@ public static class SelfTestRunner
     public static (bool ok, string report) RunAll()
     {
         var sb = new StringBuilder();
+        Strings.Apply("en");
         bool allOk = true;
 
         void Check(string name, bool condition, string detail)
@@ -22,7 +23,7 @@ public static class SelfTestRunner
 
         // 1. Struct-Größen
         int idSize = Marshal.SizeOf<WinBioNative.WINBIO_IDENTITY>();
-        Check("WINBIO_IDENTITY size", idSize == 76, $"{idSize} Bytes (erwartet 76)");
+        Check("WINBIO_IDENTITY size", idSize == 76, $"{idSize} bytes (expected 76)");
 
         // 2. Exakte CTL_CODEs gegen CTL_CODE()-Formel
         Check("IOCTL_BIOMETRIC_RESET",
@@ -51,27 +52,27 @@ public static class SelfTestRunner
         sid.GetBinaryForm(sidBytes, 0);
         var identity = WinBioNative.WINBIO_IDENTITY.FromSidBytes(sidBytes);
         byte[] delBuf = SynapticsIoctls.BuildDeleteFingerInput(identity, 0x02);
-        Check("DeleteFinger payload size", delBuf.Length == 0x50, $"{delBuf.Length} Bytes (erwartet 80)");
+        Check("DeleteFinger payload size", delBuf.Length == 0x50, $"{delBuf.Length} bytes (expected 80)");
         Check("DeleteFinger SubFactor offset", delBuf[0x4C] == 0x02 && delBuf[0x4D] == 0 && delBuf[0x4E] == 0 && delBuf[0x4F] == 0,
             $"buf[0x4C]=0x{delBuf[0x4C]:X2}, pad=0");
         Check("DeleteFinger identity Type=SID", BitConverter.ToUInt32(delBuf, 0) == WinBioNative.WINBIO_ID_TYPE_SID,
             $"Type={BitConverter.ToUInt32(delBuf, 0)}");
 
         // 4. VID/PID Whitelist
-        Check("Whitelist VeriMark IT (047D:8054)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_8054\SAMPLE"), "erlaubt");
-        Check("Whitelist OEM (06CB:00D6)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_06CB&PID_00D6\1234"), "erlaubt");
-        Check("Blacklist VeriMark DT (047D:00F2)", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_00F2&MI_01\1234"), "gesperrt");
-        Check("Blacklist VeriMark alt (06CB:0088)", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_06CB&PID_0088\1234"), "gesperrt");
+        Check("Whitelist VeriMark IT (047D:8054)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_8054\SAMPLE"), "allowed");
+        Check("Whitelist OEM (06CB:00D6)", SynapticsIoctls.IsSyna123Supported(@"USB\VID_06CB&PID_00D6\1234"), "allowed");
+        Check("Blacklist VeriMark DT (047D:00F2)", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_047D&PID_00F2&MI_01\1234"), "blocked");
+        Check("Blacklist legacy VeriMark (06CB:0088)", !SynapticsIoctls.IsSyna123Supported(@"USB\VID_06CB&PID_0088\1234"), "blocked");
 
         // 5. SubFactor Mapping & Error Mapping
-        Check("SubFactor 0x02", WinBioNative.GetSubFactorName(0x02) == "Rechter Zeigefinger", WinBioNative.GetSubFactorName(0x02));
-        Check("Error DATABASE_FULL", WinBioNative.FormatHResult(WinBioNative.WINBIO_E_DATABASE_FULL).Contains("voll"),
+        Check("SubFactor 0x02", WinBioNative.GetSubFactorName(0x02) == "Right index finger", WinBioNative.GetSubFactorName(0x02));
+        Check("Error DATABASE_FULL", WinBioNative.FormatHResult(WinBioNative.WINBIO_E_DATABASE_FULL).Contains("WINBIO_E_DATABASE_FULL"),
             WinBioNative.FormatHResult(WinBioNative.WINBIO_E_DATABASE_FULL));
 
         RegressionTests.Run(Check);
 
         sb.AppendLine();
-        sb.AppendLine(allOk ? "SELF-TEST OK" : "SELF-TEST FEHLGESCHLAGEN");
+        sb.AppendLine(allOk ? "SELF-TEST OK" : "SELF-TEST FAILED");
         return (allOk, sb.ToString());
     }
 
@@ -83,7 +84,7 @@ public static class SelfTestRunner
         var sb = new StringBuilder();
         var discovery = new DeviceDiscoveryService();
         var readers = discovery.EnumerateReaders();
-        sb.AppendLine($"Gefundene Biometrie-Geräte: {readers.Count}");
+        sb.AppendLine(F("ProbeCount", readers.Count));
         foreach (var r in readers)
         {
             sb.AppendLine($"  - {r.DiagnosticSummary}");
@@ -91,7 +92,7 @@ public static class SelfTestRunner
 
         var wbio = new WbioServiceController();
         var (ok, _, text) = wbio.GetStatus();
-        sb.AppendLine($"WbioSrvc: {(ok ? text : "Fehler: " + text)}");
+        sb.AppendLine($"WbioSrvc: {(ok ? text : T("Error") + ": " + text)}");
 
         return sb.ToString();
     }

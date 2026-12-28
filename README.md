@@ -4,7 +4,8 @@ Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeit
 
 ## Features
 - **Fluent Dual Design**: Moderne Windows-11-Seitenleiste kombiniert mit klaren Einstellungs-Zeilen
-- **Theme-Umschalter**: Live-Wechsel zwischen **Hell**, **Dunkel** und **System** (dauerhaft gespeichert in `%LocalAppData%\BioKeyReset\settings.json`)
+- **Sprache** – Unter **Einstellungen → Sprache** folgt **Automatisch** der Windows-Anzeigesprache. Zur Auswahl stehen Englisch, Russisch, Spanisch, Deutsch, Portugiesisch und vereinfachtes Chinesisch. Alle portugiesischen Sprachvarianten verwenden dieselbe Übersetzung. Für nicht unterstützte Sprachen gilt Englisch
+- **Design** – **Hell**, **Dunkel** oder **System**. Sprache und Design lassen sich ohne Neustart ändern und werden in `%LocalAppData%\BioKeyReset\settings.json` gespeichert. Vorhandene Protokolleinträge behalten ihre ursprüngliche Sprache
 - **Windows Hello** – Registrierungen des aktuellen Kontos anzeigen, Finger testen und einzelne Einträge löschen. Gerät, Konto und Finger-Slot müssen übereinstimmen
 - **Stick-Speicher** – Manuelle Abfrage der Rohdaten für alle Konten. Für die Treiber `6.0.20.1123` und `6.0.25.1123` ist das Zählerformat nicht bestätigt. Aus den Daten lässt sich weder die Belegung noch die Zugehörigkeit zu einem Konto sicher ableiten
 - **Wartung** – Soft-Reset mit Prüfung des WBDI-Status. Die Datenbanklöschung betrifft auch andere Konten und Computer. Der Ownership-Reset kann ein begrenztes Hardware-Kontingent verbrauchen. Beide Herstellerbefehle bleiben nach ausdrücklicher Bestätigung verfügbar. Ihr Erfolg ist nicht nachgewiesen, auch wenn die Übertragung gelingt
@@ -20,7 +21,7 @@ Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeit
 - In der Regel wird der Treiber auch automatisch über Windows Update (bzw. *Optionale Updates → Synaptics Incorporated – Biometric*) installiert.
 
 ## Build, Versionsverwaltung & Sicherheit
-- Die Projektdatei enthält die Version `X.Y.Z` und die fortlaufende Buildnummer. Fehlerkorrekturen erhöhen `Z`. Der erste Fork-Build ist `1.2.1 (11)` nach zehn Commits im Originalprojekt. Tags dieses Forks haben drei Teile und kein Präfix (`1.2.1`)
+- Die Projektdatei enthält die Version `X.Y.Z` und die fortlaufende Buildnummer. Neue Funktionen erhöhen `Y` und setzen `Z` auf null. Fehlerkorrekturen erhöhen `Z`. Der erste Fork-Build ist `1.2.1 (11)` nach zehn Commits im Originalprojekt. Tags dieses Forks haben drei Teile und kein Präfix (`1.2.1`)
 - Lokal mit .NET 8 SDK bauen und ohne Gerätezugriff testen
 
 ```powershell

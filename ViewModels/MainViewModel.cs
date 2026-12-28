@@ -56,16 +56,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isBusy;
     private bool _isIdentifying;
     private string _busyMessage = string.Empty;
-    private string _wbioStatusText = "Unbekannt";
+    private string _wbioStatusText = T("Unknown");
     private string _windowsHelloCountText = "—";
     private string _chipCountText = "—";
-    private string _chipCountDetail = "Noch nicht abgefragt";
+    private string _chipCountDetail = T("Unread");
     private Brush _chipCountBrush = new SolidColorBrush(Color.FromRgb(0x9A, 0xA8, 0xBC));
     private string _alertBannerText = string.Empty;
     private bool _showAlertBanner;
     private bool _isExpertConfirmed;
     private string _expertConfirmText = string.Empty;
     private string _identifyStatusText = string.Empty;
+    private IdentificationResult? _lastScan;
+    private bool _scanCanceled;
     private bool _isAdmin;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -92,6 +94,44 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsLogPage { get => ActivePage == "Log"; set { if (value) ActivePage = "Log"; } }
     public bool IsSettingsPage { get => ActivePage == "Settings"; set { if (value) ActivePage = "Settings"; } }
 
+    private string? _warningKey;
+    private ChipCountResult? _chip;
+    private readonly Action<AppSettings> _save;
+
+    public string Language
+    {
+        get => _settings.Language;
+        set
+        {
+            var choice = Strings.Normalize(value);
+            if (!IsIdle || choice == Language) return;
+            _settings.Language = choice;
+            Strings.Apply(choice);
+            SaveSettings();
+            WbioStatusText = _wbioController.GetStatus().text;
+            if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
+            else if (_scanCanceled) IdentifyStatusText = T("Canceled");
+            if (_warningKey != null) AlertBannerText = T(_warningKey);
+            if (_chip != null) UpdateChipDisplay(_chip, logError: false);
+            else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
+            System.Windows.Data.CollectionViewSource.GetDefaultView(EnrolledFingers).Refresh();
+            OnPropertyChanged(string.Empty);
+        }
+    }
+
+    private void SaveSettings()
+    {
+        try { _save(_settings); }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Warning, ex.Message);
+            MessageBox.Show(T("SaveError"), "BioKey Reset", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    public string ReaderId => SelectedDevice?.VidPid ?? T("NoDevice");
+    public string ReaderName => SelectedDevice?.DisplayName ?? T("NoReader");
+
     public AppThemeMode ThemeMode
     {
         get => _themeMode;
@@ -100,13 +140,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (SetField(ref _themeMode, value))
             {
                 _settings.Theme = value;
-                try { ThemeService.SaveSettings(_settings); }
-                catch (Exception ex)
-                {
-                    Log(LogLevel.Warning, ex.Message);
-                    MessageBox.Show("Design konnte nicht gespeichert werden.", "BioKey Reset",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+                SaveSettings();
                 _onThemeChanged?.Invoke(value);
                 OnPropertyChanged(nameof(IsLightTheme));
                 OnPropertyChanged(nameof(IsDarkTheme));
@@ -122,9 +156,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string CurrentThemeLabel => ThemeMode switch
     {
-        AppThemeMode.Light => "Hell",
-        AppThemeMode.Dark => "Dunkel",
-        _ => $"System ({(ThemeService.IsSystemLightTheme() ? "Hell" : "Dunkel")})"
+        AppThemeMode.Light => T("Light"),
+        AppThemeMode.Dark => T("Dark"),
+        _ => $"{T("System")} ({(ThemeService.IsSystemLightTheme() ? T("Light") : T("Dark"))})"
     };
 
     public string AppVersion { get; } = ResolveAppVersion();
@@ -147,6 +181,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (SetField(ref _selectedDevice, value))
             {
                 OnPropertyChanged(nameof(HasDevice));
+                OnPropertyChanged(nameof(ReaderId));
+                OnPropertyChanged(nameof(ReaderName));
                 OnPropertyChanged(nameof(SupportsSyna123));
                 OnPropertyChanged(nameof(CompatibilityBadgeText));
                 OnPropertyChanged(nameof(CompatibilityBadgeBrush));
@@ -170,7 +206,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         private set
         {
             if (SetField(ref _isBusy, value))
+            {
+                OnPropertyChanged(nameof(IsIdle));
                 CommandManager.InvalidateRequerySuggested();
+            }
         }
     }
 
@@ -182,12 +221,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (SetField(ref _isIdentifying, value))
             {
                 OnPropertyChanged(nameof(IdentifyButtonText));
+                OnPropertyChanged(nameof(IsIdle));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
     }
 
-    public string IdentifyButtonText => IsIdentifying ? "Test abbrechen" : "Finger testen";
+    public string IdentifyButtonText => IsIdentifying ? T("CancelTest") : T("Test");
 
     public string BusyMessage
     {
@@ -273,9 +313,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string CompatibilityBadgeText => SelectedDevice switch
     {
-        null => "Kein Gerät erkannt",
+        null => T("NoDevice"),
         { SupportsSyna123Ioctls: true } => "VeriMark IT · kensington-123",
-        _ => "Nur WinBio-Standardmodus"
+        _ => T("WinBioOnly")
     };
 
     public Brush CompatibilityBadgeBrush => SelectedDevice switch
@@ -297,9 +337,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand ClearLogCommand { get; }
     public ICommand NavigateCommand { get; }
 
-    public MainViewModel(AppSettings? settings = null, Action<AppThemeMode>? onThemeChanged = null)
+    public MainViewModel(AppSettings? settings = null, Action<AppThemeMode>? onThemeChanged = null,
+        Action<AppSettings>? save = null)
     {
         _settings = settings ?? ThemeService.LoadSettings();
+        _settings.Language = Strings.Normalize(_settings.Language);
+        _save = save ?? ThemeService.SaveSettings;
         _onThemeChanged = onThemeChanged;
         _themeMode = _settings.Theme;
 
@@ -310,14 +353,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         IsAdmin = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
 
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
-        DeepCheckChipCommand = DeviceCommand("Stick-Speicher lesen", QueryChipCountAsync, () => CanUseVendor);
-        EraseDatabaseCommand = DeviceCommand("Datenbank löschen", EraseDatabaseAsync, () => CanUseVendor);
-        SoftResetCommand = DeviceCommand("Soft-Reset", SoftResetAsync, () => CanUseDevice);
-        ResetOwnershipCommand = DeviceCommand("Ownership-Reset", ResetOwnershipAsync, () => CanRunOwnershipReset);
+        DeepCheckChipCommand = DeviceCommand("ReadStorage", QueryChipCountAsync, () => CanUseVendor);
+        EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
+        SoftResetCommand = DeviceCommand("SoftTitle", SoftResetAsync, () => CanUseDevice);
+        ResetOwnershipCommand = DeviceCommand("Ownership", ResetOwnershipAsync, () => CanRunOwnershipReset);
         DeleteFingerCommand = new RelayCommand(async p =>
         {
             if (p is EnrolledFingerItem item && SelectedDevice is { } device)
-                await RunAsync("Fingerabdruck löschen", () => DeleteFingerAsync(device, item));
+                await RunAsync(T("DeleteFinger"), () => DeleteFingerAsync(device, item));
         }, CanDelete);
         IdentifyCommand = new RelayCommand(async _ =>
         {
@@ -330,8 +373,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; });
 
         Log(LogLevel.Info, IsAdmin
-            ? $"BioKey Reset v{AppVersion} gestartet (Administratorrechte aktiv)."
-            : $"BioKey Reset v{AppVersion} ohne Administratorrechte. Direkter Gerätezugriff gesperrt.");
+            ? F("Started", AppVersion)
+            : F("NoAdmin", AppVersion));
     }
 
     public bool IsIdle => !IsBusy && !IsIdentifying;
@@ -339,14 +382,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool CanUseVendor => CanUseDevice && SupportsSyna123;
     public bool HasIdentifyStatus => !string.IsNullOrEmpty(IdentifyStatusText);
     public string EmptyListText => _enrollmentsKnown
-        ? "Keine Fingerabdrücke für das aktuelle Windows-Konto gefunden."
-        : "Registrierungen nicht verfügbar. Bitte den Status in der Übersicht prüfen.";
+        ? T("NoneEnrolled")
+        : T("ListUnavailable");
 
-    private ICommand DeviceCommand(string title, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
+    private ICommand DeviceCommand(string titleKey, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
         => new RelayCommand(async _ =>
         {
             if (SelectedDevice is { } device)
-                await RunAsync(title, () => operation(device));
+                await RunAsync(T(titleKey), () => operation(device));
         }, _ => enabled());
 
     private bool CanDelete(object? parameter) =>
@@ -377,8 +420,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private void ShowWarning(string text)
+    private void ShowWarningKey(string key) => ShowWarning(T(key), key);
+
+    private void ShowWarning(string text, string? key = null)
     {
+        _warningKey = key;
         AlertBannerText = text;
         ShowAlertBanner = true;
         Log(LogLevel.Warning, text);
@@ -389,18 +435,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _enrollmentsKnown = false;
         EnrolledFingers.Clear();
         WindowsHelloCountText = "—";
+        _lastScan = null;
+        _scanCanceled = false;
         IdentifyStatusText = string.Empty;
         OnPropertyChanged(nameof(EmptyListText));
     }
 
     private void ClearChip()
     {
+        _chip = null;
         ChipCountText = "—";
-        ChipCountDetail = "Noch nicht abgefragt";
+        ChipCountDetail = T("Unread");
         ChipCountBrush = Brushes.Gray;
     }
 
-    public Task RefreshAllAsync() => RunAsync("Status aktualisieren", RefreshAsync, notify: false);
+    public Task RefreshAllAsync() => RunAsync(T("Refresh"), RefreshAsync, notify: false);
 
     private async Task RefreshAsync()
     {
@@ -410,6 +459,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ClearChip();
         IsExpertConfirmed = false;
         ExpertConfirmText = string.Empty;
+        _warningKey = null;
         ShowAlertBanner = false;
         AlertBannerText = string.Empty;
         Devices.Clear();
@@ -419,14 +469,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             : readers.SingleOrDefault(d => DeviceDiscoveryService.SameReader(previous, d));
         if (device is null)
         {
-            ShowWarning(readers.Count == 0 ? "Kein Fingerabdruckleser angeschlossen."
-                : "Bisheriges Gerät nicht verfügbar. Status erneut aktualisieren, um ein anderes Gerät zu laden.");
+            ShowWarningKey(readers.Count == 0 ? "NoReader" : "ReaderGone");
             return;
         }
 
         SelectedDevice = device;
         Log(LogLevel.Info, device.DiagnosticSummary);
-        if (!SupportsSyna123) ChipCountDetail = "Nur für VeriMark IT (kensington-123)";
+        if (!SupportsSyna123) ChipCountDetail = T("ITOnly");
 
         var (unit, databases) = await Task.Run(() =>
             (WinBioService.MatchUnit(device.InstanceId, _winBio.EnumUnits()), _winBio.EnumDatabases()));
@@ -434,56 +483,56 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (db.DatabaseId == new Guid("625AC644-29F2-4D93-B26B-96E97C4C35B1") ||
                 db.DatabaseId == new Guid("11CF5CC2-432D-4A2D-968D-B85FC3D163AB"))
-                Log(LogLevel.Debug, $"WinBio DB {db.DatabaseId}: Attr=0x{db.Attributes:X}, lokale .DAT vorhanden={db.FileExists}");
+                Log(LogLevel.Debug, $"WinBio DB {db.DatabaseId}: Attr=0x{db.Attributes:X}, .DAT={db.FileExists}");
         }
         if (unit is null)
         {
-            ShowWarning("Keine eindeutige WinBio-Zuordnung für dieses Gerät.");
+            ShowWarningKey("NoUnit");
             return;
         }
 
         device.WinBioUnitId = unit.Value.UnitId;
         device.FirmwareVersion = unit.Value.FirmwareVersion.ToString();
-        Log(LogLevel.Debug, $"WinBio Unit #{unit.Value.UnitId}, Firmware {device.FirmwareVersion}.");
+        Log(LogLevel.Debug, $"WinBio · {T("Unit")} #{unit.Value.UnitId} · {T("Firmware")} {device.FirmwareVersion}.");
         var items = await Task.Run(() => _winBio.EnumCurrentUserEnrollments(device));
         foreach (var item in items) EnrolledFingers.Add(item);
         _enrollmentsKnown = true;
         WindowsHelloCountText = items.Count.ToString();
         OnPropertyChanged(nameof(EmptyListText));
-        Log(LogLevel.Info, $"Windows Hello – aktuelles Konto: {items.Count} Fingerabdrücke.");
+        Log(LogLevel.Info, F("HelloCount", items.Count));
     }
 
-    internal void UpdateChipDisplay(ChipCountResult chip)
+    internal void UpdateChipDisplay(ChipCountResult chip, bool logError = true)
     {
         ClearChip();
+        _chip = chip;
         if (!chip.Success)
         {
-            ChipCountText = "Fehler";
+            ChipCountText = T("Error");
             ChipCountDetail = chip.ErrorMessage;
-            Log(LogLevel.Warning, chip.ErrorMessage);
+            if (logError) Log(LogLevel.Warning, chip.ErrorMessage);
         }
         else if (chip.RecordCount is int count)
         {
             ChipCountText = $"{count} / 10";
-            ChipCountDetail = "Alle Konten und Computer";
+            ChipCountDetail = T("AllAccounts");
         }
         else
         {
-            ChipCountText = "Unbekannt";
+            ChipCountText = T("Unknown");
             ChipCountDetail = $"{chip.Summary} · HEX: {chip.RawHex}";
         }
     }
 
     private static bool Confirm(BiometricDeviceInfo device, string title, string message)
-        => MessageBox.Show($"{device.DisplayName}\n{device.InstanceId}\nTreiber {device.DriverVersion}\n\n{message}",
-            title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        => new ConfirmationDialog(device, title, message) { Owner = Application.Current.MainWindow }.ShowDialog() == true;
 
-    private const string ServiceNotice = "Der direkte Zugriff unterbricht bei laufendem WbioSrvc vorübergehend Windows Hello.";
-    private const string VendorNotice = "Das Antwortformat dieses Treibers ist nicht bestätigt. Das Ergebnis lässt sich nicht sicher prüfen.";
+    private static string ServiceNotice => T("ServiceNotice");
+    private static string VendorNotice => T("VendorNotice");
 
     private async Task QueryChipCountAsync(BiometricDeviceInfo device)
     {
-        if (!Confirm(device, "Stick-Speicher lesen", $"{ServiceNotice}\n\nRohdaten jetzt lesen?")) return;
+        if (!Confirm(device, T("ReadStorage"), $"{ServiceNotice}\n\n{T("ReadPrompt")}")) return;
         ClearChip();
         var chip = await Task.Run(() => _ioctl.GetAllRecordsCount(device));
         await RefreshAfterOperationAsync();
@@ -493,28 +542,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
     internal static (bool confirmed, string message) EraseOutcome(ChipCountResult verification) =>
         verification switch
         {
-            { Success: true, RecordCount: 0 } => (true, "Löschung bestätigt. Keine Einträge im Stick-Speicher."),
-            { Success: true, RecordCount: > 0 } => (false, $"Löschung nicht bestätigt. Noch {verification.RecordCount} Einträge vorhanden."),
-            _ => (false, "Löschbefehl übertragen. Löschung nicht bestätigt. " +
+            { Success: true, RecordCount: 0 } => (true, T("Erased")),
+            { Success: true, RecordCount: > 0 } => (false, F("Remaining", verification.RecordCount)),
+            _ => (false, T("EraseUnconfirmed") + " " +
                 (verification.Success ? verification.Summary : verification.ErrorMessage))
         };
 
     private async Task EraseDatabaseAsync(BiometricDeviceInfo device)
     {
-        if (!Confirm(device, "Datenbank löschen", $"Alle Fingerabdrücke auf diesem Gerät unwiderruflich löschen? " +
-            $"Das betrifft auch andere Konten und Computer.\n\n{ServiceNotice}\n{VendorNotice}")) return;
+        if (!Confirm(device, T("Erase"), $"{T("ErasePrompt")}\n\n{ServiceNotice}\n{VendorNotice}")) return;
         var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
         var (confirmed, message) = EraseOutcome(verification);
-        ReportResult("Datenbank löschen", message, confirmed);
+        ReportResult(T("Erase"), message, confirmed);
         await RefreshAfterOperationAsync();
         if (SelectedDevice is not null) UpdateChipDisplay(verification);
     }
 
     private async Task SoftResetAsync(BiometricDeviceInfo device)
     {
-        if (!Confirm(device, "Soft-Reset", $"{ServiceNotice}\n\nSensor neu initialisieren?")) return;
+        if (!Confirm(device, T("SoftTitle"), $"{ServiceNotice}\n\n{T("RestartPrompt")}")) return;
         await Task.Run(() => _ioctl.SoftResetSensor(device));
-        ReportResult("Soft-Reset", "Der Treiber hat den Soft-Reset bestätigt.", true);
+        ReportResult(T("SoftTitle"), T("Restarted"), true);
         await RefreshAfterOperationAsync();
     }
 
@@ -522,10 +570,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         IsExpertConfirmed = false;
         ExpertConfirmText = string.Empty;
-        if (!Confirm(device, "Ownership-Reset", "Ownership und Pairing zurücksetzen? " +
-            $"Das Hardware-Kontingent kann begrenzt sein.\n\n{ServiceNotice}\n{VendorNotice}")) return;
+        if (!Confirm(device, T("Ownership"), $"{T("OwnerPrompt")}\n\n{ServiceNotice}\n{VendorNotice}")) return;
         await Task.Run(() => _ioctl.ResetOwnership(device));
-        ReportResult("Ownership-Reset", "Befehl übertragen. Ownership-Reset nicht bestätigt.", false);
+        ReportResult(T("Ownership"), T("OwnerUnconfirmed"), false);
         await RefreshAfterOperationAsync();
     }
 
@@ -533,16 +580,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         await Task.Run(() => _winBio.CheckFinger(device, item));
         using var user = WindowsIdentity.GetCurrent();
-        if (!Confirm(device, "Fingerabdruck löschen",
-            $"{user.Name} – „{item.FingerName}“ (Unit #{item.UnitId}, Slot 0x{item.SubFactor:X2}) wirklich löschen?")) return;
+        if (!Confirm(device, T("DeleteFinger"),
+            $"{F("DeletePrompt", user.Name, item.FingerName)}\n{T("Unit")} #{item.UnitId} · {T("Slot")} 0x{item.SubFactor:X2}")) return;
         await Task.Run(() => _winBio.CheckFinger(device, item, delete: true));
-        Log(LogLevel.Info, "WinBioDeleteTemplate hat den Löschbefehl angenommen.");
+        Log(LogLevel.Info, T("DeleteSent"));
         await RefreshAfterOperationAsync();
         bool removed = _enrollmentsKnown && SelectedDevice?.WinBioUnitId == item.UnitId &&
             EnrolledFingers.All(i => i.SubFactor != item.SubFactor);
-        ReportResult("Fingerabdruck löschen", removed
-            ? $"{item.FingerName} ist für dieses Konto nicht mehr registriert."
-            : "Löschung nicht bestätigt. Bitte den Status prüfen.", removed);
+        ReportResult(T("DeleteFinger"), removed
+            ? F("Removed", item.FingerName)
+            : T("DeleteUnconfirmed"), removed);
     }
 
     private void ReportResult(string title, string message, bool confirmed)
@@ -560,7 +607,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ShowWarning($"Status nach dem Vorgang nicht verfügbar. {ex.Message}");
+            ShowWarning($"{T("RefreshError")} {ex.Message}");
         }
     }
 
@@ -573,29 +620,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return RunIdentificationAsync(ct => Task.Run(() => _winBio.IdentifyFinger(device, items, ct)));
     }
 
-    internal async Task RunIdentificationAsync(Func<CancellationToken, Task<(bool matched, string message)>> identify)
+    internal async Task RunIdentificationAsync(Func<CancellationToken, Task<IdentificationResult>> identify)
     {
         if (!IsIdle) return;
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
+        _lastScan = null;
+        _scanCanceled = false;
         IsIdentifying = true;
-        IdentifyStatusText = "Lege jetzt einen Finger auf den Sensor…";
+        IdentifyStatusText = T("Touch");
         try
         {
             var result = await identify(cts.Token);
             cts.Token.ThrowIfCancellationRequested();
-            IdentifyStatusText = result.message;
-            Log(result.matched ? LogLevel.Success : LogLevel.Warning, result.message);
+            _lastScan = result;
+            IdentifyStatusText = result.Message;
+            Log(result.Matched ? LogLevel.Success : LogLevel.Warning, IdentifyStatusText);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            IdentifyStatusText = "Finger-Test abgebrochen.";
+            _scanCanceled = true;
+            IdentifyStatusText = T("Canceled");
             Log(LogLevel.Info, IdentifyStatusText);
         }
         catch (Exception ex)
         {
             ClearEnrollments();
-            IdentifyStatusText = $"Finger-Test fehlgeschlagen. {ex.Message}";
+            IdentifyStatusText = $"{T("ScanError")} {ex.Message}";
             Log(LogLevel.Error, IdentifyStatusText);
         }
         finally
@@ -610,11 +661,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             Process.Start(new ProcessStartInfo("ms-settings:signinoptions") { UseShellExecute = true });
-            Log(LogLevel.Info, "Windows-Hello-Anmeldeoptionen geöffnet.");
+            Log(LogLevel.Info, T("Opened"));
         }
         catch (Exception ex)
         {
-            Log(LogLevel.Error, $"Konnte Windows-Einstellungen nicht öffnen: {ex.Message}");
+            Log(LogLevel.Error, $"{T("OpenFailed")} {ex.Message}");
         }
     }
 
@@ -625,7 +676,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             sb.AppendLine(entry.Formatted);
         try { Clipboard.SetText(sb.ToString()); }
         catch (Exception ex) { Log(LogLevel.Error, ex.Message); return; }
-        Log(LogLevel.Info, "Diagnose-Protokoll in die Zwischenablage kopiert.");
+        Log(LogLevel.Info, T("Copied"));
     }
 
     private void SetBusy(bool busy, string message)
