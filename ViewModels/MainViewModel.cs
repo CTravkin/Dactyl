@@ -365,13 +365,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             ClearEnrollments();
             ClearChip();
-            WbioStatusText = _wbioController.GetStatus().text;
             ShowWarning($"{title} – {ex.Message}");
             if (notify)
                 MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
+            // WinBio kann WbioSrvc bei Bedarf starten. Erst danach den Status anzeigen.
+            WbioStatusText = _wbioController.GetStatus().text;
             SetBusy(false, string.Empty);
         }
     }
@@ -414,8 +415,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Devices.Clear();
         var readers = await Task.Run(_discovery.EnumerateReaders);
         foreach (var reader in readers) Devices.Add(reader);
-        var status = _wbioController.GetStatus();
-        WbioStatusText = status.text;
         var device = previous is null ? readers.FirstOrDefault()
             : readers.SingleOrDefault(d => DeviceDiscoveryService.SameReader(previous, d));
         if (device is null)
@@ -428,11 +427,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedDevice = device;
         Log(LogLevel.Info, device.DiagnosticSummary);
         if (!SupportsSyna123) ChipCountDetail = "Nur für VeriMark IT (kensington-123)";
-        if (!status.ok || status.state != AdvApi32Native.SERVICE_RUNNING)
-        {
-            ShowWarning($"WbioSrvc – {status.text}. Windows Hello nicht verfügbar.");
-            return;
-        }
 
         var (unit, databases) = await Task.Run(() =>
             (WinBioService.MatchUnit(device.InstanceId, _winBio.EnumUnits()), _winBio.EnumDatabases()));

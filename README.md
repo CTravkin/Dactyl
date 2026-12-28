@@ -13,7 +13,7 @@ Windows-Desktop-App (**C# / WPF, .NET 8, x64**, ohne externe NuGet-Abhängigkeit
 ## Download & Starten
 - Windows x64 mit [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0) erforderlich
 - [Releases dieses Forks](https://github.com/CTravkin/BioKey_Reset/releases) – ZIP entpacken und `BioKeyReset.exe` starten (UAC). [Originalprojekt](https://github.com/tonix-mrt/BioKeyReset)
-- Start und Statusaktualisierung ändern den Zustand von `WbioSrvc` nicht. Bei gestopptem Dienst sind die Windows-Hello-Funktionen nicht verfügbar. Nur ein bestätigter Direktzugriff unterbricht den laufenden Dienst vorübergehend. Die frühere automatische Chip-Prüfung entfällt
+- Beim Start und bei der Statusaktualisierung fragt die App Windows Hello über WinBio ab. Windows startet `WbioSrvc` bei Bedarf. Nur ein bestätigter Direktzugriff auf den Sensor unterbricht einen laufenden Dienst vorübergehend
 
 ## Offizieller Treiber-Download (Hersteller)
 - [Kensington VeriMark Setup & Treiber-Download](https://www.kensington.com/software/verimark-setup/) — offizielles Portal von Kensington für die **VeriMark IT Fingerprint Key**-Treiber (`USB\VID_047D&PID_8054`, Paket `kensington-123` / `v6.0.25.1123`).

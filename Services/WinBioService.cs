@@ -24,10 +24,7 @@ public sealed class WinBioService
             out IntPtr countPtr);
 
         if (hr != WinBioNative.S_OK)
-        {
-            _log(LogLevel.Warning, $"WinBioEnumBiometricUnits: {WinBioNative.FormatHResult(hr)}");
-            return list;
-        }
+            throw new InvalidOperationException($"WinBioEnumBiometricUnits: {WinBioNative.FormatHResult(hr)}");
 
         try
         {
