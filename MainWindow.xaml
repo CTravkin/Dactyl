@@ -157,13 +157,13 @@
                             </Button>
                             <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                             <Grid>
-                                <DockPanel Margin="16,9">
+                                <DockPanel Margin="16,12">
                                     <Button x:Name="ServiceButton" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0"
                                             Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
                                             Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" Style="{StaticResource SecondaryButton}"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold"/>
-                                        <Border CornerRadius="10" Padding="9,2" Margin="0,4,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
+                                        <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
