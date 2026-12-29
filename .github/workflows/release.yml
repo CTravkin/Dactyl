@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: write
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.bump != 'none (nur bauen)'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     outputs:
       release_sha: ${{ steps.push.outputs.release_sha }}
       new_tag: ${{ steps.calc.outputs.new_tag }}
@@ -44,6 +44,7 @@ jobs:
         with:
           ref: dev
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Calculate & update version in Source/Dactyl.csproj
         id: calc
@@ -92,9 +93,25 @@ jobs:
           "display_version=$next ($build)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "new_tag=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
+      - name: Setup .NET 8 SDK for release checks
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Verify the candidate before creating a remote tag
+        shell: pwsh
+        run: |
+          dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64 --nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code -- . ':(exclude)Source/Dactyl.csproj'
+
       - name: Commit version bump and push tag
         id: push
+        shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.calc.outputs.new_tag }}
           DISPLAY_VERSION: ${{ steps.calc.outputs.display_version }}
         run: |
@@ -103,7 +120,7 @@ jobs:
           git add Source/Dactyl.csproj
           git commit -m "$DISPLAY_VERSION Prepare release"
           git tag -a "$TAG" -m "Dactyl $DISPLAY_VERSION"
-          git push --atomic origin dev "refs/tags/$TAG"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --atomic origin dev "refs/tags/$TAG"
           echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build:
