@@ -57,6 +57,24 @@ internal static class OverviewTests
         Check("No reader card without a device", window.ScannerPanel.Visibility == Visibility.Collapsed);
         window.HelloCard.Command.Execute(window.HelloCard.CommandParameter);
         Check("Hello navigation", vm.IsFingersPage);
+        vm.ReportDeletion(1, true);
+        Bind();
+        Check("Deleted fingerprint uses bottom-right toast", vm.ShowToast && !vm.ToastWarning &&
+            window.ToastHost.Visibility == Visibility.Visible && window.ToastHost.HorizontalAlignment == HorizontalAlignment.Right &&
+            window.ToastHost.VerticalAlignment == VerticalAlignment.Bottom && vm.ToastText == F("Removed", T("RightThumb")));
+        var language = vm.Language;
+        vm.Language = "ru";
+        Check("Deletion toast follows language", vm.ToastText == F("Removed", T("RightThumb")));
+        vm.Language = language;
+        vm.DismissCommand.Execute(null);
+        Check("Dismiss deletion toast", !vm.ShowToast && vm.ToastText == "");
+        vm.ReportDeletion(0xF5, false);
+        Check("Unconfirmed deletion warning", vm.ShowToast && vm.ToastWarning && vm.ToastText == T("RemovalUnconfirmed"));
+        var deletion = vm.RunAsync(T("DeleteFinger"), () => throw new WinBioFailure("WinBioDeleteTemplate",
+            WinBioNative.E_ACCESSDENIED), MainViewModel.Area.Delete);
+        Check("Deletion failure is localized", deletion.IsCompletedSuccessfully && vm.ShowToast && vm.ToastWarning &&
+            vm.ToastText == T("RemovalFailed") && vm.Logs.Any(entry => entry.Message.Contains("WinBioDeleteTemplate")));
+        vm.DismissCommand.Execute(null);
         window.ReaderCard.Command.Execute(window.ReaderCard.CommandParameter);
         Check("Reader navigation", vm.IsResetPage);
         vm.Feedback(MainViewModel.Area.Service, "ServiceStarted");

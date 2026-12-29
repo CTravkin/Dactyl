@@ -94,7 +94,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool IsLogPage { get => ActivePage == "Log"; set { if (value) ActivePage = "Log"; } }
     public bool IsSettingsPage { get => ActivePage == "Settings"; set { if (value) ActivePage = "Settings"; } }
 
-    private string? _warningKey;
     private ChipCountResult? _chip;
     private readonly Action<AppSettings> _save;
 
@@ -111,7 +110,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
             else if (IsFingersPage && IsIdentifying) IdentifyStatusText = T("Touch");
-            if (_warningKey != null) ToastText = T(_warningKey);
+            if (_toastMessage != null) ToastText = _toastMessage();
             if (_chip != null) UpdateChipDisplay(_chip, logError: false);
             else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
             System.Windows.Data.CollectionViewSource.GetDefaultView(EnrolledFingers).Refresh();
@@ -395,7 +394,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         DeleteFingerCommand = new RelayCommand(async p =>
         {
             if (p is EnrolledFingerItem item && SelectedDevice is { } device)
-                await RunAsync(T("DeleteFinger"), () => DeleteFingerAsync(device, item), Area.Fingerprint);
+                await RunAsync(T("DeleteFinger"), () => DeleteFingerAsync(device, item), Area.Delete);
         }, CanDelete);
         EnrollCommand = new RelayCommand(async p =>
         {
@@ -452,7 +451,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             ClearEnrollments();
             ClearChip();
-            if (area is not (Area.General or Area.Fingerprint)) OverviewFailure(area, ex);
+            if (area != Area.General) OverviewFailure(area, ex);
             else
             {
                 Log(LogLevel.Error, ex.Message);
@@ -642,14 +641,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await Task.Run(() => _winBio.CheckFinger(device, item));
         using var user = WindowsIdentity.GetCurrent();
         if (!ConfirmationDialog.DeletePrint(item, user.Name)) return;
+        Dismiss();
         await Task.Run(() => _winBio.CheckFinger(device, item, delete: true));
         Log(LogLevel.Info, T("DeleteSent"));
         await RefreshAfterOperationAsync();
         bool removed = _enrollmentsKnown && SelectedDevice?.WinBioUnitId == item.UnitId &&
             EnrolledFingers.All(i => i.SubFactor != item.SubFactor);
-        ReportResult(T("DeleteFinger"), removed
-            ? F("Removed", item.FingerName)
-            : T("DeleteUnconfirmed"), removed);
+        ReportDeletion(item.SubFactor, removed);
+    }
+
+    internal void ReportDeletion(byte slot, bool removed)
+    {
+        string Message() => removed ? F("Removed", WinBioNative.GetSubFactorName(slot)) : T("RemovalUnconfirmed");
+        Log(removed ? LogLevel.Success : LogLevel.Warning, Message());
+        Toast(Message, warning: !removed);
     }
 
     private void ReportResult(string title, string message, bool confirmed)

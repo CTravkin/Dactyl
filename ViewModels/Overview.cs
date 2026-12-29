@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
     public string EssHint => _hello.Ess.Hint("EssTip") + Environment.NewLine + T("EssSupport") + " — " + EssSupport;
     public string ServiceStartup => _hello.Startup == null ? "—" : T(_hello.Startup);
 
-    internal enum Area { General, Fingerprint, Refresh, Service, Sensor, Driver, Hello }
+    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello }
     internal Func<Area, bool>? InView { get; set; }
     private Area _operation;
     private string? _serviceMessage, _sensorMessage;
@@ -41,13 +41,17 @@ public sealed partial class MainViewModel
     public ICommand DismissCommand { get; private set; } = null!;
     public bool ToastWarning { get; private set; }
 
-    internal void Toast(string key, bool warning = true)
+    private Func<string>? _toastMessage;
+
+    internal void Toast(string key, bool warning = true) => Toast(() => T(key), warning);
+
+    private void Toast(Func<string> message, bool warning)
     {
         if (ShowToast && ToastWarning && !warning) return;
-        _warningKey = key;
+        _toastMessage = message;
         ToastWarning = warning;
         OnPropertyChanged(nameof(ToastWarning));
-        ToastText = T(key);
+        ToastText = message();
         ShowToast = true;
         _ = ExpireAsync(Area.General, ++_toastRevision);
     }
@@ -55,7 +59,7 @@ public sealed partial class MainViewModel
     private void Dismiss()
     {
         _toastRevision++;
-        _warningKey = null;
+        _toastMessage = null;
         ShowToast = false;
         ToastText = "";
     }
@@ -118,6 +122,11 @@ public sealed partial class MainViewModel
             ClearEnrollments();
             ClearChip();
             Toast(ex.Message == T("ReaderChanged") ? "ReaderChanged" : "Disconnected");
+            return;
+        }
+        if (area == Area.Delete)
+        {
+            Toast(ex is EnrollmentFailure failure ? failure.Key : "RemovalFailed");
             return;
         }
         if (area == Area.Refresh)
