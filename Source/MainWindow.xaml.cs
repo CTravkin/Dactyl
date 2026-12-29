@@ -65,7 +65,11 @@ public partial class MainWindow : Window
             statusTimer.Start();
             await _vm.RefreshAllAsync();
         };
-        Closed += (_, _) => statusTimer.Stop();
+        Closed += (_, _) =>
+        {
+            statusTimer.Stop();
+            _vm.StopPolling();
+        };
         Closing += (_, e) =>
         {
             _vm.SetFocused(false);

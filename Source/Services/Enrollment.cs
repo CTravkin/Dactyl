@@ -49,7 +49,7 @@ public sealed partial class WinBioService : IEnrollmentService
         throw new WinBioFailure(operation, hr);
     }
 
-    private static int Capture(uint session, CancellationToken token)
+    private int Capture(uint session, CancellationToken token)
     {
         int status = WINBIO_E_CAPTURE_ABORTED;
         EnrollCallback callback = (_, hr, _) => status = hr;
@@ -57,7 +57,7 @@ public sealed partial class WinBioService : IEnrollmentService
         CheckEnrollment(WinBioEnrollCaptureWithCallback(session, callback, IntPtr.Zero), nameof(WinBioEnrollCaptureWithCallback));
         try
         {
-            using var cancel = token.Register(() => WinBioCancel(session));
+            using var cancel = token.Register(() => CancelSession(session));
             int hr = WinBioWait(session);
             token.ThrowIfCancellationRequested();
             CheckEnrollment(hr, nameof(WinBioWait));
@@ -97,14 +97,17 @@ public sealed partial class WinBioService : IEnrollmentService
         const uint unitProperty = 2, extendedEnrollmentStatus = 5;
         if (WinBioGetProperty(session, unitProperty, extendedEnrollmentStatus, unit, IntPtr.Zero, 0,
             out var data, out var size) != S_OK || data == IntPtr.Zero) return null;
-        try
-        {
-            if (size < 17 || Marshal.ReadInt32(data, 12) != WINBIO_TYPE_FINGERPRINT ||
-                Marshal.ReadByte(data, 16) != slot) return null;
-            int percent = Marshal.ReadInt32(data, 8);
-            return percent is > 0 and < 100 ? percent : null;
-        }
+        try { return ReadProgress(data, size, slot); }
         finally { WinBioFree(data); }
+    }
+
+    internal static int? ReadProgress(IntPtr data, nuint size, byte slot)
+    {
+        if (data == IntPtr.Zero || size < 17 || Marshal.ReadInt32(data) != WINBIO_I_MORE_DATA ||
+            Marshal.ReadInt32(data, 12) != WINBIO_TYPE_FINGERPRINT || Marshal.ReadByte(data, 16) != slot)
+            return null;
+        int percent = Marshal.ReadInt32(data, 8);
+        return percent is > 0 and < 100 ? percent : null;
     }
 
     internal static void Collect(Func<int> capture, Func<int?> percent, IProgress<EnrollmentProgress> progress,
@@ -127,7 +130,7 @@ public sealed partial class WinBioService : IEnrollmentService
                 accepted++;
                 // An estimate can never finish enrollment. Only a successful capture can.
                 int? reported = percent();
-                if (reported.HasValue) lastPercent = reported;
+                if (reported.HasValue) lastPercent = Math.Max(lastPercent ?? 0, reported.Value);
                 else if (accepted < guide.Total)
                     lastPercent = Math.Max(lastPercent ?? 0, 100 * accepted / guide.Total);
                 else lastPercent = null;
@@ -158,8 +161,9 @@ public sealed partial class WinBioService : IEnrollmentService
             uint unit = device.WinBioUnitId!.Value;
             token.ThrowIfCancellationRequested();
             var guide = ReadGuide(session, unit);
+            RequireMutationTarget(device, sid);
             token.ThrowIfCancellationRequested();
-            using (token.Register(() => WinBioCancel(session)))
+            using (token.Register(() => CancelSession(session)))
             {
                 token.ThrowIfCancellationRequested();
                 CheckEnrollment(WinBioEnrollBegin(session, slot, unit), nameof(WinBioEnrollBegin));
@@ -167,8 +171,8 @@ public sealed partial class WinBioService : IEnrollmentService
             }
             Collect(() => Capture(session, token), () => ProgressPercent(session, unit, slot),
                 progress, approval, token, guide);
-            RequireUnit(device);
-            if (sid != CurrentSid) throw new EnrollmentFailure("SlotChanged");
+            RequireMutationTarget(device, sid);
+            token.ThrowIfCancellationRequested();
             CheckEnrollment(WinBioEnrollCommit(session, out var identity, out byte isNew), nameof(WinBioEnrollCommit));
             pending = false;
             if (isNew == 0) throw new EnrollmentFailure("DuplicatePrint");

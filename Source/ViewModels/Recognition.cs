@@ -30,8 +30,13 @@ public sealed partial class MainViewModel
     internal void SetFocused(bool focused)
     {
         _focused = focused;
-        if (!focused) _touchTest?.Cancel();
+        if (!focused) CancelScan(_touchTest);
         SyncRecognition();
+    }
+
+    private void CancelScan(CancellationTokenSource? scan)
+    {
+        if (scan != null) _ = WinBioService.CancelScanAsync(scan, error => Log(LogLevel.Error, Journal.Error(error)));
     }
 
     internal bool HasEmptyEnrollmentList => CanEnroll && EnrolledFingers.Count == 0;
@@ -54,7 +59,7 @@ public sealed partial class MainViewModel
     {
         if (!ShouldListen)
         {
-            _identifyCts?.Cancel();
+            CancelScan(_identifyCts);
             ClearMatch(RecognitionHint);
             return;
         }
@@ -63,12 +68,18 @@ public sealed partial class MainViewModel
         _watch = RunIdentificationAsync(ct => Task.Run(() => _winBio.IdentifyFinger(device, items, ct), ct));
     }
 
-    private async Task<bool> WaitForNextScanAsync(CancellationToken token)
+    private async Task<bool> WaitForNextScanAsync(CancellationToken token, int retry)
     {
         if (!ShouldListen) return false;
-        await Task.Delay(160, token);
+        await Task.Delay(retry == 0 ? 160 : 250 << (retry - 1), token);
         return ShouldListen;
     }
+
+    // Retry only interrupted or contended read-only scans. A fresh capture opens
+    // a new session and revalidates the unit. Never retry a locally canceled scan.
+    private static bool IsTransient(int status) => status is WinBioNative.WINBIO_E_DEVICE_BUSY
+        or WinBioNative.WINBIO_E_SESSION_BUSY or WinBioNative.WINBIO_E_CAPTURE_ABORTED
+        or WinBioNative.WINBIO_E_CANCELED;
 
     internal async Task RunIdentificationAsync(Func<CancellationToken, Task<IdentificationResult>> identify,
         Func<CancellationToken, Task<bool>>? waitForNext = null)
@@ -79,7 +90,8 @@ public sealed partial class MainViewModel
             ClearMatch(RecognitionHint);
             return;
         }
-        waitForNext ??= WaitForNextScanAsync;
+        int retries = 0;
+        waitForNext ??= token => WaitForNextScanAsync(token, retries);
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
         IsIdentifying = true;
@@ -92,12 +104,27 @@ public sealed partial class MainViewModel
         {
             do
             {
-                var result = await identify(cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
+                IdentificationResult result;
+                try
+                {
+                    result = await identify(cts.Token);
+                    cts.Token.ThrowIfCancellationRequested();
+                    if (!result.Matched && !result.IsNoMatch && result.Status != WinBioNative.WINBIO_E_BAD_CAPTURE)
+                        throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), result.Status);
+                }
+                catch (WinBioFailure ex) when (!cts.IsCancellationRequested && retries < 3 && IsTransient(ex.Status))
+                {
+                    retries++;
+                    ClearMatch(T("RetryScan"));
+                    Log(LogLevel.Warning, $"{T("RetryScan")} ({retries}/3) · {Journal.Error(ex)}");
+                    continue;
+                }
+
+                retries = 0;
                 if (result.Matched) matches++;
                 else if (result.IsNoMatch) misses++;
-                else if (result.Status == WinBioNative.WINBIO_E_BAD_CAPTURE) rejected++;
-                else throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), result.Status);
+                else rejected++;
 
                 _lastScan = result;
                 IdentifyStatusText = result.Message;

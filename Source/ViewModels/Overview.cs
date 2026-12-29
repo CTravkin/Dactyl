@@ -149,6 +149,7 @@ public sealed partial class MainViewModel
 
     private void ReaderUnavailable(string reason)
     {
+        _unresolvedReader ??= SelectedDevice;
         if (reason == "Disconnected") ObserveReader(null);
         SelectedDevice = null;
         SetReaders([]);
@@ -170,6 +171,15 @@ public sealed partial class MainViewModel
         if (ex is WinBioFailure && area is Area.Refresh or Area.Sensor or Area.Read or Area.ReadIndicator) ObserveWinBio(false);
         var operation = _operationName ?? T(area == Area.Delete ? "DeleteFinger" : area == Area.Refresh ? "Refresh" : "Error");
         Result(LogLevel.Error, $"{operation}: {Journal.Error(ex)}");
+        if (ex is MaintenanceFailure)
+        {
+            bool restoreFailed = ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal);
+            string Message() => T(area == Area.Erase ? "EraseUnknown" : "ResetUnknown") +
+                (restoreFailed ? Environment.NewLine + T("RestoreFailed") : "");
+            Result(LogLevel.Warning, Message());
+            Toast(Message, true);
+            return;
+        }
         if (ex.Message == T("ReaderChanged") || ex.Message.StartsWith(T("Disconnected"), StringComparison.Ordinal))
         {
             ReaderUnavailable(ex.Message == T("ReaderChanged") ? "ReaderChanged" : "Disconnected");

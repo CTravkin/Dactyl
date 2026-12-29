@@ -4,6 +4,9 @@ using Dactyl.Native;
 
 namespace Dactyl.Services;
 
+internal sealed class MaintenanceFailure(Exception cause)
+    : InvalidOperationException(cause.Message, cause);
+
 public sealed class SynapticsIoctlService
 {
     private readonly WbioServiceController _wbioController;
@@ -71,17 +74,19 @@ public sealed class SynapticsIoctlService
             Success = true, Response = res, VidPid = device.VidPid,
             DriverVersion = Version.TryParse(device.DriverVersion, out _) ? device.DriverVersion : T("Unknown")
         };
-        _log(LogLevel.Hex, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex}");
+        _log(LogLevel.Debug, result.ReportedCount is int count ? F("DriverCount", count) : T("CountUnconfirmed"));
         return result;
     }
 
     public ChipCountResult EraseDatabase(BiometricDeviceInfo device)
     {
         RequireVendorDevice(device);
-        return ExecuteExclusive(device, handle =>
+        return ExecuteMaintenance<ChipCountResult>(operation => ExecuteExclusive(device, operation), handle =>
         {
             var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_ERASE_DATABASE, 0, 20000);
             RequireTransport(res);
+            if (!SynapticsIoctls.KnownCounter(device.VidPid, device.DriverVersion))
+                return new ChipCountResult { ErrorMessage = T("CountUnconfirmed") };
             Thread.Sleep(400);
             return QueryAllRecordsCountOnHandle(handle, device);
         });
@@ -90,12 +95,31 @@ public sealed class SynapticsIoctlService
     public void ResetOwnership(BiometricDeviceInfo device)
     {
         RequireVendorDevice(device);
-        ExecuteExclusive(device, handle =>
+        ExecuteMaintenance<bool>(operation => ExecuteExclusive(device, operation), handle =>
         {
             var res = SendIoctl(handle, SynapticsIoctls.IOCTL_SYNA_RESET_OWNERSHIP, 8, 25000);
             RequireTransport(res);
             return true;
         });
+    }
+
+    // Once the driver operation starts, a transport error, timeout or failed
+    // service restore cannot prove that the device was left unchanged.
+    internal static T ExecuteMaintenance<T>(Func<Func<IntPtr, T>, T> exclusive, Func<IntPtr, T> command)
+    {
+        bool attempted = false;
+        try
+        {
+            return exclusive(handle =>
+            {
+                attempted = true;
+                return command(handle);
+            });
+        }
+        catch (Exception ex) when (attempted)
+        {
+            throw new MaintenanceFailure(ex);
+        }
     }
 
     private void RequireTransport(IoctlResult result)

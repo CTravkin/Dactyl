@@ -105,11 +105,29 @@ public sealed partial class MainViewModel
         Toast("Copied", false);
     }
 
+    internal const int MaxEntries = 10000;
+    private bool _truncated;
+
+    private void AppendLog(LogEntry entry)
+    {
+        if (Logs.Count >= MaxEntries)
+        {
+            if (!_truncated)
+            {
+                Logs[0] = new LogEntry { Level = LogLevel.Warning, Message = T("LogTruncated"),
+                    Timestamp = Logs[0].Timestamp };
+                _truncated = true;
+            }
+            Logs.RemoveAt(1);
+        }
+        Logs.Add(entry);
+    }
+
     private void Log(LogLevel level, string message)
     {
         var entry = new LogEntry { Level = level, Message = message.ReplaceLineEndings(Environment.NewLine) };
         var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.CheckAccess()) Logs.Add(entry);
-        else dispatcher.BeginInvoke(() => Logs.Add(entry));
+        if (dispatcher == null || dispatcher.CheckAccess()) AppendLog(entry);
+        else dispatcher.BeginInvoke(() => AppendLog(entry));
     }
 }

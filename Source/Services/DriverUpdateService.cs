@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Dactyl.Models;
 
 namespace Dactyl.Services;
@@ -12,9 +13,11 @@ public sealed record DriverOffer(string Id, int Revision, string HardwareId, str
         @"(?<![\d.])\d+\.\d+\.\d+\.\d+(?![\d.])$") is { Success: true } match ? match.Value : null;
     public string Label => Version == null ? Description : Date is { } date ? $"{Version}, {date:d}" : Version;
     public bool MissingTerms { get; init; }
+    public bool AmbiguousTarget { get; init; }
+    internal string TargetIdsKey { get; init; } = "";
 }
 
-internal sealed record DriverSearchResult(DriverOffer[] Offers, bool Partial, int? Warning)
+internal sealed record DriverSearchResult(DriverOffer[] Offers, bool Partial, int? Warning, bool Retryable = false)
 {
     public string StatusKey => (Partial, Offers.Length == 0) switch
     {
@@ -31,19 +34,40 @@ internal sealed class DriverUpdateService
     private const int Succeeded = 2, SucceededWithErrors = 3;
     private readonly Func<string, object> _create;
     private readonly Action<BiometricDeviceInfo> _check;
+    private readonly Func<BiometricDeviceInfo, HashSet<string>> _otherIds;
+
+    private sealed record Candidate(DriverOffer Offer, object Update, string[] TargetIds);
 
     internal DriverUpdateService() : this(name =>
         Activator.CreateInstance(Type.GetTypeFromProgID(name, throwOnError: true)!)!,
-        DeviceDiscoveryService.RequirePresent) { }
+        DeviceDiscoveryService.RequireDriverReaderPresent, DeviceDiscoveryService.OtherPresentDeviceIds) { }
 
-    internal DriverUpdateService(Func<string, object> create, Action<BiometricDeviceInfo> check)
+    internal DriverUpdateService(Func<string, object> create, Action<BiometricDeviceInfo> check,
+        Func<BiometricDeviceInfo, HashSet<string>> otherIds)
     {
         _create = create;
         _check = check;
+        _otherIds = otherIds;
     }
 
+    internal static bool CanSearch(BiometricDeviceInfo device) => device.HardwareIds.Any(id => Matches(device, id));
+
+    // Treat PnP IDs as opaque when matching. A compatible ID alone can describe
+    // a whole class of devices, even when WUA publishes it as DriverHardwareID.
     internal static bool Matches(BiometricDeviceInfo device, string? id) =>
-        !string.IsNullOrWhiteSpace(id) && device.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase);
+        !string.IsNullOrWhiteSpace(id) && !IsGenericId(id) &&
+        device.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase) &&
+        !device.CompatibleIds.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsGenericId(string id) =>
+        id.StartsWith(@"USB\Class_", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"USB\MS_COMP_", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"PCI\CC_", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"HID\HID_DEVICE", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith("*PNP", StringComparison.OrdinalIgnoreCase) ||
+        id.Equals(@"USB\COMPOSITE", StringComparison.OrdinalIgnoreCase) ||
+        id.Equals(@"ROOT\SYSTEM", StringComparison.OrdinalIgnoreCase) ||
+        id.Equals(@"ROOT\USB", StringComparison.OrdinalIgnoreCase);
 
     private object Session()
     {
@@ -52,7 +76,7 @@ internal sealed class DriverUpdateService
         return session;
     }
 
-    private static (List<(DriverOffer offer, object update)> items, bool partial, int? warning) Candidates(
+    private static (List<Candidate> Items, bool Partial, int? Warning, bool Retryable) Candidates(
         object sessionObject, BiometricDeviceInfo device, DriverOffer? selected = null)
     {
         dynamic session = sessionObject;
@@ -60,6 +84,7 @@ internal sealed class DriverUpdateService
         // Use the configured Windows update source. Recheck the exact revision
         // against the local applicability data before installing a selected offer.
         searcher.Online = selected == null;
+        searcher.CanAutomaticallyUpgradeService = false;
         var criteria = Criteria;
         if (selected != null)
             criteria += $" and UpdateID='{Guid.Parse(selected.Id):D}' and RevisionNumber={selected.Revision}";
@@ -72,43 +97,87 @@ internal sealed class DriverUpdateService
         if (code != Succeeded && (code != SucceededWithErrors || selected != null))
         {
             if (warning.HasValue)
-                throw new System.Runtime.InteropServices.COMException(T("SearchFailed"), warning.Value);
+                throw new COMException(T("SearchFailed"), warning.Value);
             throw new InvalidOperationException(T("SearchFailed"));
         }
-        var items = new List<(DriverOffer, object)>();
+        var items = new List<Candidate>();
+        bool partial = code == SucceededWithErrors;
         dynamic updates = result.Updates;
         for (int i = 0; i < (int)updates.Count; ++i)
         {
             dynamic update = updates[i];
             if ((int)update.Type != 2 || (bool)update.IsInstalled || (bool)update.IsHidden) continue;
-            string? id = update.DriverHardwareID;
-            if (!Matches(device, id)) continue;
             dynamic identity = update.Identity;
+            if (!Guid.TryParse((string?)identity.UpdateID, out var updateId) || (int)identity.RevisionNumber <= 0)
+            {
+                partial = true;
+                continue;
+            }
+            int revision = identity.RevisionNumber;
+            if (selected != null && (updateId != Guid.Parse(selected.Id) || revision != selected.Revision)) continue;
+
+            string[] ids = GetTargetIds((object)update);
+            string? match = ids.FirstOrDefault(id => Matches(device, id));
+            bool hasApplicableIds = ids.Length > 0 && ids.All(id => Matches(device, id));
+            if (!hasApplicableIds || (int)update.BundledUpdates.Count != 0)
+            {
+                if (match != null || ids.Length == 0 || ids.Any(id => IsReportedId(device, id))) partial = true;
+                continue;
+            }
+
             bool needsTerms = !update.EulaAccepted;
             string terms = "";
-            if (needsTerms)
+            if (needsTerms || selected is { Terms.Length: > 0 })
             {
                 try { terms = (string?)update.EulaText ?? ""; }
-                catch (System.Runtime.InteropServices.COMException) { }
+                catch (COMException) { }
             }
             DateTime? date;
             try { date = (DateTime?)update.DriverVerDate; }
-            catch (System.Runtime.InteropServices.COMException) { date = null; }
-            var offer = new DriverOffer((string)identity.UpdateID, (int)identity.RevisionNumber,
-                id!, (string)update.Title, date, terms,
+            catch (COMException) { date = null; }
+            var offer = new DriverOffer(updateId.ToString("D"), revision,
+                match!.ToUpperInvariant(), (string)update.Title, date, terms,
                 (bool)update.InstallationBehavior.CanRequestUserInput)
-                { MissingTerms = needsTerms && string.IsNullOrWhiteSpace(terms) };
-            items.Add((offer, (object)update));
+            {
+                MissingTerms = needsTerms && string.IsNullOrWhiteSpace(terms),
+                TargetIdsKey = string.Join('\0', ids.Select(id => id.ToUpperInvariant()).Order(StringComparer.Ordinal))
+            };
+            items.Add(new(offer, (object)update, ids));
         }
-        return (items, code == SucceededWithErrors, warning);
+        return (items, partial, warning, code == SucceededWithErrors);
+    }
+
+    private static bool IsReportedId(BiometricDeviceInfo device, string id) =>
+        device.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase) ||
+        device.CompatibleIds.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+    private static string[] GetTargetIds(object value)
+    {
+        dynamic update = value;
+        dynamic entries = update.WindowsDriverUpdateEntries;
+        int count = entries.Count;
+        if (count == 0) return [];
+
+        // Check every applicable entry. The singular property alone cannot
+        // establish the scope of a multi-entry package.
+        var ids = new List<string>(count + 1);
+        for (int i = 0; i < count; i++)
+            ids.Add((string?)entries[i].DriverHardwareID ?? string.Empty);
+        if (update.DriverHardwareID is string { Length: > 0 } summary) ids.Add(summary);
+        return ids.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     internal DriverSearchResult Search(BiometricDeviceInfo device)
     {
+        if (!CanSearch(device)) throw new InvalidOperationException(T("NoHardwareId"));
         _check(device);
         var result = Candidates(Session(), device);
+        var groups = result.Items.GroupBy(c => (c.Offer.Id, c.Offer.Revision)).ToArray();
+        var usable = groups.Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
+        var otherIds = usable.Length == 0 ? null : _otherIds(device);
         _check(device);
-        return new(result.items.Select(c => c.offer).ToArray(), result.partial, result.warning);
+        return new(usable.Select(c => c.Offer with { AmbiguousTarget = c.TargetIds.Any(otherIds!.Contains) }).ToArray(),
+            result.Partial || usable.Length != groups.Length, result.Warning, result.Retryable);
     }
 
     // The caller has already shown the exact title, date, device and any terms.
@@ -116,37 +185,74 @@ internal sealed class DriverUpdateService
     {
         _check(device);
         if (selected.MissingTerms) throw new InvalidOperationException(T("TermsMissing"));
-        if (selected.Interactive || !Matches(device, selected.HardwareId))
+        if (selected.AmbiguousTarget) throw new InvalidOperationException(T("AmbiguousTarget"));
+        if (selected.Interactive || !Matches(device, selected.HardwareId) ||
+            !Guid.TryParse(selected.Id, out _) || selected.Revision <= 0)
             throw new InvalidOperationException(T("OfferChanged"));
         object sessionObject = Session();
-        var available = Candidates(sessionObject, device, selected).items;
-        if (available.Any(c => c.offer.MissingTerms)) throw new InvalidOperationException(T("TermsMissing"));
-        var candidates = available.Where(c => c.offer == selected).ToArray();
-        if (candidates.Length != 1) throw new InvalidOperationException(T("OfferChanged"));
         dynamic session = sessionObject;
-        dynamic update = candidates[0].update;
+        var candidate = RequireOffer(sessionObject, device, selected);
+        dynamic update = candidate.Update;
         dynamic installer = session.CreateUpdateInstaller();
-        if (installer.IsBusy || installer.RebootRequiredBeforeInstallation)
-            throw new InvalidOperationException(T("InstallerBusy"));
-        if (selected.Terms.Length > 0) update.AcceptEula();
-        dynamic collection = _create("Microsoft.Update.UpdateColl");
-        collection.Add(update);
+        RequireInstallerReady((object)installer);
+        RequireUniqueTarget(device, candidate);
+        if (!update.EulaAccepted)
+        {
+            if (selected.Terms.Length == 0) throw new InvalidOperationException(T("TermsMissing"));
+            update.AcceptEula();
+        }
         if (!update.IsDownloaded)
         {
             progress?.Invoke("Downloading");
             dynamic downloader = session.CreateUpdateDownloader();
-            downloader.Updates = collection;
+            downloader.Updates = SingleUpdate(candidate.Update);
             RequireSuccess((object)downloader.Download(), "DownloadFailed");
             if (!update.IsDownloaded) throw new InvalidOperationException(T("DownloadFailed"));
         }
 
-        _check(device);
-        installer.Updates = collection;
-        installer.AllowSourcePrompts = false;
         progress?.Invoke("InstallDriver");
+        candidate = RequireOffer(sessionObject, device, selected);
+        update = candidate.Update;
+        if (!update.EulaAccepted) throw new InvalidOperationException(T("TermsMissing"));
+        if (!update.IsDownloaded) throw new InvalidOperationException(T("DownloadFailed"));
+        installer.Updates = SingleUpdate(candidate.Update);
+        installer.AllowSourcePrompts = false;
+        RequireInstallerReady((object)installer);
+        RequireUniqueTarget(device, candidate);
         dynamic result = installer.Install();
         RequireSuccess((object)result, "InstallFailed");
         return (bool)result.RebootRequired;
+    }
+
+    private static Candidate RequireOffer(object session, BiometricDeviceInfo device, DriverOffer selected)
+    {
+        var result = Candidates(session, device, selected);
+        if (result.Items.Count == 1 && result.Items[0].Offer.MissingTerms)
+            throw new InvalidOperationException(T("TermsMissing"));
+        if (result.Partial || result.Items.Count != 1 || result.Items[0].Offer != selected)
+            throw new InvalidOperationException(T("OfferChanged"));
+        return result.Items[0];
+    }
+
+    private void RequireUniqueTarget(BiometricDeviceInfo device, Candidate candidate)
+    {
+        var otherIds = _otherIds(device);
+        _check(device);
+        if (candidate.TargetIds.Any(otherIds.Contains)) throw new InvalidOperationException(T("AmbiguousTarget"));
+    }
+
+    private dynamic SingleUpdate(object update)
+    {
+        dynamic collection = _create("Microsoft.Update.UpdateColl");
+        collection.Add((dynamic)update);
+        return collection;
+    }
+
+    private static void RequireInstallerReady(object installerObject)
+    {
+        dynamic installer = installerObject;
+        if (installer.IsBusy || installer.RebootRequiredBeforeInstallation)
+            throw new InvalidOperationException(T("InstallerBusy"));
     }
 
     private static void RequireSuccess(object value, string key)

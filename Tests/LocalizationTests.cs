@@ -34,6 +34,10 @@ internal static class LocalizationTests
             test("Missing preferences use defaults", ThemeService.LoadSettings(path) is
                 { Language: Auto, Theme: AppThemeMode.Dark, ShowHands: false, HomePage: "Overview" });
 
+            File.WriteAllText(path, """{"Theme":99,"Language":null,"ShowHands":true,"HomePage":"Log"}""");
+            test("Invalid theme and language cannot leave controls unselected", ThemeService.LoadSettings(path) is
+                { Language: Auto, Theme: AppThemeMode.System, ShowHands: true, HomePage: "Log" });
+
             const string json = """{"Theme":2,"Language":"pt","ShowHands":true,"HomePage":"Fingers"}""";
             File.WriteAllText(path, json);
             test("Load saved Dactyl preferences", ThemeService.LoadSettings(path) is

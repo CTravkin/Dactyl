@@ -120,6 +120,31 @@ internal static class JournalTests
         test("Invalid unit still stops recognition", failed.IsCompletedSuccessfully && !vm.IsIdentifying &&
             vm.Highlight == 0 && vm.IdentifyStatusText == T("ScanError") &&
             vm.Logs.Last().Level == LogLevel.Error && vm.Logs.Last().Message.Contains("0x80098002"));
+        foreach (int hr in new[] { WinBioNative.WINBIO_E_DEVICE_BUSY, WinBioNative.WINBIO_E_CAPTURE_ABORTED,
+                     WinBioNative.WINBIO_E_CANCELED, unchecked((int)0x8009802D) })
+        {
+            vm.ClearLogCommand.Execute(null);
+            int calls = 0;
+            var run = vm.RunIdentificationAsync(_ => ++calls switch
+            {
+                1 => Task.FromResult(new IdentificationResult(Status: hr)),
+                2 => throw new WinBioFailure("WinBioOpenSession", hr),
+                _ => Task.FromResult(new IdentificationResult(1, 1))
+            }, _ => Task.FromResult(calls < 3));
+            test($"Recognition resumes after callback and synchronous 0x{hr:X8}",
+                run.IsCompletedSuccessfully && calls == 3 && vm.Highlight == 1 &&
+                vm.Logs.Count(e => e.Level == LogLevel.Warning && e.Message.Contains($"0x{hr:X8}")) == 2 &&
+                vm.Logs.Last().Message.Contains(F("LogMatches", 1, 0, 0)));
+        }
+        vm.ClearLogCommand.Execute(null);
+        int attempts = 0;
+        var busy = vm.RunIdentificationAsync(_ =>
+        {
+            attempts++;
+            return Task.FromResult(new IdentificationResult(Status: WinBioNative.WINBIO_E_DEVICE_BUSY));
+        }, _ => Task.FromResult(attempts < 10));
+        test("Permanent busy stops after three retries", busy.IsCompletedSuccessfully && attempts == 4 &&
+            !vm.IsIdentifying && vm.IdentifyStatusText == T("ScanError") && vm.Logs.Last().Level == LogLevel.Error);
         var events = new List<string>();
         WbioServiceController.WithServiceStopped(() => (true, true, ""), () => { events.Add("read"); return true; },
             () => (true, ""), events.Add);
@@ -128,5 +153,14 @@ internal static class JournalTests
         events.Clear();
         WbioServiceController.WithServiceStopped(() => (true, false, ""), () => true, () => (true, ""), events.Add);
         test("No invented service transition", events.Count == 0);
+        vm.ClearLogCommand.Execute(null);
+        for (int i = 0; i < MainViewModel.MaxEntries + 200; i++) vm.LogChange("stress", $"Event {i}");
+        test("Bounded journal preserves recent records and discloses truncation",
+            vm.Logs.Count == MainViewModel.MaxEntries && vm.Logs[0].Message == T("LogTruncated") &&
+            vm.Logs[1].Message == "Event 201" && vm.Logs.Last().Message == $"Event {MainViewModel.MaxEntries + 199}" &&
+            vm.LogText().Contains(T("LogTruncated")));
+        vm.ClearLogCommand.Execute(null);
+        vm.LogChange("stress", "after clear");
+        test("Clear also resets log truncation", vm.Logs.Count == 1 && vm.Logs[0].Message == "after clear");
     }
 }

@@ -24,8 +24,10 @@ public sealed class AppSettings
     }
 
     public bool ShowHands { get; set; }
-    public string Language { get; set; } = Strings.Auto;
-    public AppThemeMode Theme { get; set; } = AppThemeMode.System;
+    private string _language = Strings.Auto;
+    public string Language { get => _language; set => _language = Strings.Normalize(value); }
+    private AppThemeMode _theme;
+    public AppThemeMode Theme { get => _theme; set => _theme = Enum.IsDefined(value) ? value : AppThemeMode.System; }
 }
 
 public static class ThemeService
@@ -55,11 +57,28 @@ public static class ThemeService
         return new AppSettings();
     }
 
-    public static void SaveSettings(AppSettings settings)
+    public static void SaveSettings(AppSettings settings) => SaveSettings(settings, SettingsFile);
+
+    internal static void SaveSettings(AppSettings settings, string path)
     {
-        Directory.CreateDirectory(SettingsDir);
-        var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(SettingsFile, json);
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(dir);
+        var temp = Path.Combine(dir, Path.GetRandomFileName());
+        var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (output)
+            {
+                JsonSerializer.Serialize(output, settings, new JsonSerializerOptions { WriteIndented = true });
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
     }
 
     public static bool IsSystemLightTheme()

@@ -41,8 +41,8 @@ internal static class RegressionTests
             WinBioNative.FormatHResult(unchecked((int)0x80098027)).Contains("INVALID_SENSOR_MODE") &&
             WinBioNative.FormatHResult(unchecked((int)0x80098033)).Contains("CONFIGURATION_FAILURE"));
 
-        var a = new WinBioNative.WINBIO_UNIT_SCHEMA { UnitId = 1, DeviceInstanceId = "A", PoolType = 1 };
-        var b = new WinBioNative.WINBIO_UNIT_SCHEMA { UnitId = 2, DeviceInstanceId = "B", PoolType = 1 };
+        var a = new WinBioNative.WINBIO_UNIT_SCHEMA { UnitId = 1, DeviceInstanceId = "A", PoolType = 1, BiometricFactor = 8 };
+        var b = new WinBioNative.WINBIO_UNIT_SCHEMA { UnitId = 2, DeviceInstanceId = "B", PoolType = 1, BiometricFactor = 8 };
         Test("Unit reorder", WinBioService.MatchUnit("a", [b, a])?.UnitId == 1);
         Test("Unit missing", WinBioService.MatchUnit("A", [b]) is null && WinBioService.MatchUnit("", []) is null);
         Test("Unit ambiguous", WinBioService.MatchUnit("A", [a, a]) is null &&
@@ -102,6 +102,12 @@ internal static class RegressionTests
             MainViewModel.EraseOutcome(Counter(0)).Contains(T("EraseUnconfirmed")) &&
             MainViewModel.EraseOutcome(Counter(4)) == F("Remaining", 4));
         DriverUpdateTests.Run(Test);
+        Test("Contradictory fingerprint unit rejected", WinBioService.MatchUnit("A",
+            [a with { BiometricFactor = 2 }]) == null);
+        Test("Duplicate reader cannot be auto-selected",
+            MainViewModel.SelectReader([device, device], null, false) == null);
+        Test("Serial component cannot override the hardware family",
+            SynapticsIoctls.ClassifyModel(@"USB\VID_06CB&PID_00D6\VID_047D&PID_8054", out _, out _).Contains("OEM"));
         WbdiTests.Run(Test);
 
         foreach (uint wait in new[] { Kernel32Native.WAIT_TIMEOUT, uint.MaxValue, Kernel32Native.WAIT_OBJECT_0 })
@@ -140,6 +146,7 @@ internal static class RegressionTests
         LocalizationTests.Run(Test);
         JournalTests.Run(Test);
         Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        LifecycleTests.Run(Test);
         EnrollmentTests.Run(Test);
         TestWindow(Test);
     }

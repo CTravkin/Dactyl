@@ -12,8 +12,8 @@
     <AssemblyName>Dactyl</AssemblyName>
     <RootNamespace>Dactyl</RootNamespace>
     <ApplicationIcon>Dactyl.ico</ApplicationIcon>
-    <Version>1.15.7</Version>
-    <BuildNumber>52</BuildNumber>
+    <Version>1.15.8</Version>
+    <BuildNumber>53</BuildNumber>
     <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(Version) ($(BuildNumber))</InformationalVersion>

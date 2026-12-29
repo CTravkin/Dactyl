@@ -11,7 +11,7 @@ public partial class ConfirmationDialog : Window
         InitializeComponent();
         Title = title;
         if (device == null) ReaderLine.Visibility = Visibility.Collapsed;
-        else Reader.Text = device.DisplayName;
+        else Reader.Text = device.SelectionLabel ?? device.DisplayName;
         Prompt.Text = message;
     }
 
@@ -23,11 +23,13 @@ public partial class ConfirmationDialog : Window
         Accept.Style = (Style)FindResource("PrimaryButton");
     }
 
-    internal static bool DeletePrint(EnrolledFingerItem item, string account) => DeleteDialog(item, account).Confirm();
+    internal static bool DeletePrint(EnrolledFingerItem item, string account, BiometricDeviceInfo device) =>
+        DeleteDialog(item, account, device: device).Confirm();
 
-    internal static ConfirmationDialog DeleteDialog(EnrolledFingerItem item, string account, bool replace = false)
+    internal static ConfirmationDialog DeleteDialog(EnrolledFingerItem item, string account, bool replace = false,
+        BiometricDeviceInfo? device = null)
     {
-        var dialog = new ConfirmationDialog(null, T(replace ? "DeleteToReplace" : "DeleteFinger"),
+        var dialog = new ConfirmationDialog(device, T(replace ? "DeleteToReplace" : "DeleteFinger"),
             T(replace ? "ReplaceWarning" : "DeleteWarning"));
         dialog.Account.Content = account;
         dialog.Account.Visibility = Visibility.Visible;
@@ -68,7 +70,7 @@ public partial class ConfirmationDialog : Window
     }
 
     internal static bool Install(BiometricDeviceInfo device, DriverOffer offer) =>
-        !offer.MissingTerms && InstallDialog(device, offer).Confirm();
+        !offer.MissingTerms && !offer.AmbiguousTarget && InstallDialog(device, offer).Confirm();
 
     private bool Confirm()
     {
@@ -81,13 +83,15 @@ public partial class ConfirmationDialog : Window
         var (title, prompt) = action switch
         {
             "Read" => ("ReadStorage", T("ReadPrompt")),
+            "IndicatorOn" or "IndicatorOff" => ("Indicator", T("IndicatorTip")),
             "Clear" => ("EraseTitle", T("ErasePrompt")),
             "ResetOwner" => ("OwnershipTitle", T("OwnerPrompt")),
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
-        var dialog = new ConfirmationDialog(device, T(title), prompt);
-        dialog.SetAction(action);
-        if (action != "Read") dialog.Accept.Style = (Style)dialog.FindResource("DangerButton");
+        bool indicator = action is "IndicatorOn" or "IndicatorOff";
+        var dialog = new ConfirmationDialog(device, indicator ? $"{T(title)} · {T(action)}" : T(title), prompt);
+        dialog.SetAction(indicator ? "ChangeIndicator" : action);
+        if (action is "Clear" or "ResetOwner") dialog.Accept.Style = (Style)dialog.FindResource("DangerButton");
         if (action == "ResetOwner")
         {
             dialog.ResetPanel.Visibility = Visibility.Visible;

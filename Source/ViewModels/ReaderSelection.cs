@@ -12,8 +12,15 @@ public sealed partial class MainViewModel
 {
     private bool _checkingPresence;
     private bool _refreshPending;
+    private BiometricDeviceInfo? _unresolvedReader;
+    private bool _closed;
+    internal void StopPolling()
+    {
+        _closed = true;
+        _driverSearchGeneration++;
+    }
     public IReadOnlyList<ReaderChoice> Readers { get; private set; } = [];
-    public bool MultipleReaders => Readers.Count > 1;
+    public bool MultipleReaders => Readers.Count > 1 || Readers.Count == 1 && !HasDevice;
     public ReaderChoice? CurrentReader
     {
         get => Readers.FirstOrDefault(choice => ReferenceEquals(choice.Reader, SelectedDevice));
@@ -27,7 +34,12 @@ public sealed partial class MainViewModel
     internal static BiometricDeviceInfo? SelectReader(IReadOnlyList<BiometricDeviceInfo> readers,
         BiometricDeviceInfo? requested, bool driverChanged)
     {
-        if (requested == null) return readers.FirstOrDefault();
+        if (requested == null)
+        {
+            var first = readers.FirstOrDefault();
+            return first != null && readers.Count(d => string.Equals(first.InstanceId, d.InstanceId,
+                StringComparison.OrdinalIgnoreCase)) == 1 ? first : null;
+        }
         // Never transfer an in-flight operation to another device, even one with the same name.
         var matches = readers.Where(d => driverChanged
             ? !string.IsNullOrWhiteSpace(requested.InstanceId) &&
@@ -44,6 +56,7 @@ public sealed partial class MainViewModel
     private void SetReaders(IReadOnlyList<BiometricDeviceInfo> readers)
     {
         Readers = Choices(readers);
+        foreach (var choice in Readers) choice.Reader.SelectionLabel = choice.Content;
         OnPropertyChanged(nameof(Readers));
         OnPropertyChanged(nameof(CurrentReader));
         OnPropertyChanged(nameof(MultipleReaders));
@@ -52,20 +65,22 @@ public sealed partial class MainViewModel
     // Poll PnP only. Reopen WinBio on a topology change, never on each timer tick.
     internal async Task CheckReaderPresenceAsync()
     {
+        if (_closed) return;
         if (_touchTest != null && SelectedDevice is { } target && SensorDevice.Status(target.InstanceId) == "SensorMissing")
-            _touchTest.Cancel();
+            CancelScan(_touchTest);
         if (_checkingPresence || !IsIdle) return;
         _checkingPresence = true;
         var previous = Readers;
         try
         {
             var devices = await Task.Run(_discovery.EnumerateReaders);
-            if (!IsIdle || previous != Readers) return;
+            if (_closed || !IsIdle || previous != Readers) return;
             if (!_refreshPending && devices.Count == Readers.Count && devices.Zip(Readers)
                 .All(pair => pair.First.InstanceId == pair.Second.Reader.InstanceId &&
                     pair.First.DevicePath == pair.Second.Reader.DevicePath &&
                     pair.First.DriverVersion == pair.Second.Reader.DriverVersion &&
-                    pair.First.DriverInf == pair.Second.Reader.DriverInf)) return;
+                    pair.First.DriverInf == pair.Second.Reader.DriverInf &&
+                    DeviceDiscoveryService.SameDriverIds(pair.First, pair.Second.Reader))) return;
             _refreshPending = false;
             var current = SelectReader(devices, SelectedDevice, false);
             if (SelectedDevice != null && current == null) ReaderUnavailable("Disconnected");

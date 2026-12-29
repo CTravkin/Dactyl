@@ -38,7 +38,11 @@ public sealed class WbioServiceController
     }
 
     internal void StartOrRestart(uint expectedState, Action<string> report) =>
-        StartOrRestart(expectedState, () => EnsureStopped(), () => EnsureStarted(), report);
+        Exclusive(() =>
+        {
+            StartOrRestart(expectedState, () => EnsureStopped(), () => EnsureStarted(), report);
+            return true;
+        });
 
     internal static void StartOrRestart(uint expectedState,
         Func<(bool ok, bool wasRunning, string message)> stop, Func<(bool ok, string message)> start,
@@ -63,7 +67,26 @@ public sealed class WbioServiceController
     }
 
     internal T WhileStopped<T>(Func<T> action, Action<string> report) =>
-        WithServiceStopped(() => EnsureStopped(), action, () => EnsureStarted(), report);
+        Exclusive(() => WithServiceStopped(() => EnsureStopped(), action, () => EnsureStarted(), report));
+
+    // WbioSrvc is shared across processes and logon sessions. Keep ownership
+    // on this worker thread through the entire stop, operation and restore.
+    internal static T Exclusive<T>(Func<T> action, string name = @"Global\Dactyl.WbioSrvc")
+    {
+        using var gate = new Mutex(false, name);
+        try
+        {
+            if (!gate.WaitOne(0)) throw new InvalidOperationException(Strings.T("InUse"));
+        }
+        catch (AbandonedMutexException)
+        {
+            // The previous process exited with unknown service and device state.
+            gate.ReleaseMutex();
+            throw new InvalidOperationException(Strings.T("ServiceChanged"));
+        }
+        try { return action(); }
+        finally { gate.ReleaseMutex(); }
+    }
 
     internal static T WithServiceStopped<T>(Func<(bool ok, bool wasRunning, string message)> stop,
         Func<T> action, Func<(bool ok, string message)> restore, Action<string>? report = null)

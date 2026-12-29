@@ -9,6 +9,7 @@ public sealed partial class MainViewModel
 {
     private readonly DriverUpdateService _driverUpdates = new();
     private bool _checkingDrivers;
+    private long _driverSearchGeneration;
     private string? _driverStatusKey;
     private DriverOffer? _offer;
 
@@ -36,7 +37,8 @@ public sealed partial class MainViewModel
         {
             if (DriverWorking || _driverStatusKey == null) return "";
             if (Offer == null) return T(_driverStatusKey);
-            var detail = Offer.MissingTerms ? T("TermsMissing") : Offer.Interactive ? T("Interactive") :
+            var detail = Offer.AmbiguousTarget ? T("AmbiguousTarget") :
+                Offer.MissingTerms ? T("TermsMissing") : Offer.Interactive ? T("Interactive") :
                 _driverStatusKey == "PartialOffers" ? T("PartialOffers") : "";
             if (!IsAdmin && detail.Length == 0) detail = T("NeedsAdmin");
             if (MultipleOffers) return detail;
@@ -60,9 +62,10 @@ public sealed partial class MainViewModel
 
     private void ClearOffers()
     {
+        _driverSearchGeneration++;
         Offer = null;
         DriverOffers.Clear();
-        if (!_checkingDrivers && _operation != Area.Driver) SetDriverStatus(null);
+        if (_operation != Area.Driver) SetDriverStatus(null);
         else DriverChanged();
     }
 
@@ -71,7 +74,10 @@ public sealed partial class MainViewModel
         SetDriverStatus(key);
         if (!HasDevice && ShowToast && ToastWarning) return;
         if ((!IsOverviewPage && !IsResetPage) || !HasDevice || !(InView?.Invoke(Area.Driver) ?? true))
-            Toast(Offer?.MissingTerms == true ? "TermsMissing" : key, error || Offer?.MissingTerms == true);
+        {
+            string? reason = Offer?.AmbiguousTarget == true ? "AmbiguousTarget" : Offer?.MissingTerms == true ? "TermsMissing" : null;
+            Toast(reason ?? key, error || reason != null);
+        }
     }
 
     private void InitializeDriverCommands()
@@ -85,8 +91,9 @@ public sealed partial class MainViewModel
         {
             if (p is DriverOffer offer && SelectedDevice is { } device)
                 await InstallDriverAsync(device, offer);
-        }, p => CanUseDevice && !_checkingDrivers && p is DriverOffer { Interactive: false, MissingTerms: false } offer &&
-            DriverOffers.Contains(offer));
+        }, p => CanUseDevice && !_checkingDrivers && Features.CanSearch &&
+            p is DriverOffer { Interactive: false, MissingTerms: false, AmbiguousTarget: false } offer &&
+            ReferenceEquals(offer, Offer) && DriverOffers.Any(item => ReferenceEquals(item, offer)));
     }
 
     private async Task CheckDriversAsync(BiometricDeviceInfo device)
@@ -97,13 +104,14 @@ public sealed partial class MainViewModel
         _checkingDrivers = true;
         CommandManager.InvalidateRequerySuggested();
         ClearOffers();
+        long generation = _driverSearchGeneration;
         SetDriverStatus("Checking");
         try
         {
             // A scan may take minutes. Do not lock the window or the biometric service.
             var result = await SearchWithRetryAsync(
                 () => Task.Run(() => _driverUpdates.Search(device)),
-                () => ReferenceEquals(device, SelectedDevice),
+                IsCurrent,
                 first =>
                 {
                     Log(LogLevel.Warning, SearchSummary(first));
@@ -120,31 +128,37 @@ public sealed partial class MainViewModel
         {
             if (SearchSuperseded()) return;
             Log(LogLevel.Error, Journal.Timed($"{T("SearchFailed")}: {Journal.Error(ex)}", start));
-            if (ex.Message == T("ReaderChanged")) ReaderUnavailable("ReaderChanged");
+            if (ex is InvalidOperationException && ex.Message == T("ReaderChanged")) ReaderUnavailable("ReaderChanged");
             else DriverResult("SearchFailed", true);
         }
         finally
         {
             _checkingDrivers = false;
-            if (!ReferenceEquals(device, SelectedDevice)) _driverStatusKey = null;
-            DriverChanged();
+            if (!IsCurrent()) _driverStatusKey = null;
+            if (!_closed) DriverChanged();
         }
 
         bool SearchSuperseded()
         {
-            if (ReferenceEquals(device, SelectedDevice)) return false;
-            Log(LogLevel.Warning, Journal.Timed($"Windows Update: {T("OperationCanceled")}", start));
+            if (IsCurrent()) return false;
+            if (!_closed) Log(LogLevel.Warning, Journal.Timed($"Windows Update: {T("OperationCanceled")}", start));
             return true;
         }
+
+        bool IsCurrent() => IsCurrentDriverSearch(device, SelectedDevice, generation, _driverSearchGeneration) &&
+            System.Windows.Application.Current?.Dispatcher.HasShutdownStarted != true;
     }
+
+    internal static bool IsCurrentDriverSearch(BiometricDeviceInfo reader, BiometricDeviceInfo? currentReader,
+        long generation, long currentGeneration) => generation == currentGeneration && ReferenceEquals(reader, currentReader);
 
     internal static async Task<DriverSearchResult> SearchWithRetryAsync(
         Func<Task<DriverSearchResult>> search, Func<bool> isCurrent, Action<DriverSearchResult> retrying)
     {
         var first = await search();
-        if (!first.Partial || first.Offers.Length > 0 || !isCurrent()) return first;
+        if (!first.Retryable || first.Offers.Length > 0 || !isCurrent()) return first;
         retrying(first);
-        return await search();
+        return isCurrent() ? await search() : first;
     }
 
     private static string SearchSummary(DriverSearchResult result)
@@ -166,7 +180,9 @@ public sealed partial class MainViewModel
 
     private async Task InstallDriverAsync(BiometricDeviceInfo device, DriverOffer offer)
     {
-        if (!ConfirmationDialog.Install(device, offer) || !ReferenceEquals(device, SelectedDevice) ||
+        long generation = _driverSearchGeneration;
+        if (!ConfirmationDialog.Install(device, offer) ||
+            !IsCurrentDriverSearch(device, SelectedDevice, generation, _driverSearchGeneration) ||
             !InstallDriverCommand.CanExecute(offer)) return;
         await RunAsync(async () =>
         {
@@ -190,7 +206,7 @@ public sealed partial class MainViewModel
             {
                 failed = true;
                 Log(LogLevel.Error, Journal.Error(ex));
-                string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged"];
+                string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged", "AmbiguousTarget"];
                 key = reasons.FirstOrDefault(k => ex.Message.StartsWith(T(k), StringComparison.Ordinal)) ?? "InstallFailed";
             }
             await RefreshAfterOperationAsync(driverChanged: !failed);

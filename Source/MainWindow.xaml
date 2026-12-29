@@ -481,7 +481,8 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
-                            <Border Style="{StaticResource Card}" Padding="0" Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}">
+                            <Border x:Name="OwnershipAction" Visibility="{Binding Features.Direct, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource Card}" Padding="0" Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}">
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}"
                                             Content="{DynamicResource Loc.ResetOwner}" Command="{Binding ResetOwnershipCommand}" local:ButtonProgress.IsActive="{Binding ResettingOwner}"

@@ -15,6 +15,22 @@ public sealed partial class WinBioService
         _log = log;
     }
 
+    // CancelAsync marks the token immediately and runs native callbacks off
+    // the dispatcher. Workers still drain WinBioWait and dispose registrations
+    // before closing the corresponding session.
+    internal static async Task CancelScanAsync(CancellationTokenSource scan, Action<Exception> report)
+    {
+        try { await scan.CancelAsync(); }
+        catch (Exception error) { report(error); }
+    }
+
+    private void CancelSession(uint session)
+    {
+        int hr = WinBioNative.WinBioCancel(session);
+        if (hr != WinBioNative.S_OK)
+            _log(LogLevel.Warning, $"WinBioCancel: {WinBioNative.FormatHResult(hr)}");
+    }
+
     public List<WinBioNative.WINBIO_UNIT_SCHEMA> EnumUnits()
     {
         var list = new List<WinBioNative.WINBIO_UNIT_SCHEMA>();
@@ -28,8 +44,8 @@ public sealed partial class WinBioService
 
         try
         {
-            int count = countPtr.ToInt32();
             int size = Marshal.SizeOf<WinBioNative.WINBIO_UNIT_SCHEMA>();
+            int count = ArrayCount(arrayPtr, countPtr, int.MaxValue / size);
             for (int i = 0; i < count; i++)
             {
                 IntPtr itemPtr = IntPtr.Add(arrayPtr, i * size);
@@ -61,8 +77,8 @@ public sealed partial class WinBioService
 
         try
         {
-            int count = countPtr.ToInt32();
             int size = Marshal.SizeOf<WinBioNative.WINBIO_STORAGE_SCHEMA>();
+            int count = ArrayCount(arrayPtr, countPtr, int.MaxValue / size);
             for (int i = 0; i < count; i++)
             {
                 IntPtr itemPtr = IntPtr.Add(arrayPtr, i * size);
@@ -85,12 +101,21 @@ public sealed partial class WinBioService
         return list;
     }
 
+    internal static int ArrayCount(IntPtr ptr, IntPtr count, int max)
+    {
+        long length = count.ToInt64();
+        if (length < 0 || length > max || (length != 0 && ptr == IntPtr.Zero))
+            throw new InvalidDataException(T("BadLength"));
+        return (int)length;
+    }
+
     internal static WinBioNative.WINBIO_UNIT_SCHEMA? MatchUnit(
         string instanceId, IReadOnlyList<WinBioNative.WINBIO_UNIT_SCHEMA> units)
     {
         if (string.IsNullOrWhiteSpace(instanceId)) return null;
         var matches = units.Where(u => instanceId.Equals(u.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (matches.Length != 1 || matches[0].UnitId == 0 ||
+            matches[0].BiometricFactor != WinBioNative.WINBIO_TYPE_FINGERPRINT ||
             matches[0].PoolType != WinBioNative.WINBIO_POOL_SYSTEM ||
             units.Count(u => u.UnitId == matches[0].UnitId) != 1)
             return null;
@@ -101,6 +126,13 @@ public sealed partial class WinBioService
     {
         if (device.WinBioUnitId is not > 0 || MatchUnit(device.InstanceId, EnumUnits())?.UnitId != device.WinBioUnitId)
             throw new EnrollmentFailure("ReaderChanged");
+    }
+
+    private void RequireMutationTarget(BiometricDeviceInfo device, string sid)
+    {
+        DeviceDiscoveryService.RequirePresent(device);
+        RequireUnit(device);
+        if (sid != CurrentSid) throw new EnrollmentFailure("SlotChanged");
     }
 
     internal static string CurrentSid
@@ -168,7 +200,7 @@ public sealed partial class WinBioService
             token.ThrowIfCancellationRequested();
             int hr = WinBioNative.WinBioLocateSensorWithCallback(session, callback, IntPtr.Zero);
             if (hr != 0) throw new WinBioFailure(nameof(WinBioNative.WinBioLocateSensorWithCallback), hr);
-            using var registration = token.Register(() => WinBioNative.WinBioCancel(session));
+            using var registration = token.Register(() => CancelSession(session));
             hr = WinBioNative.WinBioWait(session);
             token.ThrowIfCancellationRequested();
             if (hr != 0) throw new WinBioFailure(nameof(WinBioNative.WinBioWait), hr);
@@ -196,7 +228,7 @@ public sealed partial class WinBioService
 
         try
         {
-            var slots = new byte[count.ToInt32()];
+            var slots = new byte[ArrayCount(ptr, count, byte.MaxValue + 1)];
             if (slots.Length > 0)
                 Marshal.Copy(ptr, slots, 0, slots.Length);
             return slots.Select(slot => new EnrolledFingerItem
@@ -217,7 +249,15 @@ public sealed partial class WinBioService
         unit != 0 && WinBioNative.IsFingerSlot(slot) && !string.IsNullOrEmpty(sid) &&
         items.Count(i => i.UnitId == unit && i.SubFactor == slot && i.AccountSid == sid && i.IsCurrentUser) == 1;
 
-    // Vor dem Dialog prüfen und direkt vor dem Löschen in derselben Sitzung erneut prüfen.
+    internal static bool RemovalVerified(IEnumerable<EnrolledFingerItem> before,
+        IReadOnlyList<EnrolledFingerItem> after, EnrolledFingerItem target) =>
+        HasSlot(before, target.UnitId, target.SubFactor, target.AccountSid) &&
+        after.All(item => item.UnitId == target.UnitId && item.IsCurrentUser &&
+            item.AccountSid == target.AccountSid && item.SubFactor != target.SubFactor) &&
+        before.Where(item => item.SubFactor != target.SubFactor)
+            .All(item => HasSlot(after, item.UnitId, item.SubFactor, item.AccountSid));
+
+    // Validate the current slot again in the same session used for deletion.
     public void CheckFinger(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete = false)
     {
         uint session = OpenSession();
@@ -230,7 +270,7 @@ public sealed partial class WinBioService
 
             if (!delete) return;
             var identity = IdentityFor(sid);
-            RequireUnit(device);
+            RequireMutationTarget(device, sid);
             int hr = WinBioNative.WinBioDeleteTemplate(session, item.UnitId, ref identity, item.SubFactor);
             if (hr != WinBioNative.S_OK)
                 throw new WinBioFailure("WinBioDeleteTemplate", hr);
@@ -278,7 +318,7 @@ public sealed partial class WinBioService
                 throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), hr);
 
             // Erst nach Auftragserteilung registrieren. Bei früherem Abbruch läuft der Handler sofort.
-            using var registration = ct.Register(() => WinBioNative.WinBioCancel(session));
+            using var registration = ct.Register(() => CancelSession(session));
             hr = WinBioNative.WinBioWait(session);
             ct.ThrowIfCancellationRequested();
             if (hr != WinBioNative.S_OK)

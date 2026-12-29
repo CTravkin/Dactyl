@@ -72,7 +72,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _activePage, value))
             {
-                if (!IsResetPage) _touchTest?.Cancel();
+                if (!IsResetPage) CancelScan(_touchTest);
                 CommandManager.InvalidateRequerySuggested();
                 OnPropertyChanged(nameof(IsOverviewPage));
                 OnPropertyChanged(nameof(IsFingersPage));
@@ -266,6 +266,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
+        // Reattach after service recovery even when the PnP set did not change.
+        if (IsIdle && HasDevice && state == AdvApi32Native.SERVICE_RUNNING &&
+            (!_enrollmentsKnown || (IsFingersPage && _focused && !IsIdentifying)))
+            _refreshPending = true;
         if (IsIdle) UpdateFeatures();
         if (!ManagingService) SetNotice(Area.Service, null);
         OnPropertyChanged(nameof(ServiceHint));
@@ -379,9 +383,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () => CanUseDevice && Features.HasIndicator && !IndicatorKnown);
         IndicatorCommand = new RelayCommand(async _ =>
         {
-            if (SelectedDevice is { } device && _reading?.Enabled is bool current)
+            if (SelectedDevice is { } device && _reading?.Enabled is bool current &&
+                ConfirmationDialog.Maintenance(device, current ? "IndicatorOff" : "IndicatorOn") &&
+                ReferenceEquals(device, SelectedDevice) &&
+                _reading?.Enabled == current && CanChangeIndicator)
                 await RunAsync(() => ChangeIndicatorAsync(device, !current), Area.Indicator);
-        }, _ => CanUseDevice && IsResetPage && Features.HasIndicator && IndicatorKnown);
+        }, _ => CanChangeIndicator);
         EraseDatabaseCommand = DeviceCommand(Area.Erase, EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
         {
@@ -410,6 +417,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ClearLogCommand = new RelayCommand(_ =>
         {
             Logs.Clear();
+            _truncated = false;
             _logged.Clear();
         });
         NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; },
@@ -422,6 +430,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     public bool IsIdle => !IsBusy;
+    private bool CanChangeIndicator => CanUseDevice && IsResetPage && Features.HasIndicator && IndicatorKnown;
     private bool CanUseDevice => IsIdle && IsAdmin && FeatureAvailability.HasTarget(SelectedDevice);
     private bool CanUseVendor => IsIdle && Features.Direct && CanReadStorage(SelectedDevice, IsAdmin);
 
@@ -477,11 +486,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             if (area == Area.Indicator) SetReading(null);
-            else
+            else if (area is Area.Refresh or Area.Sensor || ex is MaintenanceFailure)
             {
                 ClearEnrollments();
                 ClearChip();
             }
+            if (HasDevice && (area == Area.Delete || ex is MaintenanceFailure) &&
+                !ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
+                await RefreshAfterOperationAsync();
             OverviewFailure(area, ex);
         }
         finally
@@ -533,7 +545,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task RefreshAsync(bool driverChanged, BiometricDeviceInfo? requested = null)
     {
-        var previous = requested ?? SelectedDevice;
+        var previous = requested ?? SelectedDevice ?? _unresolvedReader;
         ReaderModel = "—";
         SetSensorInfo(null);
         SetTouchHint("TestHint");
@@ -554,6 +566,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try { readers = await Task.Run(_discovery.EnumerateReaders); }
         catch
         {
+            _unresolvedReader = previous;
             SelectedDevice = null;
             SetReaders([]);
             throw;
@@ -562,12 +575,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (device is null)
         {
             ObserveReader(null);
+            _unresolvedReader = previous;
             SelectedDevice = null;
-            SetReaders([]);
+            SetReaders(readers);
             ShowWarningKey(readers.Count > 0 ? "ReaderChanged" : previous == null ? "NoReader" : "Disconnected");
             return;
         }
 
+        _unresolvedReader = null;
         SelectedDevice = device;
         SetReaders(readers);
         LogReader(device);
@@ -697,13 +712,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await Task.Run(() => SensorDevice.RestartAsync(device, _discovery, _winBio));
         await RefreshAfterOperationAsync();
         if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
-        if (_sensorStatus != "Running")
+        if (!RestartVerified(_sensorStatus, device.WinBioUnitId.HasValue, SelectedDevice.WinBioUnitId))
         {
             Feedback(Area.Sensor, "SensorTimeout", true);
             return;
         }
         Feedback(Area.Sensor, "Restarted");
     }
+
+    internal static bool RestartVerified(string status, bool hadUnit, uint? currentUnit) =>
+        status == "Running" && (!hadUnit || currentUnit is > 0);
 
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
     {
@@ -719,7 +737,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         await Task.Run(() => _winBio.CheckFinger(device, item));
         using var user = WindowsIdentity.GetCurrent();
-        if (!ConfirmationDialog.DeletePrint(item, user.Name)) return;
+        if (!ConfirmationDialog.DeletePrint(item, user.Name, device)) return;
+        var before = EnrolledFingers.ToArray();
         BeginOperation("DeleteFinger");
         Dismiss();
         RemovingFinger = item;
@@ -732,8 +751,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         Log(LogLevel.Info, T("DeleteSent"));
         await RefreshAfterOperationAsync();
-        bool removed = _enrollmentsKnown && SelectedDevice?.WinBioUnitId == item.UnitId &&
-            EnrolledFingers.All(i => i.SubFactor != item.SubFactor);
+        bool removed = _enrollmentsKnown && SelectedDevice is { } current &&
+            DeviceDiscoveryService.SameReader(device, current) && current.WinBioUnitId == item.UnitId &&
+            WinBioService.RemovalVerified(before, EnrolledFingers, item);
         ReportDeletion(item.SubFactor, removed);
     }
 

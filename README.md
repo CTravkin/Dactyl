@@ -23,7 +23,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 - **Device details.** View the sensor model, firmware version, device IDs, driver version and date, and on-device storage and processing capabilities.
 - **Reader storage.** Compare the current user’s fingerprint count with the total number of entries stored on the reader.
 - **Indicator light.** Choose whether the light turns on when the sensor activates.
-- **Driver updates.** Dactyl checks Windows Update for compatible drivers on request and asks for confirmation before installing a package.
+- **Driver updates.** Dactyl checks Windows Update on request. Installing a driver package affects the computer and requires confirmation. Dactyl skips packages it cannot match to the reader by hardware ID and blocks installation if another connected device matches the same ID.
 
 > [!WARNING]
 > **Clearing the database** removes all users’ fingerprints from the reader, including those added on other computers.
@@ -37,7 +37,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 - **Windows Hello.** Check whether Windows allows biometric sign-in, whether Enhanced Sign-in Security (ESS) is enabled and whether the Windows Biometric Service is running.
 - **Restart controls.** Start or restart the Windows Biometric Service, or restart the reader separately.
 - **Compatibility.** The Settings page lists the features available for the selected reader and explains any limitations.
-- **Log.** Copy session events, error codes, operation durations and recognition statistics for troubleshooting.
+- **Log.** Copy up to 10,000 recent session entries, including error codes, operation durations and recognition statistics. The log indicates when earlier entries have been omitted.
 - **Interface.** Dactyl remembers your home page, theme and fingerprint view. The interface follows the Windows display language by default. English, Russian, German, Spanish, Portuguese and Simplified Chinese are available.
 
 ## Stack

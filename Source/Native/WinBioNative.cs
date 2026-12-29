@@ -62,6 +62,7 @@ public static class WinBioNative
     public const int WINBIO_E_DATABASE_BAD_INDEX_VECTOR = unchecked((int)0x80098022);
     public const int WINBIO_E_INCORRECT_SENSOR_POOL = unchecked((int)0x80098025);
     public const int WINBIO_E_INVALID_SENSOR_MODE = unchecked((int)0x80098027);
+    public const int WINBIO_E_SESSION_BUSY = unchecked((int)0x8009802D);
     public const int WINBIO_E_DISABLED = unchecked((int)0x80098032);
     public const int WINBIO_E_CONFIGURATION_FAILURE = unchecked((int)0x80098033);
     public const int WINBIO_E_DEADLOCK_DETECTED = unchecked((int)0x80098040);
@@ -259,6 +260,7 @@ public static class WinBioNative
         WINBIO_E_DATABASE_CANT_ERASE => "WINBIO_E_DATABASE_CANT_ERASE (0x80098014) – " + T("DbErase"),
         WINBIO_E_DATABASE_LOCKED => "WINBIO_E_DATABASE_LOCKED (0x80098019) – " + T("DbLocked"),
         WINBIO_E_DEVICE_BUSY => "WINBIO_E_DEVICE_BUSY (0x80098010) – " + T("Busy"),
+        WINBIO_E_SESSION_BUSY => "WINBIO_E_SESSION_BUSY (0x8009802D) – " + T("Busy"),
         WINBIO_E_INVALID_DEVICE_STATE => "WINBIO_E_INVALID_DEVICE_STATE (0x8009800F) – " + T("BadState"),
         WINBIO_E_INVALID_UNIT => "WINBIO_E_INVALID_UNIT (0x80098002) – " + T("BadUnit"),
         WINBIO_E_UNKNOWN_ID => "WINBIO_E_UNKNOWN_ID (0x80098003) – " + T("UnknownId"),

@@ -76,11 +76,13 @@ internal static class CompatibilityTests
         Apply(State(it, slots: [1]));
         vm.NavigateCommand.Execute("Fingers");
         Check("supported actions and navigation", vm.IsFingersPage &&
-            window.MaintenanceActions.Visibility == Visibility.Visible && window.MemoryCount.Visibility == Visibility.Visible &&
+            window.MaintenanceActions.Visibility == Visibility.Visible && window.OwnershipAction.Visibility == Visibility.Visible &&
+            window.MemoryCount.Visibility == Visibility.Visible &&
             window.FingersNav.Visibility == Visibility.Visible && window.ResetNav.Visibility == Visibility.Visible);
         Apply(basic);
         Check("standard reader hides only vendor controls", vm.IsFingersPage &&
-            window.MaintenanceActions.Visibility == Visibility.Collapsed && window.MemoryCount.Visibility == Visibility.Collapsed &&
+            window.MaintenanceActions.Visibility == Visibility.Collapsed && window.OwnershipAction.Visibility == Visibility.Collapsed &&
+            window.MemoryCount.Visibility == Visibility.Collapsed &&
             window.MemoryCard.Visibility == Visibility.Visible);
         Check("no indicator without capability", !basic.HasIndicator && basic.CanRead);
         var light = State(generic, indicator: true);

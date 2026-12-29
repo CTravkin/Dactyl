@@ -52,25 +52,28 @@ public static class SynapticsIoctls
     public static string ClassifyModel(string instanceOrHardwareId, out bool supports123, out string note)
     {
         supports123 = false;
-        if (IsSyna123Supported(instanceOrHardwareId) && instanceOrHardwareId.Contains("VID_047D&PID_8054", StringComparison.OrdinalIgnoreCase))
+        var parts = instanceOrHardwareId.Split('\\');
+        string hardware = parts.Length > 1 && parts[0].Equals("USB", StringComparison.OrdinalIgnoreCase)
+            ? string.Join('&', parts[1].Split('&').Take(2)) : "";
+        if (IsSyna123Supported(instanceOrHardwareId) && hardware.Equals("VID_047D&PID_8054", StringComparison.OrdinalIgnoreCase))
         {
             supports123 = true;
             note = T("VendorNotice");
             return "Kensington VeriMark IT Fingerprint Key";
         }
-        if (IsSyna123Supported(instanceOrHardwareId) && instanceOrHardwareId.Contains("VID_06CB&PID_00D6", StringComparison.OrdinalIgnoreCase))
+        if (IsSyna123Supported(instanceOrHardwareId) && hardware.Equals("VID_06CB&PID_00D6", StringComparison.OrdinalIgnoreCase))
         {
             supports123 = true;
             note = T("VendorNotice");
             return "Synaptics VeriMark IT (OEM)";
         }
-        if (instanceOrHardwareId.Contains("VID_047D&PID_00F2", StringComparison.OrdinalIgnoreCase) ||
-            instanceOrHardwareId.Contains("VID_06CB&PID_00DE", StringComparison.OrdinalIgnoreCase))
+        if (hardware.Equals("VID_047D&PID_00F2", StringComparison.OrdinalIgnoreCase) ||
+            hardware.Equals("VID_06CB&PID_00DE", StringComparison.OrdinalIgnoreCase))
         {
             note = T("WinBioOnly");
             return "Kensington VeriMark DT Fingerprint Key";
         }
-        if (instanceOrHardwareId.Contains("VID_06CB&PID_0088", StringComparison.OrdinalIgnoreCase))
+        if (hardware.Equals("VID_06CB&PID_0088", StringComparison.OrdinalIgnoreCase))
         {
             note = T("WinBioOnly");
             return "Kensington VeriMark Fingerprint Key";

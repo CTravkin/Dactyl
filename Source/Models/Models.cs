@@ -33,9 +33,11 @@ public sealed class LogEntry
 public sealed class BiometricDeviceInfo
 {
     public string DisplayName { get; init; } = T("UnknownReader");
+    internal string? SelectionLabel { get; set; }
     public string DevicePath { get; init; } = string.Empty;
     public string InstanceId { get; init; } = string.Empty;
     public string[] HardwareIds { get; init; } = [];
+    public string[] CompatibleIds { get; init; } = [];
     public string InstanceLabel
     {
         get
@@ -58,7 +60,15 @@ public sealed class BiometricDeviceInfo
     public string FirmwareVersion { get; set; } = "—";
     public bool SupportsSyna123Ioctls { get; init; }
     public string CompatibilityNote { get; init; } = string.Empty;
-    public string DiagnosticSummary => $"{ModelFamily} ({VidPid}), {T("Driver")} {DriverVersion} ({DriverInf})";
+    public string DiagnosticSummary
+    {
+        get
+        {
+            using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
+            string Safe(string value) => Services.Journal.Field(value, user.Name, this);
+            return $"{Safe(ModelFamily)} ({Safe(VidPid)}), {T("Driver")} {Safe(DriverVersion)} ({Safe(DriverInf)})";
+        }
+    }
     public string ModelFamily { get; init; } = T("UnknownReader");
 }
 

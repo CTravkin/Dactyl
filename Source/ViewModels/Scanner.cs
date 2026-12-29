@@ -104,7 +104,7 @@ public sealed partial class MainViewModel
 
     private async Task TestTouchAsync()
     {
-        if (_touchTest != null) { _touchTest.Cancel(); return; }
+        if (_touchTest != null) { CancelScan(_touchTest); return; }
         if (!IsResetPage || SelectedDevice is not { WinBioUnitId: not null } device) return;
         await RunTouchTestAsync(token => Task.Run(() => _winBio.DetectTouch(device, token), token));
     }

@@ -29,9 +29,16 @@ public partial class App : Application
         {
             AttachConsole(ATTACH_PARENT_PROCESS);
             Strings.Apply(ThemeService.LoadSettings().Language);
-            var report = SelfTestRunner.RunReadOnlyProbe();
-            Console.WriteLine(report);
-            Shutdown(0);
+            try
+            {
+                Console.WriteLine(SelfTestRunner.RunReadOnlyProbe());
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"{T("ActionFailed")} ({Journal.Error(ex)})");
+                Shutdown(1);
+            }
             return;
         }
 

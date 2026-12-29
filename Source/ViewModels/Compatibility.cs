@@ -61,7 +61,7 @@ public sealed class FeatureAvailability
         string? target = missing ?? (!HasTarget(reader) ? "NoPath" : null);
         string? rights = admin ? null : "NeedsAdmin";
         Service = serviceDisabled ? "DisabledStart" : !serviceReady ? "UnknownState" : rights;
-        Search = target ?? (reader!.HardwareIds.Any(id => !string.IsNullOrWhiteSpace(id)) ? null : "NoHardwareId");
+        Search = target ?? (DriverUpdateService.CanSearch(reader!) ? null : "NoHardwareId");
         Restart = target ?? (!restartSupported ? "FeatureUnsupported" : rights);
         Touch = missing ?? deviceProblem ?? (biometricsDisabled ? "BiometricsOff" :
             serviceDisabled ? "ServiceOff" : reader?.WinBioUnitId is > 0 ? null : "NoWinBio");
@@ -87,7 +87,7 @@ public sealed class FeatureAvailability
         string? counter = Vendor ?? (!HasCounter ? "CountUnconfirmed" :
             chip is { Success: false } ? "ReadFailed" : chip is { ReportedCount: null } ? "CountUnconfirmed" : null);
         string? install = Search ?? rights ?? (offer == null ? "NeedsOffer" :
-            offer.Interactive ? "Interactive" : offer.MissingTerms ? "TermsMissing" : null);
+            offer.AmbiguousTarget ? "AmbiguousTarget" : offer.Interactive ? "Interactive" : offer.MissingTerms ? "TermsMissing" : null);
         CanInstall = install == null;
         Rows = [
             new(T("ManageService"), Service),
@@ -111,7 +111,7 @@ public sealed partial class MainViewModel
     public FeatureAvailability Features { get; private set; } = null!;
     private bool ServiceDisabled => _hello.Startup == "DisabledStart";
     private bool BiometricsDisabled => _hello.Biometrics.Key == "Disabled";
-    private string? DeviceProblem => _sensorStatus is "SensorMissing" or "SensorDisabled" or "Error" or "NotReady" ? _sensorStatus : null;
+    private string? DeviceProblem => _sensorStatus is "SensorMissing" or "SensorDisabled" or "SensorReboot" or "Error" or "NotReady" ? _sensorStatus : null;
 
     private void UpdateFeatures()
     {

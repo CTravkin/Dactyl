@@ -45,7 +45,7 @@ public partial class EnrollmentDialog : Window
             if (_stage == Stage.Removing) { e.Cancel = true; return; }
             if (_capture == null) return;
             e.Cancel = true;
-            if (_stage != Stage.Saving) _capture.Cancel();
+            if (_stage != Stage.Saving) _ = WinBioService.CancelScanAsync(_capture, _service.LogFailure);
         };
         Deactivated += (_, _) => Interrupt();
         KeyDown += (_, e) =>
@@ -59,7 +59,7 @@ public partial class EnrollmentDialog : Window
     {
         if (_stage is not (Stage.Capturing or Stage.Removing)) return;
         _lostFocus = true;
-        _capture?.Cancel();
+        if (_capture != null) _ = WinBioService.CancelScanAsync(_capture, _service.LogFailure);
     }
 
     private void ShowStage(Stage stage, string hint, int? accepted = null, int? expected = null, int? percent = null)
@@ -171,7 +171,7 @@ public partial class EnrollmentDialog : Window
 
     private bool ConfirmReplacement(EnrolledFingerItem target)
     {
-        var confirm = ConfirmationDialog.DeleteDialog(target, (string)Account.Content, replace: true);
+        var confirm = ConfirmationDialog.DeleteDialog(target, (string)Account.Content, replace: true, device: _device);
         confirm.Owner = this;
         return confirm.ShowDialog() == true;
     }
@@ -213,7 +213,8 @@ public partial class EnrollmentDialog : Window
             await Task.Run(() => _service.CheckFinger(_device, target, delete: true));
             sent = true;
             var remaining = await Task.Run(() => _service.EnumCurrentUserEnrollments(_device));
-            if (remaining.Any(i => i.SubFactor == _slot)) throw new EnrollmentFailure("RemovalUnconfirmed");
+            if (!WinBioService.RemovalVerified(_items, remaining, target))
+                throw new EnrollmentFailure("RemovalUnconfirmed");
             _items = remaining;
             _replacement = null;
             _removed = true;
