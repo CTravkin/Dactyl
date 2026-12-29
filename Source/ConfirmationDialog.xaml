@@ -7,7 +7,8 @@
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}" FocusManager.FocusedElement="{Binding ElementName=Decline}">
     <StackPanel Margin="{StaticResource DialogInset}">
-        <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}">
             <StackPanel>
                 <ContentControl x:Name="Account" Style="{StaticResource AccountLine}" Visibility="Collapsed" Margin="0,0,0,12">
                     <ContentControl.ContentTemplate>
@@ -85,8 +86,9 @@
                     </TextBox>
                 </StackPanel>
                 <StackPanel x:Name="Agreement" Margin="0,12,0,0" Visibility="Collapsed">
-                    <TextBlock Text="{DynamicResource Loc.AcceptTerms}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TermsLabel" Text="{DynamicResource Loc.AcceptTerms}" TextWrapping="Wrap" />
                     <TextBox x:Name="Terms" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap"
+                             AutomationProperties.LabeledBy="{Binding ElementName=TermsLabel}"
                              VerticalScrollBarVisibility="Auto" MaxHeight="156" AcceptsReturn="True" />
                 </StackPanel>
             </StackPanel>

@@ -2,7 +2,10 @@ using System.IO;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using Dactyl.Models;
 using Dactyl.Services;
@@ -94,11 +97,31 @@ internal static class LocalizationTests
         _ = vm.RunIdentificationAsync(_ => Task.FromResult(new IdentificationResult(1, 2)));
         vm.UpdateChipDisplay(new() { Success = true, Response = new() { OutputBytes = new byte[8], BytesReturned = 8 } });
         var timestamp = vm.LastRead;
+        // Keep the template attached so a language change reaches its live UIA peers.
+        var viewport = window.SettingsScroll;
+        viewport.ApplyTemplate();
+        var bar = (ScrollBar)viewport.Template.FindName("PART_VerticalScrollBar", viewport);
+        bar.ApplyTemplate();
+        var track = (Track)bar.Template.FindName("PART_Track", bar);
+        var up = UIElementAutomationPeer.CreatePeerForElement(track.DecreaseRepeatButton);
+        var down = UIElementAutomationPeer.CreatePeerForElement(track.IncreaseRepeatButton);
         foreach (string choice in Languages.Skip(1).Append(Auto).Append("en"))
         {
             picker.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, choice);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             var expected = Read(Resolve(choice, CultureInfo.CurrentUICulture));
+            test($"{theme} {choice} localized scroll actions", expected.TryGetValue("PageUp", out var pageUp) &&
+                expected.TryGetValue("PageDown", out var pageDown) && pageUp != pageDown &&
+                up?.GetName() == pageUp && down?.GetName() == pageDown &&
+                AutomationProperties.GetName(bar) == expected["VerticalScrollBar"] &&
+                AutomationProperties.GetName(track.Thumb) == expected["VerticalScrollBar"]);
+            test($"{theme} {choice} named page regions and lists",
+                AutomationProperties.GetName(window.OverviewScroll) == expected["Overview"] &&
+                AutomationProperties.GetName(window.Fingers.Viewport) == expected["Fingerprints"] &&
+                AutomationProperties.GetName(window.MaintenanceScroll) == expected["Maintenance"] &&
+                AutomationProperties.GetName(window.LogList) == expected["Log"] &&
+                AutomationProperties.GetName(window.SettingsScroll) == expected["Settings"] &&
+                AutomationProperties.GetName(window.FeatureList) == expected["Compatibility"]);
             test($"{theme} {choice} home page labels", window.HomePageLabel.Text == expected["HomePage"] &&
                 home.Items.Cast<ComboBoxItem>().Select(i => (string)i.Content).SequenceEqual(
                     new[] { expected["Overview"], expected["Fingerprints"], expected["Maintenance"], expected["Log"] }));

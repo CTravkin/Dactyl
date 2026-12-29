@@ -178,11 +178,13 @@
             <ControlTemplate x:Key="VerticalBar" TargetType="ScrollBar">
                 <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
                     <Track.DecreaseRepeatButton>
-                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/>
+                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"
+                                      AutomationProperties.Name="{DynamicResource Loc.PageUp}"/>
                     </Track.DecreaseRepeatButton>
                     <Track.Thumb>
                         <!-- Only the centered line is painted. The full thumb width accepts dragging. -->
-                        <Thumb x:Name="Grip" Background="{DynamicResource ControlStrongBrush}">
+                        <Thumb x:Name="Grip" Background="{DynamicResource ControlStrongBrush}"
+                               AutomationProperties.Name="{DynamicResource Loc.VerticalScrollBar}">
                             <Thumb.Template>
                                 <ControlTemplate TargetType="Thumb">
                                     <Border Background="Transparent">
@@ -194,7 +196,8 @@
                         </Thumb>
                     </Track.Thumb>
                     <Track.IncreaseRepeatButton>
-                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/>
+                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"
+                                      AutomationProperties.Name="{DynamicResource Loc.PageDown}"/>
                     </Track.IncreaseRepeatButton>
                 </Track>
                 <ControlTemplate.Triggers>
@@ -209,6 +212,7 @@
             <Style TargetType="ScrollBar">
                 <Style.Triggers>
                     <Trigger Property="Orientation" Value="Vertical">
+                        <Setter Property="AutomationProperties.Name" Value="{DynamicResource Loc.VerticalScrollBar}"/>
                         <Setter Property="MinWidth" Value="0"/>
                         <Setter Property="Width" Value="16"/>
                         <Setter Property="Template" Value="{StaticResource VerticalBar}"/>
