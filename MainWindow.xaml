@@ -104,7 +104,7 @@
                         <Button x:Name="RefreshButton" Command="{Binding RefreshCommand}" AutomationProperties.Name="{Binding RefreshText}"
                                 Style="{StaticResource PrimaryButton}" MinWidth="108">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="RefreshIcon" Style="{StaticResource ActionIcon}" Text="&#xE72C;"/>
+                                <TextBlock x:Name="RefreshIcon" Style="{StaticResource ActionIcon}" Text="{StaticResource RefreshGlyph}"/>
                                 <TextBlock Text="{Binding RefreshText}"/>
                             </StackPanel>
                         </Button>
@@ -273,7 +273,10 @@
 
             <!-- PAGE: RESET & MAINTENANCE -->
             <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
-                <TextBlock DockPanel.Dock="Top" x:Name="MaintenanceTitle" Text="{DynamicResource Loc.Maintenance}" Style="{StaticResource PageHeading}"/>
+                <DockPanel DockPanel.Dock="Top">
+                    <Button x:Name="MaintenanceRefresh" DockPanel.Dock="Right" Style="{StaticResource CompactRefresh}"/>
+                    <TextBlock x:Name="MaintenanceTitle" Text="{DynamicResource Loc.Maintenance}" Style="{StaticResource PageHeading}"/>
+                </DockPanel>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="{DynamicResource Loc.ServiceNotice}"
                            FontSize="{DynamicResource BodySize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,12" />
                 <ScrollViewer x:Name="MaintenanceScroll" Style="{StaticResource PageScroll}">
@@ -368,6 +371,7 @@
                                 Command="{Binding ClearLogCommand}" Margin="0,0,8,0" />
                         <Button Content="{DynamicResource Loc.Copy}" Style="{StaticResource PrimaryButton}"
                                 Command="{Binding CopyLogCommand}" />
+                        <Button x:Name="LogRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
                 </Grid>
 
@@ -396,7 +400,10 @@
 
             <!-- PAGE: SETTINGS -->
             <DockPanel Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
-                <TextBlock DockPanel.Dock="Top" x:Name="SettingsTitle" Text="{DynamicResource Loc.Settings}" Style="{StaticResource PageHeading}" Margin="{StaticResource SectionGap}"/>
+                <DockPanel DockPanel.Dock="Top" Margin="{StaticResource SectionGap}">
+                    <Button x:Name="SettingsRefresh" DockPanel.Dock="Right" Style="{StaticResource CompactRefresh}"/>
+                    <TextBlock x:Name="SettingsTitle" Text="{DynamicResource Loc.Settings}" Style="{StaticResource PageHeading}"/>
+                </DockPanel>
                 <ScrollViewer x:Name="SettingsScroll" Style="{StaticResource PageScroll}">
                     <StackPanel>
                         <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">

@@ -37,6 +37,30 @@
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="Margin" Value="0,0,8,0"/>
             </Style>
+            <sys:String x:Key="RefreshGlyph">&#xE72C;</sys:String>
+            <Style x:Key="CompactRefresh" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                <Setter Property="Width" Value="32"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Margin" Value="8,0,0,0"/>
+                <Setter Property="Command" Value="{Binding RefreshCommand}"/>
+                <Setter Property="ToolTip" Value="{Binding RefreshText}"/>
+                <Setter Property="AutomationProperties.Name" Value="{Binding RefreshText}"/>
+                <Setter Property="Content" Value="{Binding}"/>
+                <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                        <DataTemplate>
+                            <Grid Width="28" Height="28">
+                                <TextBlock Style="{StaticResource SystemIcon}" FontSize="14" Text="{StaticResource RefreshGlyph}"/>
+                                <ProgressBar Height="2" VerticalAlignment="Bottom" IsIndeterminate="True"
+                                             Foreground="{DynamicResource AccentBrush}"
+                                             Visibility="{Binding Refreshing, Converter={StaticResource BoolToVis}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <ControlTemplate x:Key="VerticalBar" TargetType="ScrollBar">
                 <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
                     <Track.DecreaseRepeatButton>

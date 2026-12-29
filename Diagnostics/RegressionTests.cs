@@ -279,7 +279,7 @@ internal static class RegressionTests
                 wizard.Hint.Text == F("StartPrintHint", T("BeginCapture")) && wizard.StageLabel.Text == T("PickFinger"));
             wizard.Picker.SelectedIndex = 0;
             test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == T("ChoosePrintHint") &&
-                wizard.Heading.Text == T("EnrollmentTitle") && wizard.Touches.Visibility == Visibility.Collapsed);
+                wizard.Title == T("EnrollmentTitle") && wizard.Touches.Visibility == Visibility.Collapsed);
             wizard.Close();
             var numbered = Enumerable.Range(0xF5, 10).Select(i => new EnrolledFingerItem { SubFactor = (byte)i }).ToArray();
             var restricted = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName, numbered, 0);
@@ -306,7 +306,7 @@ internal static class RegressionTests
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
             test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText == T("ScanError"));
-            test($"{theme} refresh stays on Overview after a scan error", window.RefreshButton.Command == vm.RefreshCommand &&
+            test($"{theme} refresh stays outside the fingerprint list after a scan error", window.Fingers.FingerRefresh.Command == vm.RefreshCommand &&
                 window.Fingers.Viewport.Content is System.Windows.Controls.StackPanel list &&
                 !list.Children.OfType<System.Windows.Controls.Button>().Any(button => button.Command == vm.RefreshCommand));
             var signal = new TaskCompletionSource<IdentificationResult>();

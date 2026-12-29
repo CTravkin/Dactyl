@@ -40,13 +40,16 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <DockPanel>
-            <Button DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}"
-                    Command="{Binding EnrollCommand}" AutomationProperties.Name="{DynamicResource Loc.AddPrint}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE710;"/>
-                    <TextBlock Text="{DynamicResource Loc.AddPrint}"/>
-                </StackPanel>
-            </Button>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource PrimaryButton}"
+                        Command="{Binding EnrollCommand}" AutomationProperties.Name="{DynamicResource Loc.AddPrint}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE710;"/>
+                        <TextBlock Text="{DynamicResource Loc.AddPrint}"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="FingerRefresh" Style="{StaticResource CompactRefresh}"/>
+            </StackPanel>
             <StackPanel>
                 <TextBlock x:Name="PageTitle" Style="{StaticResource PageHeading}" Text="{DynamicResource Loc.Fingerprints}"/>
                 <DockPanel Margin="0,4,12,0">

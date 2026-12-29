@@ -26,10 +26,13 @@ internal static class OverviewTests
         {
             var size = new Size(width, 493);
             var origin = new Point(204 + Math.Max(0, width - 1028) / 2.0, 16);
-            foreach (var (page, title) in new[]
+            foreach (var (page, title, refresh) in new[]
             {
-                ("Overview", window.OverviewTitle), ("Fingers", window.Fingers.PageTitle),
-                ("Reset", window.MaintenanceTitle), ("Log", window.LogTitle), ("Settings", window.SettingsTitle)
+                ("Overview", window.OverviewTitle, window.RefreshButton),
+                ("Fingers", window.Fingers.PageTitle, window.Fingers.FingerRefresh),
+                ("Reset", window.MaintenanceTitle, window.MaintenanceRefresh),
+                ("Log", window.LogTitle, window.LogRefresh),
+                ("Settings", window.SettingsTitle, window.SettingsRefresh)
             })
             {
                 vm.ActivePage = page;
@@ -39,6 +42,12 @@ internal static class OverviewTests
                 content.Arrange(new Rect(size));
                 content.UpdateLayout();
                 var actual = title.TranslatePoint(new Point(), content);
+                var right = refresh.TranslatePoint(new Point(refresh.ActualWidth, 0), content);
+                Check($"{page} refresh at width {width}", refresh.Command == vm.RefreshCommand &&
+                    Math.Abs(right.X - (width - 24 - Math.Max(0, width - 1028) / 2.0)) < 0.1 &&
+                    System.Windows.Automation.AutomationProperties.GetName(refresh) == vm.RefreshText &&
+                    (page == "Overview" ? refresh.ActualWidth >= 108 :
+                        refresh.ActualWidth == 32 && refresh.ActualHeight == 32 && (string)refresh.ToolTip == vm.RefreshText));
                 Check($"{page} heading at width {width} ({actual}, {title.ActualHeight})", title.ActualHeight >= 32 && (actual - origin).Length < 0.1);
             }
         }
