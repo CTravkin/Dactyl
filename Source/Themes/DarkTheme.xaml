@@ -16,7 +16,7 @@
     <Color x:Key="AccentTextColor">#000000</Color>
     <Color x:Key="SuccessColor">#6CCB5F</Color>
     <Color x:Key="SuccessBgColor">#393D1B</Color>
-    <Color x:Key="WarningColor">#FFB900</Color>
+    <Color x:Key="WarningColor">#FCE100</Color>
     <Color x:Key="WarningBgColor">#433519</Color>
     <Color x:Key="DangerColor">#FF99A4</Color>
     <Color x:Key="DangerBgColor">#442726</Color>
