@@ -231,7 +231,6 @@
   "Taken": "registrado",
   "BeginCapture": "Iniciar",
   "NoNumbers": "No hay números disponibles. Elige un dedo",
-  "AnonymousHint": "La huella se guardará sin asignarla a un dedo",
   "DeselectHint": "Vuelve a seleccionar el mismo dedo para desmarcarlo",
   "SavingPrint": "Guardando huella digital",
   "AcceptedTouches": "Lecturas aceptadas — {0}",

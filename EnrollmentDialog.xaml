@@ -3,10 +3,13 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:BioKeyReset"
     Width="480" SizeToContent="Height" ResizeMode="NoResize" Title="{DynamicResource Loc.EnrollmentTitle}"
-    WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="13"
+    WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}"
     Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
     <StackPanel Margin="22,16,22,20">
-        <TextBlock x:Name="Account" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+        <DockPanel>
+            <TextBlock Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}"/>
+            <TextBlock x:Name="Account" Style="{StaticResource Value}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </DockPanel>
         <local:HandMap x:Name="Hands" MaxWidth="404"/>
         <ComboBox x:Name="Picker" Style="{StaticResource Picker}" SelectionChanged="OnPick"
                   AutomationProperties.Name="{DynamicResource Loc.PickFinger}" Foreground="{DynamicResource TextPrimaryBrush}"/>

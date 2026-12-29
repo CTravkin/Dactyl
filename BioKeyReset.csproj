@@ -11,8 +11,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BioKeyReset</AssemblyName>
     <RootNamespace>BioKeyReset</RootNamespace>
-    <Version>1.7.0</Version>
-    <BuildNumber>20</BuildNumber>
+    <ApplicationIcon>BioKeyReset.ico</ApplicationIcon>
+    <Version>1.7.1</Version>
+    <BuildNumber>21</BuildNumber>
     <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(Version) ($(BuildNumber))</InformationalVersion>
@@ -24,6 +25,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="BioKeyReset.ico" />
     <EmbeddedResource Include="Localization/*.json" LogicalName="BioKeyReset.Localization.%(Filename).json" WithCulture="false" />
   </ItemGroup>
 

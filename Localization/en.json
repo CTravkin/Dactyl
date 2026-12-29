@@ -231,7 +231,6 @@
   "Taken": "enrolled",
   "BeginCapture": "Start",
   "NoNumbers": "No free numbers available. Choose a finger",
-  "AnonymousHint": "The fingerprint will be saved without a finger assignment",
   "DeselectHint": "Select the same finger again to clear the selection",
   "SavingPrint": "Saving fingerprint",
   "AcceptedTouches": "Touches accepted — {0}",

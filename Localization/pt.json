@@ -231,7 +231,6 @@
   "Taken": "adicionado",
   "BeginCapture": "Iniciar",
   "NoNumbers": "Não há números disponíveis. Selecione um dedo",
-  "AnonymousHint": "A impressão digital será guardada sem associação a um dedo",
   "DeselectHint": "Selecione o mesmo dedo para desmarcá-lo",
   "SavingPrint": "A guardar a impressão digital",
   "AcceptedTouches": "Leituras aceites — {0}",

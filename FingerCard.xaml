@@ -10,8 +10,8 @@
                 FontSize="15" ToolTip="{DynamicResource Loc.Delete}" AutomationProperties.Name="{DynamicResource Loc.Delete}"
                 CommandParameter="{Binding}" VerticalAlignment="Center"/>
         <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding FingerName}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding Code}" Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+            <TextBlock Text="{Binding FingerName}" FontSize="{DynamicResource SectionSize}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Code}" Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource CaptionSize}"/>
         </StackPanel>
     </DockPanel>
 </UserControl>

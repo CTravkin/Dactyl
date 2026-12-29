@@ -231,7 +231,6 @@
   "Taken": "registriert",
   "BeginCapture": "Starten",
   "NoNumbers": "Keine Nummer frei. Bitte einen Finger auswählen",
-  "AnonymousHint": "Der Abdruck wird ohne Zuordnung zu einem Finger gespeichert",
   "DeselectHint": "Zum Aufheben der Auswahl erneut auf den Finger klicken",
   "SavingPrint": "Fingerabdruck wird gespeichert",
   "AcceptedTouches": "Erfasste Berührungen — {0}",

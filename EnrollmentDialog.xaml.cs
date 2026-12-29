@@ -27,7 +27,7 @@ public partial class EnrollmentDialog : Window
         _service = service;
         _device = device;
         _items = items;
-        Account.Text = $"{T("Account")}   {account}";
+        Account.Text = account;
         Account.ToolTip = account;
         Hands.Chosen += slot => Picker.SelectedIndex = Picker.SelectedIndex == slot ? 0 : slot;
         SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this,
@@ -79,7 +79,7 @@ public partial class EnrollmentDialog : Window
         Hands.Select(choice);
         _slot = WinBioService.ChooseSlot(_items, choice);
         Primary.IsEnabled = _slot != 0;
-        Hint.Text = T(_slot == 0 ? "NoNumbers" : choice == 0 ? "AnonymousHint" : "DeselectHint");
+        Hint.Text = _slot == 0 ? T("NoNumbers") : choice == 0 ? string.Empty : T("DeselectHint");
     }
 
     private void OnSecondary(object sender, RoutedEventArgs e)

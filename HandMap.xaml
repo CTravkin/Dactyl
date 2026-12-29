@@ -25,18 +25,18 @@
     </UserControl.Resources>
     <UniformGrid Columns="2" MaxWidth="452" Margin="0,8,0,12">
         <StackPanel Margin="12,0">
-            <Viewbox>
+            <Viewbox SizeChanged="AlignWristLabel">
                 <Canvas Width="204" Height="220" x:Name="LeftPalm"/>
             </Viewbox>
             <TextBlock HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
-                       Text="{DynamicResource Loc.LeftHand}" FontSize="12"/>
+                       x:Name="LeftLabel" Text="{DynamicResource Loc.LeftHand}" FontSize="{DynamicResource CaptionSize}"/>
         </StackPanel>
         <StackPanel Margin="12,0">
-            <Viewbox>
+            <Viewbox SizeChanged="AlignWristLabel">
                 <Canvas Width="204" Height="220" x:Name="RightPalm"/>
             </Viewbox>
             <TextBlock HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
-                       Text="{DynamicResource Loc.RightHand}" FontSize="12"/>
+                       x:Name="RightLabel" Text="{DynamicResource Loc.RightHand}" FontSize="{DynamicResource CaptionSize}"/>
         </StackPanel>
     </UniformGrid>
 </UserControl>

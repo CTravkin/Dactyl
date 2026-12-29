@@ -25,6 +25,15 @@ public partial class HandMap : UserControl
         Draw(RightPalm, false);
     }
 
+    // The flat wrist edge runs from x=70.0738 to x=149.3785 in a 204-unit viewbox.
+    private void AlignWristLabel(object sender, SizeChangedEventArgs e)
+    {
+        var palm = (Canvas)((Viewbox)sender).Child;
+        double offset = ((70.0738 + 149.3785) / 2 - palm.Width / 2) * e.NewSize.Width / palm.Width;
+        bool left = palm == LeftPalm;
+        (left ? LeftLabel : RightLabel).RenderTransform = new TranslateTransform(left ? -offset : offset, 0);
+    }
+
     private void Draw(Canvas palm, bool left)
     {
         var path = new Path { Data = Geometry.Parse(Outline), StrokeThickness = 1.4 };
@@ -66,11 +75,16 @@ public partial class HandMap : UserControl
             }
             else
             {
-                button.Content = new Border { CornerRadius = new CornerRadius(11), Child = new TextBlock
+                button.Content = new Border
                 {
-                    Text = "+", FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White
-                }};
+                    CornerRadius = new CornerRadius(11),
+                    Child = new Path
+                    {
+                        Data = (Geometry)FindResource("AddMark"), Stroke = Brushes.White, StrokeThickness = 1.6,
+                        Width = 12, Height = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                };
                 UpdatePoint(slot);
             }
         }

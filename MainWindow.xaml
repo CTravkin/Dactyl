@@ -3,12 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:BioKeyReset"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
-        Title="BioKey Reset"
+        Title="BioKey Reset" Icon="BioKeyReset.ico"
         Width="940" Height="650" MinWidth="780" MinHeight="540"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
-        FontFamily="Segoe UI">
+        FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}">
 
     <Grid>
         <Grid.ColumnDefinitions>
@@ -28,14 +28,16 @@
 
                 <!-- App Identity -->
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,2,8,20">
-                    <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
-                        <TextBlock Text="BK" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" FontSize="12"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Viewbox Width="32" Height="32" Margin="0,0,10,0">
+                        <Canvas Width="27" Height="27">
+                            <Rectangle Width="27" Height="27" RadiusX="6" RadiusY="6" Fill="#0067C0"/>
+                            <Path Style="{StaticResource FingerprintLines}" Stroke="White" Canvas.Left="1.5" Canvas.Top="1.65"/>
+                        </Canvas>
+                    </Viewbox>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="BioKey" FontSize="13.5" FontWeight="SemiBold"
+                        <TextBlock Text="BioKey" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="Reset" FontSize="11.5"
+                        <TextBlock Text="Reset" FontSize="{DynamicResource CaptionSize}"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                 </StackPanel>
@@ -90,16 +92,6 @@
                             </Setter.Value>
                         </Setter>
                     </Style>
-                    <Style x:Key="Field" TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                        <Setter Property="FontSize" Value="12.5" />
-                        <Setter Property="Margin" Value="0,2,10,2" />
-                        <Setter Property="TextWrapping" Value="Wrap" />
-                    </Style>
-                    <Style x:Key="Value" TargetType="TextBlock" BasedOn="{StaticResource Field}">
-                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                        <Setter Property="Margin" Value="0,2" />
-                    </Style>
                     <Style x:Key="Line" TargetType="ProgressBar">
                         <Setter Property="Height" Value="2"/>
                         <Setter Property="IsIndeterminate" Value="True"/>
@@ -109,7 +101,7 @@
                 </ScrollViewer.Resources>
                 <StackPanel MaxWidth="800">
                     <Grid Margin="0,0,0,12">
-                        <TextBlock Text="{DynamicResource Loc.Overview}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Overview}" FontSize="{DynamicResource PageSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <Grid HorizontalAlignment="Right">
                             <Button Content="{Binding RefreshText}" Command="{Binding RefreshCommand}"
                                     Style="{StaticResource PrimaryButton}" MinWidth="108"/>
@@ -123,7 +115,7 @@
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
                                         <TextBlock DockPanel.Dock="Right" Text="›" FontSize="19" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        <TextBlock Text="Windows Hello" FontWeight="SemiBold" FontSize="15"/>
+                                        <TextBlock Text="Windows Hello" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}"/>
                                     </DockPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -136,7 +128,7 @@
                                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <TextBlock Grid.Row="0" Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}" ToolTip="{DynamicResource Loc.AccountTip}"/>
+                                        <TextBlock Grid.Row="0" x:Name="AccountCaption" Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}" ToolTip="{DynamicResource Loc.AccountTip}"/>
                                         <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Value}" x:Name="AccountLabel" Text="{Binding AccountName}" ToolTip="{DynamicResource Loc.AccountTip}"/>
                                         <TextBlock Grid.Row="1" Style="{StaticResource Field}" Text="{DynamicResource Loc.Rights}"/>
                                         <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Rights}"/>
@@ -165,7 +157,7 @@
                                             Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
                                             Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" Style="{StaticResource SecondaryButton}"/>
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
                                         <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -183,7 +175,7 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
-                                            <TextBlock x:Name="ServiceBadge" Text="{Binding ServiceText}" TextWrapping="Wrap" FontSize="12"
+                                            <TextBlock x:Name="ServiceBadge" Text="{Binding ServiceText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
                                                        FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
                                         </Border>
                                     </StackPanel>
@@ -200,7 +192,7 @@
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
                                             <TextBlock DockPanel.Dock="Right" Text="›" FontSize="19" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            <TextBlock x:Name="DeviceHeading" Text="{Binding ReaderName}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="DeviceHeading" Text="{Binding ReaderName}" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"/>
                                         </DockPanel>
                                         <Grid Margin="0,0,202,0" MinHeight="91">
                                             <Grid.ColumnDefinitions>
@@ -237,7 +229,7 @@
                                     <ComboBox ItemsSource="{Binding DriverOffers}" SelectedItem="{Binding Offer}" DisplayMemberPath="Description"
                                               Visibility="{Binding MultipleOffers, Converter={StaticResource BoolToVis}}" Margin="0,5,0,0" />
                                     <TextBlock x:Name="DriverResult" Text="{Binding DriverStatus}" ToolTip="{Binding Offer.Description}"
-                                               FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"
+                                               FontSize="{DynamicResource CaptionSize}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"
                                                Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                                 </StackPanel>
                             </Grid>
@@ -247,9 +239,9 @@
                                     <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
                                             Content="{DynamicResource Loc.SoftReset}" Command="{Binding SoftResetCommand}" Margin="10,0,0,0"/>
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
                                         <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                   FontSize="12" AutomationProperties.LiveSetting="Polite">
+                                                   FontSize="{DynamicResource CaptionSize}" AutomationProperties.LiveSetting="Polite">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
@@ -277,10 +269,10 @@
             <ScrollViewer Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}"
                           VerticalScrollBarVisibility="Auto" Padding="26,22">
                 <StackPanel MaxWidth="760">
-                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Maintenance}" FontSize="22" FontWeight="SemiBold"
+                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Maintenance}" FontSize="{DynamicResource PageSize}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.ServiceNotice}"
-                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,18" />
+                               FontSize="{DynamicResource BodySize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,18" />
 
                     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,14">
                         <StackPanel>
@@ -290,11 +282,11 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Storage}" FontSize="13.5" FontWeight="SemiBold"
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Storage}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <TextBlock Text="{Binding ChipCountText}" FontWeight="SemiBold" FontSize="24" Foreground="{Binding ChipCountBrush}"/>
                                     <TextBlock Text="{Binding ChipCountDetail}"
-                                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                               TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                                 </StackPanel>
                                 <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Read}"
                                         Style="{StaticResource SecondaryButton}" Command="{Binding DeepCheckChipCommand}" />
@@ -308,10 +300,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.EraseTitle}" FontSize="13.5" FontWeight="SemiBold"
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.EraseTitle}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <TextBlock Text="{DynamicResource Loc.EraseDetail}"
-                                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                               TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                                 </StackPanel>
                                 <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Erase}"
                                         Style="{StaticResource DangerButton}" Command="{Binding EraseDatabaseCommand}" />
@@ -324,16 +316,16 @@
                     <Border Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.OwnershipTitle}" FontSize="13.5" FontWeight="SemiBold"
+                            <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.OwnershipTitle}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource DangerTextBrush}" />
                             <TextBlock Text="{DynamicResource Loc.OwnershipDetail}"
-                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource DangerTextBrush}" Margin="0,4,0,12" />
+                                       TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource DangerTextBrush}" Margin="0,4,0,12" />
                             <CheckBox IsChecked="{Binding IsExpertConfirmed}" Margin="0,0,0,10">
                                 <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Acknowledge}" Foreground="{DynamicResource TextPrimaryBrush}" />
                             </CheckBox>
                             <WrapPanel>
                                 <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.TypeReset}" VerticalAlignment="Center"
-                                           FontSize="12" Foreground="{DynamicResource DangerTextBrush}" Margin="0,0,10,0" />
+                                           FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource DangerTextBrush}" Margin="0,0,10,0" />
                                 <TextBox Width="110" Text="{Binding ExpertConfirmText, UpdateSourceTrigger=PropertyChanged}"
                                          FontFamily="Consolas" Margin="0,0,12,0" />
                                 <Button Content="{DynamicResource Loc.Ownership}" Style="{StaticResource DangerButton}"
@@ -357,10 +349,10 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Log}" FontSize="22" FontWeight="SemiBold"
+                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Log}" FontSize="{DynamicResource PageSize}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                         <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.LogDetail}"
-                                   FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                   FontSize="{DynamicResource BodySize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="{DynamicResource Loc.Clear}" Style="{StaticResource SecondaryButton}"
@@ -374,7 +366,7 @@
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10">
                     <ListBox x:Name="LogList" ItemsSource="{Binding Logs}" Background="Transparent"
                              BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}"
-                             FontFamily="Consolas" FontSize="12"
+                             FontFamily="Consolas" FontSize="{DynamicResource CaptionSize}"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -389,7 +381,7 @@
             <ScrollViewer Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}"
                           VerticalScrollBarVisibility="Auto" Padding="26,22">
                 <StackPanel MaxWidth="760">
-                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Settings}" FontSize="22" FontWeight="SemiBold"
+                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Settings}" FontSize="{DynamicResource PageSize}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
 
                     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,14">
@@ -400,13 +392,13 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="LanguageLabel" Text="{DynamicResource Loc.Language}"
-                                           FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"
+                                           FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <ComboBox x:Name="LanguagePicker" Style="{StaticResource Picker}" Grid.Column="1" Width="198"
                                           AutomationProperties.LabeledBy="{Binding ElementName=LanguageLabel}"
                                           IsEnabled="{Binding IsIdle}" SelectedValuePath="Tag"
                                           SelectedValue="{Binding Language, Mode=TwoWay}"
-                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5">
+                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource BodySize}">
                                     <ComboBoxItem Tag="auto" Content="{DynamicResource Loc.Automatic}" />
                                     <ComboBoxItem Tag="en" Content="English" />
                                     <ComboBoxItem Tag="ru" Content="Русский" />
@@ -424,9 +416,9 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Theme}" FontSize="13.5" FontWeight="SemiBold"
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Theme}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0">
+                                    <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0">
                                         <Run Text="{Binding CurrentThemeLabel, Mode=OneWay}" FontWeight="SemiBold" />
                                     </TextBlock>
                                 </StackPanel>
@@ -452,14 +444,14 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="13.5" FontWeight="SemiBold"
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DirectModels}"
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                               FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
                                         Background="{DynamicResource SuccessBgBrush}">
-                                    <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="12" FontWeight="SemiBold"
+                                    <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource SuccessTextBrush}" />
                                 </Border>
                             </Grid>
@@ -474,14 +466,14 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="BioKey Reset" FontSize="13.5" FontWeight="SemiBold"
+                                <TextBlock Text="BioKey Reset" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Runtime}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                           FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                             </StackPanel>
                             <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="6" Padding="10,4"
                                     Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                <TextBlock FontFamily="Consolas" FontSize="12" FontWeight="SemiBold"
+                                <TextBlock FontFamily="Consolas" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextPrimaryBrush}">
                                     <Run Text="{Binding AppVersion, Mode=OneWay}" />
                                 </TextBlock>
@@ -499,7 +491,7 @@
                         VerticalAlignment="Center">
                     <StackPanel>
                         <ProgressBar IsIndeterminate="True" Width="260" Height="4" Margin="0,0,0,12" />
-                        <TextBlock Text="{Binding BusyMessage}" FontSize="13" FontWeight="Medium"
+                        <TextBlock Text="{Binding BusyMessage}" FontSize="{DynamicResource BodySize}" FontWeight="Medium"
                                    Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
                     </StackPanel>
                 </Border>
@@ -525,7 +517,7 @@
                             AutomationProperties.Name="{DynamicResource Loc.Close}" ToolTip="{DynamicResource Loc.Close}"
                             Style="{StaticResource SecondaryButton}" Content="×" Margin="12,0,0,0" Padding="7,3"/>
                     <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap" VerticalAlignment="Center"
-                               FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+                               FontSize="{DynamicResource BodySize}" AutomationProperties.LiveSetting="Polite"/>
                 </DockPanel>
             </Border>
         </Grid>

@@ -235,15 +235,21 @@ internal static class RegressionTests
                     window.Fingers.Status.Text == message);
             }
             test($"{theme} list by default", vm.ShowList && window.Fingers.Details.Visibility == Visibility.Collapsed);
-            vm.ShowHands = true;
+            test($"{theme} account typography", window.AccountCaption.Style == window.Fingers.AccountCaption.Style &&
+                window.AccountLabel.Style == window.Fingers.AccountLabel.Style &&
+                window.AccountCaption.FontSize == window.Fingers.AccountCaption.FontSize &&
+                window.AccountLabel.FontWeight == window.Fingers.AccountLabel.FontWeight);
+            test($"{theme} window icon", window.Icon is { Width: > 0, Height: > 0 });
+            window.Fingers.HandsView.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
             test($"{theme} hand preference", saved?.ShowHands == true && new MainViewModel(saved).ShowHands);
-            vm.ShowList = true;
+            window.Fingers.ListView.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            test($"{theme} list selection", vm.ShowList && !vm.ShowHands && saved?.ShowHands == false);
             var wizard = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName,
                 [new() { SubFactor = 6 }, new() { SubFactor = 0xF5 }], 2);
             test($"{theme} preselected finger", wizard.Picker.SelectedIndex == 2 &&
                 !((UIElement)wizard.Picker.Items[6]).IsEnabled && !wizard.Started);
             wizard.Picker.SelectedIndex = 0;
-            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == T("AnonymousHint"));
+            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == string.Empty);
             wizard.Close();
             var v = typeof(MainViewModel).Assembly.GetName().Version!;
             test($"{theme} version", vm.AppVersion == $"{v.ToString(3)} ({v.Revision})");

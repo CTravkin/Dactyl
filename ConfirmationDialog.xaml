@@ -5,12 +5,12 @@
         Width="470" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-        FontFamily="Segoe UI" FontSize="13.5" FocusManager.FocusedElement="{Binding ElementName=Decline}">
+        FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}" FocusManager.FocusedElement="{Binding ElementName=Decline}">
     <StackPanel Margin="22">
         <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <local:FingerCard x:Name="PrintCard" Visibility="Collapsed" Margin="0,0,0,10"/>
-                <TextBlock x:Name="Reader" TextWrapping="Wrap" FontSize="13.5" FontWeight="SemiBold" />
+                <TextBlock x:Name="Reader" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold" />
                 <StackPanel x:Name="Versions" Visibility="Collapsed" Margin="0,12,0,0">
                     <TextBlock x:Name="CurrentVersion" TextWrapping="Wrap" />
                     <TextBlock x:Name="NextVersion" TextWrapping="Wrap" Margin="0,4,0,0" />

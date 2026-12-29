@@ -231,7 +231,6 @@
   "Taken": "已添加",
   "BeginCapture": "开始",
   "NoNumbers": "没有可用编号，请选择手指",
-  "AnonymousHint": "保存指纹时不会关联具体手指",
   "DeselectHint": "再次选择同一手指即可取消选择",
   "SavingPrint": "正在保存指纹",
   "AcceptedTouches": "有效采集次数为 {0}",

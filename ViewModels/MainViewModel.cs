@@ -110,6 +110,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SaveSettings();
             RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
+            else if (IsFingersPage && IsIdentifying) IdentifyStatusText = T("Touch");
             if (_warningKey != null) ToastText = T(_warningKey);
             if (_chip != null) UpdateChipDisplay(_chip, logError: false);
             else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
