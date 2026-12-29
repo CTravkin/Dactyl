@@ -112,7 +112,7 @@
                     <StackPanel>
                         <TextBlock x:Name="OverviewTitle" Text="{DynamicResource Loc.Overview}" Style="{StaticResource PageHeading}"/>
                         <DockPanel Height="20" Margin="{StaticResource DescriptionGap}">
-                            <TextBlock Text="&#xEC4E;" Style="{StaticResource SubtitleIcon}"/>
+                            <TextBlock Text="&#xE7F4;" Style="{StaticResource SubtitleIcon}"/>
                             <TextBlock x:Name="ComputerSubtitle" Text="{Binding ComputerName}" Style="{StaticResource PageSubtitle}"/>
                         </DockPanel>
                     </StackPanel>

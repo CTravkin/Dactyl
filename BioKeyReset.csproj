@@ -12,8 +12,8 @@
     <AssemblyName>BioKeyReset</AssemblyName>
     <RootNamespace>BioKeyReset</RootNamespace>
     <ApplicationIcon>BioKeyReset.ico</ApplicationIcon>
-    <Version>1.8.3</Version>
-    <BuildNumber>33</BuildNumber>
+    <Version>1.8.4</Version>
+    <BuildNumber>34</BuildNumber>
     <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(Version) ($(BuildNumber))</InformationalVersion>
