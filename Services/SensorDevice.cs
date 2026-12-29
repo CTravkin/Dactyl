@@ -65,9 +65,11 @@ internal static class SensorDevice
         _ => "SensorFailed"
     };
 
+    internal static bool RestartSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
+
     public static async Task RestartAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery, WinBioService winBio)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        if (!RestartSupported)
             throw new InvalidOperationException(T("SensorFailed"));
 
         DeviceDiscoveryService.RequirePresent(device);
@@ -87,6 +89,7 @@ internal static class SensorDevice
             if (Status(device.InstanceId) != "Running" ||
                 discovery.EnumerateReaders().Count(d => DeviceDiscoveryService.SameReader(device, d)) != 1)
                 continue;
+            if (device.WinBioUnitId == null) return;
             try
             {
                 if (WinBioService.MatchUnit(device.InstanceId, winBio.EnumUnits()) != null) return;

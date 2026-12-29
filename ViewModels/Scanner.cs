@@ -49,7 +49,6 @@ public sealed partial class MainViewModel
             nameof(Indicator), nameof(SampleCount), nameof(SampleHint) }) OnPropertyChanged(field);
     }
 
-    public string ReadHint => T(CanReadStorage(SelectedDevice, IsAdmin) ? "ReadHint" : "ReadDetails");
     public string LastRead => _readAt?.ToString("HH:mm:ss") ?? "—";
     public string StorageHint => _chip switch
     {
@@ -83,6 +82,7 @@ public sealed partial class MainViewModel
         using var test = new CancellationTokenSource();
         _touchTest = test;
         string result = "TestHint";
+        bool completed = false;
         try
         {
             await RunAsync(async () =>
@@ -100,13 +100,17 @@ public sealed partial class MainViewModel
                     result = "TestFailed";
                 }
                 if (test.IsCancellationRequested) Result(LogLevel.Info, T("OperationCanceled"));
-                else Result(result == "TouchDetected" ? LogLevel.Success : LogLevel.Warning, T(result));
+                else
+                {
+                    completed = true;
+                    Result(result == "TouchDetected" ? LogLevel.Success : LogLevel.Warning, T(result));
+                }
             }, Area.Touch);
         }
         finally
         {
             _touchTest = null;
-            SetTouchHint(test.IsCancellationRequested ? "TestHint" : result);
+            SetTouchHint(completed ? result : "TestHint");
         }
     }
 }

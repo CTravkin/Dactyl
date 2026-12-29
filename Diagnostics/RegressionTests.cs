@@ -281,6 +281,7 @@ internal static class RegressionTests
             var vm = (MainViewModel)window.DataContext;
             LocalizationTests.CheckWindow(window, vm, () => saved, test);
             OverviewTests.Run(window, vm, test);
+            CompatibilityTests.Run(window, vm, test);
             using var identity = WindowsIdentity.GetCurrent();
             test($"{theme} account", vm.AccountName == identity.Name && window.AccountLabel.Text == identity.Name);
             foreach (uint state in new[] { AdvApi32Native.SERVICE_STOPPED, AdvApi32Native.SERVICE_RUNNING,
@@ -290,7 +291,7 @@ internal static class RegressionTests
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
                 string expected = state switch { 1 => "Start", 4 => "Restart", _ => "" };
                 test($"{theme} service {state}", (string)window.ServiceButton.Content == expected &&
-                    window.ServiceButton.Visibility == (expected.Length == 0 ? Visibility.Collapsed : Visibility.Visible) &&
+                    window.ServiceButton.Visibility == (expected.Length > 0 && vm.IsAdmin ? Visibility.Visible : Visibility.Collapsed) &&
                     vm.ServiceCommand.CanExecute(null) == (vm.IsAdmin && expected.Length != 0));
             }
             vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));

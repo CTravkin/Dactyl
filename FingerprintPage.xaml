@@ -55,7 +55,7 @@
                     <DockPanel Margin="0,0,42,0">
                         <Button DockPanel.Dock="Right" x:Name="ServiceAction" Command="{Binding ServiceCommand}" local:ButtonProgress.IsActive="{Binding ManagingService}"
                                 Content="{Binding ServiceActionText}"
-                                Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
+                                Visibility="{Binding Features.CanService, Converter={StaticResource BoolToVis}}"
                                 MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
                         <DockPanel Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
                             <TextBlock Text="{DynamicResource Loc.ServiceShort}" FontWeight="SemiBold"

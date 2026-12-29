@@ -13,22 +13,6 @@ public sealed partial class MainViewModel
     private string? _operationName;
     private bool? _online;
     private string? _observedReader;
-    private bool _checkingPresence;
-
-    // SetupAPI only. Do not start WinBio, change the selected device or poll the storage counter.
-    internal async Task CheckReaderPresenceAsync()
-    {
-        if (_checkingPresence || HasDevice || !IsIdle) return;
-        _checkingPresence = true;
-        try
-        {
-            var readers = await Task.Run(_discovery.EnumerateReaders);
-            if (!HasDevice && IsIdle)
-                ObserveReader(readers.FirstOrDefault()?.InstanceId);
-        }
-        catch (Exception ex) { LogChange("discovery", Journal.Error(ex), LogLevel.Warning); }
-        finally { _checkingPresence = false; }
-    }
 
     private void BeginOperation(string key)
     {

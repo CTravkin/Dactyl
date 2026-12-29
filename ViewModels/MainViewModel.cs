@@ -103,6 +103,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _settings.Language = choice;
             Strings.Apply(choice);
             SaveSettings();
+            UpdateFeatures();
             RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
             else if (IsFingersPage && (IsIdentifying || !ShouldListen)) IdentifyStatusText = RecognitionHint;
@@ -171,7 +172,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         return v is not null ? $"{v.ToString(3)} ({v.Revision})" : "—";
     }
 
-    public ObservableCollection<BiometricDeviceInfo> Devices { get; } = new();
     public ObservableCollection<EnrolledFingerItem> EnrolledFingers { get; } = new();
     public ObservableCollection<LogEntry> Logs { get; } = new();
 
@@ -187,7 +187,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(UnitLabel));
                 OnPropertyChanged(nameof(FirmwareLabel));
                 OnPropertyChanged(nameof(StorageHint));
-                OnPropertyChanged(nameof(ReadHint));
                 OnPropertyChanged(nameof(SupportsSyna123));
                 RefreshSensorStatus();
                 if (!RestartingSensor || value == null) SetNotice(Area.Sensor, null);
@@ -253,6 +252,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
+        if (IsIdle) UpdateFeatures();
         if (!ManagingService) SetNotice(Area.Service, null);
         OnPropertyChanged(nameof(ServiceHint));
         OnPropertyChanged(nameof(ServiceRunning));
@@ -354,17 +354,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         DismissCommand = new RelayCommand(_ => Dismiss());
         InitializeDriverCommands();
         ServiceCommand = new RelayCommand(async _ => await ManageServiceAsync(),
-            _ => IsIdle && IsAdmin && HasServiceAction);
+            _ => IsIdle && Features.CanService);
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
-            _ => _touchTest != null || IsIdle && IsResetPage && SelectedDevice?.WinBioUnitId != null);
-        ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => IsIdle && HasDevice);
+            _ => _touchTest != null || IsIdle && IsResetPage && Features.CanTouch);
+        ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => CanUseVendor && Features.HasCounter);
         EraseDatabaseCommand = DeviceCommand(Area.Erase, EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
         {
-            if (SelectedDevice is { } device && ConfirmationDialog.Restart(device))
+            if (SelectedDevice is { } device && ConfirmationDialog.Restart(device) && ReferenceEquals(device, SelectedDevice))
                 await RunAsync(() => RestartSensorAsync(device), area: Area.Sensor);
-        }, _ => CanUseDevice);
+        }, _ => IsIdle && Features.CanRestart);
         ResetOwnershipCommand = DeviceCommand(Area.ResetOwner, ResetOwnershipAsync, () => CanUseVendor);
         DeleteFingerCommand = new RelayCommand(async p =>
         {
@@ -388,39 +388,47 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Logs.Clear();
             _logged.Clear();
         });
-        NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; });
+        NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; },
+            p => p is "Fingers" ? Features.Fingerprints : p is "Reset" && Features.HasScanner);
 
         Log(LogLevel.Info, $"BioKey Reset {AppVersion}");
         Log(LogLevel.Info, $"{T("Rights")}: {Rights}");
         RefreshServiceStatus();
+        UpdateFeatures();
     }
 
     public bool IsIdle => !IsBusy;
-    private bool CanUseDevice => IsIdle && IsAdmin && SelectedDevice is { InstanceId.Length: > 0, DevicePath.Length: > 0 };
-    private bool CanUseVendor => IsIdle && CanReadStorage(SelectedDevice, IsAdmin);
+    private bool CanUseDevice => IsIdle && IsAdmin && FeatureAvailability.HasTarget(SelectedDevice);
+    private bool CanUseVendor => IsIdle && Features.Direct && CanReadStorage(SelectedDevice, IsAdmin);
 
     internal static bool CanReadStorage(BiometricDeviceInfo? device, bool elevated) =>
-        elevated && device is { SupportsSyna123Ioctls: true, InstanceId.Length: > 0, DevicePath.Length: > 0 };
-    public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0;
+        elevated && FeatureAvailability.HasTarget(device) && FeatureAvailability.IsVendor(device);
+    public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0 &&
+        !BiometricsDisabled && !ServiceDisabled && DeviceProblem == null;
 
     private ICommand DeviceCommand(Area area, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
         => new RelayCommand(async _ =>
         {
             if (SelectedDevice is not { } device) return;
-            string? action = area switch
+            string action = area switch
             {
-                Area.Read => CanReadStorage(device, IsAdmin) ? "Read" : null,
+                Area.Read => "Read",
                 Area.Erase => "Clear",
                 Area.ResetOwner => "ResetOwner",
                 _ => throw new ArgumentOutOfRangeException(nameof(area))
             };
-            if (action != null && !ConfirmationDialog.Maintenance(device, action)) return;
+            if (!ConfirmationDialog.Maintenance(device, action)) return;
+            if (!ReferenceEquals(device, SelectedDevice) || !enabled()) return;
             await RunAsync(() => operation(device), area);
         }, _ => enabled());
 
     private bool CanDelete(object? parameter) =>
-        IsIdle && _enrollmentsKnown && parameter is EnrolledFingerItem item && EnrolledFingers.Contains(item) &&
-        item.UnitId == SelectedDevice?.WinBioUnitId && item.IsCurrentUser && WinBioNative.IsFingerSlot(item.SubFactor);
+        IsIdle && CanEnroll && parameter is EnrolledFingerItem item && EnrolledFingers.Contains(item) &&
+        CanRemove(item);
+
+    internal bool CanRemove(EnrolledFingerItem item) =>
+        item.UnitId == SelectedDevice?.WinBioUnitId && item.IsCurrentUser && WinBioNative.IsFingerSlot(item.SubFactor) &&
+        EnrolledFingers.Count(f => f.SubFactor == item.SubFactor) == 1;
 
     internal async Task RunAsync(Func<Task> operation, Area area)
     {
@@ -455,6 +463,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             RefreshSensorStatus();
             _operationName = null;
             _operationStart = 0;
+            UpdateFeatures();
+            CheckActivePage();
             IsBusy = false;
             _operation = Area.General;
             OperationChanged();
@@ -492,9 +502,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private Task RefreshAsync() => RefreshAsync(false);
 
-    private async Task RefreshAsync(bool driverChanged)
+    private async Task RefreshAsync(bool driverChanged, BiometricDeviceInfo? requested = null)
     {
-        var previous = SelectedDevice;
+        var previous = requested ?? SelectedDevice;
         ReaderModel = "—";
         SetSensorInfo(null);
         SetTouchHint("TestHint");
@@ -507,7 +517,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         ClearEnrollments();
         ClearChip();
-        Devices.Clear();
         _hello = await Task.Run(HelloSettings.Read);
         LogSystem();
         foreach (var field in new[] { nameof(Build), nameof(WindowsEdition), nameof(Biometrics), nameof(BiometricsHint),
@@ -517,23 +526,27 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch
         {
             SelectedDevice = null;
+            SetReaders([]);
             throw;
         }
-        foreach (var reader in readers) Devices.Add(reader);
-        var device = previous is null ? readers.FirstOrDefault()
-            : readers.SingleOrDefault(d => driverChanged
-                ? string.Equals(d.InstanceId, previous.InstanceId, StringComparison.OrdinalIgnoreCase)
-                : DeviceDiscoveryService.SameReader(previous, d));
+        var device = SelectReader(readers, previous, driverChanged);
         if (device is null)
         {
-            if (readers.Count == 0) ObserveReader(null);
+            ObserveReader(null);
             SelectedDevice = null;
+            SetReaders([]);
             ShowWarningKey(readers.Count > 0 ? "ReaderChanged" : previous == null ? "NoReader" : "Disconnected");
             return;
         }
 
         SelectedDevice = device;
+        SetReaders(readers);
         LogReader(device);
+        if (BiometricsDisabled || ServiceDisabled || DeviceProblem != null)
+        {
+            ObserveWinBio(false);
+            return;
+        }
         if (!SupportsSyna123) ChipCountDetail = T("ITOnly");
 
         var (unit, databases) = await Task.Run(() =>
@@ -547,8 +560,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (unit is null)
         {
             ObserveWinBio(false);
-            if (IsOverviewPage && (InView?.Invoke(Area.Hello) ?? true)) HelloError = true;
-            else Toast("NoUnit");
+            HelloError = true;
             return;
         }
 
@@ -598,13 +610,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ReadScannerAsync(BiometricDeviceInfo device)
     {
-        // Standard device and WinBio details do not require the vendor counter.
-        if (!CanReadStorage(device, IsAdmin))
-        {
-            await RefreshAsync();
-            Result(_enrollmentsKnown ? LogLevel.Success : LogLevel.Warning, T(_enrollmentsKnown ? "LogRefreshed" : "RefreshError"));
-            return;
-        }
         ClearChip();
         ChipCountResult chip;
         try
@@ -647,9 +652,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ClearEnrollments();
         ClearChip();
         await Task.Run(() => SensorDevice.RestartAsync(device, _discovery, _winBio));
-        await RefreshAsync();
-        if (SelectedDevice is null) return;
-        if (_sensorStatus != "Running" || !_enrollmentsKnown)
+        await RefreshAfterOperationAsync();
+        if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
+        if (_sensorStatus != "Running")
         {
             Feedback(Area.Sensor, "SensorTimeout", true);
             return;

@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
     public bool DriverWorking => _checkingDrivers || _operation == Area.Driver;
     public bool MultipleOffers => DriverOffers.Count > 1;
     public bool CanShowCheck => !CanShowInstall;
-    public bool CanShowInstall => Offer != null && !DriverWorking;
+    public bool CanShowInstall => Offer != null && Features.CanInstall && !DriverWorking;
     public bool HasDriverStatus => DriverStatus.Length > 0;
     public string DriverAction => DriverWorking && _driverStatusKey != null ? T(_driverStatusKey) : T("CheckUpdates");
     public string DriverStatus
@@ -38,6 +38,7 @@ public sealed partial class MainViewModel
             if (Offer == null) return T(_driverStatusKey);
             var detail = Offer.MissingTerms ? T("TermsMissing") : Offer.Interactive ? T("Interactive") :
                 _driverStatusKey == "PartialOffers" ? T("PartialOffers") : "";
+            if (!IsAdmin && detail.Length == 0) detail = T("NeedsAdmin");
             if (MultipleOffers) return detail;
             return detail == "" ? Offer.Label : Offer.Label + Environment.NewLine + detail;
         }
@@ -45,6 +46,7 @@ public sealed partial class MainViewModel
 
     private void DriverChanged()
     {
+        if (IsIdle) UpdateFeatures();
         foreach (string property in new[] { nameof(DriverStatus), nameof(HasDriverStatus), nameof(DriverWorking),
             nameof(DriverAction), nameof(CanShowCheck), nameof(CanShowInstall), nameof(MultipleOffers) }) OnPropertyChanged(property);
         CommandManager.InvalidateRequerySuggested();
@@ -77,7 +79,7 @@ public sealed partial class MainViewModel
         CheckDriversCommand = new RelayCommand(async _ =>
         {
             if (SelectedDevice is { } device) await CheckDriversAsync(device);
-        }, _ => IsIdle && !_checkingDrivers && SelectedDevice is { HardwareIds.Length: > 0 });
+        }, _ => IsIdle && !_checkingDrivers && Features.CanSearch);
 
         InstallDriverCommand = new RelayCommand(async p =>
         {
@@ -164,7 +166,8 @@ public sealed partial class MainViewModel
 
     private async Task InstallDriverAsync(BiometricDeviceInfo device, DriverOffer offer)
     {
-        if (!ConfirmationDialog.Install(device, offer)) return;
+        if (!ConfirmationDialog.Install(device, offer) || !ReferenceEquals(device, SelectedDevice) ||
+            !InstallDriverCommand.CanExecute(offer)) return;
         await RunAsync(async () =>
         {
             ClearOffers();

@@ -46,6 +46,8 @@ public sealed class BiometricDeviceInfo
         }
     }
     public string VidPid { get; init; } = string.Empty;
+    public string DeviceId => VidPid is "" or "—"
+        ? HardwareIds.FirstOrDefault(id => !string.IsNullOrWhiteSpace(id)) ?? "—" : VidPid;
     public string Manufacturer { get; init; } = "—";
     public string DriverProvider { get; init; } = "—";
     public string DriverVersion { get; init; } = "—";

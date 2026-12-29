@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         }
         statusTimer.Tick += async (_, _) =>
         {
+            if (OwnedWindows.Count > 0) return;
             UpdateStatus();
             await _vm.CheckReaderPresenceAsync();
         };

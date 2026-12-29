@@ -351,8 +351,8 @@
                                         </ControlTemplate>
                                     </ToggleButton.Template>
                                 </ToggleButton>
-                                <ContentPresenter Margin="11,0,28,0" VerticalAlignment="Center" IsHitTestVisible="False"
-                                                  Content="{Binding SelectedItem.Content, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <TextBlock Margin="11,0,28,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                           TextTrimming="CharacterEllipsis" Text="{Binding SelectedItem.Content, RelativeSource={RelativeSource TemplatedParent}}" />
                                 <TextBlock Style="{StaticResource SystemIcon}" Text="&#xE70D;" IsHitTestVisible="False"
                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,0" HorizontalAlignment="Right"/>
                                 <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"

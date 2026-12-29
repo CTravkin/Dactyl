@@ -51,7 +51,7 @@ internal static class OverviewTests
                         refresh.ActualWidth == 32 && (string)refresh.ToolTip == vm.RefreshText));
                 if (refresh.Parent is StackPanel actions)
                 {
-                    var buttons = actions.Children.OfType<Button>().ToArray();
+                    var buttons = actions.Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).ToArray();
                     if (page == "Log")
                         Check($"Log actions at width {width}", buttons.Length == 3 &&
                             buttons[0].Command == vm.CopyLogCommand && (string)buttons[0].Content == T("Copy") &&
@@ -118,7 +118,8 @@ internal static class OverviewTests
             window.SensorMessage.Parent is Border badge && badge.Margin.Top == 8);
         Check("No reader card without a device", window.ScannerPanel.Visibility == Visibility.Collapsed);
         window.HelloCard.Command.Execute(window.HelloCard.CommandParameter);
-        Check("Hello navigation", vm.IsFingersPage);
+        Check("Hello navigation blocked without a device", vm.IsOverviewPage);
+        vm.IsFingersPage = true;
         vm.ReportDeletion(1, true);
         Bind();
         Check("Deleted fingerprint uses bottom-right toast", vm.ShowToast && !vm.ToastWarning &&
@@ -138,7 +139,8 @@ internal static class OverviewTests
             vm.ToastText == T("RemovalFailed") && vm.Logs.Any(entry => entry.Message.Contains("WinBioDeleteTemplate")));
         vm.DismissCommand.Execute(null);
         window.ReaderCard.Command.Execute(window.ReaderCard.CommandParameter);
-        Check("Reader navigation", vm.IsResetPage);
+        Check("Reader navigation blocked without a device", !vm.IsResetPage);
+        vm.IsResetPage = true;
         foreach (bool selected in new[] { true, false })
         {
             var touch = vm.RunTouchTestAsync(_ => Task.FromResult(selected));
@@ -196,7 +198,7 @@ internal static class OverviewTests
         vm.DismissCommand.Execute(null);
 
         var device = new BiometricDeviceInfo { DisplayName = "Another reader", DriverVersion = "1.0" };
-        var reader = new BiometricDeviceInfo { DisplayName = "Test reader", InstanceId = "instance", DevicePath = "path",
+        var reader = new BiometricDeviceInfo { DisplayName = "Test reader", InstanceId = @"USB\VID_047D&PID_8054\test", DevicePath = "path",
             SupportsSyna123Ioctls = true, DriverVersion = "1.0" };
         Check("Counter availability excludes unsupported devices and standard users",
             MainViewModel.CanReadStorage(reader, true) && !MainViewModel.CanReadStorage(reader, false) &&
@@ -245,7 +247,7 @@ internal static class OverviewTests
         var missing = offer with { MissingTerms = true, Terms = "" };
         vm.DriverOffers.Add(missing);
         vm.Offer = missing;
-        Check("Offer selected without implicit installation", vm.CanShowInstall && !vm.CanShowCheck &&
+        Check("Hide unavailable install and keep manual check", !vm.CanShowInstall && vm.CanShowCheck &&
             !vm.InstallDriverCommand.CanExecute(missing));
         vm.DriverOffers.Add(offer);
         vm.Offer = offer;

@@ -65,7 +65,7 @@ public partial class FingerprintPage : UserControl
     private void Render()
     {
         if (_vm == null) return;
-        ViewSwitcher.Visibility = _vm.HasEmptyEnrollmentList ? Visibility.Collapsed : Visibility.Visible;
+        ViewSwitcher.Visibility = _vm.CanEnroll && !_vm.HasEmptyEnrollmentList ? Visibility.Visible : Visibility.Collapsed;
         bool hands = _vm.HasEmptyEnrollmentList || (_vm.ShowHands && _vm.CanEnroll);
         Drawing.Visibility = hands ? Visibility.Visible : Visibility.Collapsed;
         if (hands) Hands.Populate(_vm.EnrolledFingers, false);
@@ -74,7 +74,8 @@ public partial class FingerprintPage : UserControl
         {
             if (hands && item.SubFactor is >= 1 and <= 10 && item.SubFactor != _inspected) continue;
             var card = new FingerCard { DataContext = item, Tag = item.SubFactor };
-            card.Remove.Visibility = Visibility.Visible;
+            card.Remove.Visibility = _vm.CanRemove(item)
+                ? Visibility.Visible : Visibility.Collapsed;
             card.Remove.Command = _vm.DeleteFingerCommand;
             ButtonProgress.SetIsActive(card.Remove, item == _vm.RemovingFinger);
             Cards.Children.Add(new Border

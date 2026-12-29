@@ -84,9 +84,11 @@
                 <StackPanel Grid.Row="1">
                     <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav"
                                  IsChecked="{Binding IsOverviewPage, Mode=TwoWay}" Content="{DynamicResource Loc.Overview}" />
-                    <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav"
+                    <RadioButton x:Name="FingersNav" Visibility="{Binding Features.Fingerprints, Converter={StaticResource BoolToVis}}"
+                                 Style="{StaticResource NavItemButton}" GroupName="Nav"
                                  IsChecked="{Binding IsFingersPage, Mode=TwoWay}" Content="{DynamicResource Loc.Fingerprints}" />
-                    <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav"
+                    <RadioButton x:Name="ResetNav" Visibility="{Binding Features.HasScanner, Converter={StaticResource BoolToVis}}"
+                                 Style="{StaticResource NavItemButton}" GroupName="Nav"
                                  IsChecked="{Binding IsResetPage, Mode=TwoWay}" Content="{DynamicResource Loc.Maintenance}" />
                     <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav"
                                  IsChecked="{Binding IsLogPage, Mode=TwoWay}" Content="{DynamicResource Loc.Log}" />
@@ -94,6 +96,11 @@
 
                 <!-- Settings -->
                 <StackPanel Grid.Row="2">
+                    <ComboBox x:Name="ReaderPicker" Style="{StaticResource Picker}" Margin="0,0,0,12"
+                              ItemsSource="{Binding Readers}" SelectedItem="{Binding CurrentReader, Mode=TwoWay}"
+                              IsEnabled="{Binding IsIdle}" Visibility="{Binding MultipleReaders, Converter={StaticResource BoolToVis}}"
+                              ToolTip="{Binding CurrentReader.Content}" AutomationProperties.Name="{DynamicResource Loc.SelectScanner}"
+                              Foreground="{DynamicResource TextPrimaryBrush}"/>
                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,0,4,12" />
                     <RadioButton x:Name="SettingsNav" Margin="0" Style="{StaticResource NavItemButton}" GroupName="Nav"
                                  IsChecked="{Binding IsSettingsPage, Mode=TwoWay}" Content="{DynamicResource Loc.Settings}" />
@@ -117,6 +124,7 @@
                                         <ContentPresenter />
                                     </Border>
                                     <ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" />
                                         </Trigger>
@@ -155,7 +163,7 @@
                                         CommandParameter="Fingers" AutomationProperties.Name="{DynamicResource Loc.Fingerprints}">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,8" MinHeight="20">
-                                            <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock DockPanel.Dock="Right" Visibility="{Binding Features.Fingerprints, Converter={StaticResource BoolToVis}}" Text="&#xE76C;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                             <TextBlock Text="Windows Hello" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}"/>
                                         </DockPanel>
                                         <Grid>
@@ -182,19 +190,20 @@
                                             <TextBlock Grid.Row="5" Style="{StaticResource Field}" Text="ESS" ToolTip="{Binding EssHint}"/>
                                             <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Ess}" ToolTip="{Binding EssHint}"/>
                                             <StackPanel Grid.RowSpan="6" Grid.Column="2" VerticalAlignment="Center"
-                                                        Width="{StaticResource OverviewActionWidth}" ToolTip="{DynamicResource Loc.CountTip}" x:Name="HelloCount">
+                                                        Width="{StaticResource OverviewActionWidth}" ToolTip="{DynamicResource Loc.CountTip}" x:Name="HelloCount" Visibility="{Binding Features.Fingerprints, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{DynamicResource Loc.Count}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                                 <TextBlock Text="{Binding WindowsHelloCountText}" FontSize="38" FontWeight="SemiBold" TextAlignment="Center"/>
-                                                <TextBlock Visibility="{Binding HelloError, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource WarningTextBrush}"
-                                                           TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.ListFailed}"/>
                                             </StackPanel>
+                                            <TextBlock Grid.RowSpan="6" Grid.Column="2" Width="{StaticResource OverviewActionWidth}" VerticalAlignment="Center"
+                                                       Visibility="{Binding HelloError, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource WarningTextBrush}"
+                                                       TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.ListFailed}"/>
                                         </Grid>
                                     </StackPanel>
                                 </Button>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
-                                            Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
+                                            Visibility="{Binding Features.CanService, Converter={StaticResource BoolToVis}}"
                                             Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" local:ButtonProgress.IsActive="{Binding ManagingService}" Style="{StaticResource SecondaryButton}"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
@@ -241,23 +250,23 @@
                                                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
-                                                <TextBlock Grid.Row="0" Style="{StaticResource Field}" Text="{DynamicResource Loc.Model}"/>
-                                                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding ReaderModel}"/>
-                                                <TextBlock Grid.Row="1" Style="{StaticResource Field}" Text="{DynamicResource Loc.DriverVersion}"/>
-                                                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.DriverLabel}"/>
-                                                <TextBlock Grid.Row="2" Style="{StaticResource Field}" Text="{DynamicResource Loc.DeviceId}"/>
-                                                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.VidPid}"/>
-                                                <TextBlock Grid.Row="3" Style="{StaticResource Field}" Text="{DynamicResource Loc.InstanceId}"/>
-                                                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.InstanceLabel}" ToolTip="{Binding SelectedDevice.InstanceId}"/>
+                                                <TextBlock Grid.Row="0" Visibility="{Binding Features.HasSensorName, Converter={StaticResource BoolToVis}}" Style="{StaticResource Field}" Text="{DynamicResource Loc.Model}"/>
+                                                <TextBlock Grid.Row="0" Visibility="{Binding Features.HasSensorName, Converter={StaticResource BoolToVis}}" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding ReaderModel}"/>
+                                                <TextBlock Grid.Row="1" Visibility="{Binding Features.HasDriverVersion, Converter={StaticResource BoolToVis}}" Style="{StaticResource Field}" Text="{DynamicResource Loc.DriverVersion}"/>
+                                                <TextBlock Grid.Row="1" Visibility="{Binding Features.HasDriverVersion, Converter={StaticResource BoolToVis}}" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.DriverLabel}"/>
+                                                <TextBlock Grid.Row="2" Visibility="{Binding Features.HasDeviceId, Converter={StaticResource BoolToVis}}" Style="{StaticResource Field}" Text="{DynamicResource Loc.DeviceId}"/>
+                                                <TextBlock Grid.Row="2" Visibility="{Binding Features.HasDeviceId, Converter={StaticResource BoolToVis}}" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.DeviceId}"/>
+                                                <TextBlock Grid.Row="3" Visibility="{Binding Features.HasInstance, Converter={StaticResource BoolToVis}}" Style="{StaticResource Field}" Text="{DynamicResource Loc.InstanceId}"/>
+                                                <TextBlock Grid.Row="3" Visibility="{Binding Features.HasInstance, Converter={StaticResource BoolToVis}}" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.InstanceLabel}" ToolTip="{Binding SelectedDevice.InstanceId}"/>
                                             </Grid>
                                         </StackPanel>
                                     </Button>
-                                    <ContentControl x:Name="DriverPanel" Content="{Binding}" ContentTemplate="{StaticResource DriverActions}"
+                                    <ContentControl x:Name="DriverPanel" Visibility="{Binding Features.CanSearch, Converter={StaticResource BoolToVis}}" Content="{Binding}" ContentTemplate="{StaticResource DriverActions}"
                                                     HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,40,16,12" Width="192"/>
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                                 <DockPanel Margin="{StaticResource CardInset}">
-                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Visibility="{Binding Features.CanRestart, Converter={StaticResource BoolToVis}}" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
                                             Content="{DynamicResource Loc.SoftReset}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}" Margin="12,0,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
@@ -280,15 +289,15 @@
             <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
                 <DockPanel Style="{StaticResource PageHeader}">
                     <StackPanel Style="{StaticResource PageActions}">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
-                                ToolTip="{Binding ReadHint}"/>
+                        <Button Style="{StaticResource PrimaryButton}" Visibility="{Binding Features.HasCounter, Converter={StaticResource BoolToVis}}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
+                                ToolTip="{DynamicResource Loc.ReadHint}"/>
                         <Button x:Name="MaintenanceRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
                     <StackPanel>
                         <TextBlock x:Name="MaintenanceTitle" Text="{DynamicResource Loc.Maintenance}" Style="{StaticResource PageHeading}"/>
                         <DockPanel Height="20" Margin="{StaticResource DescriptionGap}">
                             <TextBlock Text="&#xE928;" Style="{StaticResource SubtitleIcon}"/>
-                            <TextBlock x:Name="ReaderSubtitle" Text="{Binding ReaderName}" Style="{StaticResource PageSubtitle}"/>
+                            <TextBlock x:Name="ReaderSubtitle" ToolTip="{Binding ReaderName}" TextTrimming="CharacterEllipsis" Text="{Binding ReaderName}" Style="{StaticResource PageSubtitle}"/>
                         </DockPanel>
                     </StackPanel>
                 </DockPanel>
@@ -297,11 +306,11 @@
                         Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnSensorPanelVisibility">
                     <StackPanel>
                         <Grid>
-                            <local:DetailsToggle x:Name="SensorHeader" Style="{StaticResource DetailsHeader}"
+                            <local:DetailsToggle x:Name="SensorHeader" Visibility="{Binding Features.HasSensor, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnSensorPanelVisibility" Style="{StaticResource DetailsHeader}"
                                           ToolTip="{DynamicResource Loc.SensorStatusTip}"
                                           AutomationProperties.Name="{DynamicResource Loc.SensorDetails}"/>
                             <DockPanel Margin="0,0,42,0">
-                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}"
+                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Visibility="{Binding Features.CanRestart, Converter={StaticResource BoolToVis}}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}"
                                         Content="{DynamicResource Loc.SoftReset}"
                                         MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
                                 <DockPanel Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -319,15 +328,15 @@
                                       MaxHeight="225" VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="0,8,0,0">
                                 <Border Height="1" Margin="0,4,0,8" Background="{DynamicResource DividerBrush}"/>
-                                <DockPanel Margin="0,2">
+                                <DockPanel Visibility="{Binding Features.HasMaker, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                     <TextBlock Width="226" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.SensorMaker}"/>
                                     <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SensorMaker}"/>
                                 </DockPanel>
-                                <DockPanel Margin="0,2">
+                                <DockPanel Visibility="{Binding Features.HasKind, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                     <TextBlock Width="226" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.SensorKind}"/>
                                     <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SensorKind}"/>
                                 </DockPanel>
-                                <DockPanel Margin="0,2">
+                                <DockPanel Visibility="{Binding Features.HasFirmware, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                     <TextBlock Width="226" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.FirmwareLabel}"/>
                                     <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding FirmwareLabel}"/>
                                 </DockPanel>
@@ -355,10 +364,10 @@
                 <ScrollViewer x:Name="MaintenanceScroll" Style="{StaticResource PageScroll}">
                     <StackPanel>
                         <StackPanel Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}">
-                            <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
+                            <Border x:Name="MemoryCard" Visibility="{Binding Features.ShowMemory, Converter={StaticResource BoolToVis}}" Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
                                 <StackPanel>
                                     <DockPanel Margin="{StaticResource CardInset}">
-                                        <StackPanel DockPanel.Dock="Right" Width="{StaticResource OverviewActionWidth}" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <StackPanel x:Name="MemoryCount" Visibility="{Binding Features.HasCounter, Converter={StaticResource BoolToVis}}" DockPanel.Dock="Right" Width="{StaticResource OverviewActionWidth}" VerticalAlignment="Center" Margin="12,0,0,0">
                                             <TextBlock Text="{DynamicResource Loc.Count}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding ChipCountText}" FontSize="38" FontWeight="SemiBold" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
                                             <TextBlock Text="{Binding StorageHint}" TextAlignment="Center" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource WarningTextBrush}">
@@ -373,26 +382,26 @@
                                         </StackPanel>
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc.Storage}" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" Margin="0,0,0,8"/>
-                                            <DockPanel Margin="0,2">
+                                            <DockPanel Visibility="{Binding Features.Fingerprints, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                                 <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{Binding AccountName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding AccountName}"/>
                                                 <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding WindowsHelloCountText}"/>
                                             </DockPanel>
-                                            <DockPanel Margin="0,2">
+                                            <DockPanel Visibility="{Binding Features.HasSensor, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                                 <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.StorageBuiltIn}"/>
                                                 <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding BuiltInStorage}"/>
                                             </DockPanel>
-                                            <DockPanel Margin="0,2">
+                                            <DockPanel Visibility="{Binding Features.HasSamples, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                                 <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.SampleCount}"/>
                                                 <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SampleCount}" ToolTip="{Binding SampleHint}"/>
                                             </DockPanel>
-                                            <DockPanel Margin="0,2">
+                                            <DockPanel Visibility="{Binding Features.HasCounter, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                                 <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.LastRead}"/>
                                                 <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding LastRead}"/>
                                             </DockPanel>
                                         </StackPanel>
                                     </DockPanel>
-                                    <Border Height="1" Background="{DynamicResource DividerBrush}"/>
-                                    <DockPanel Margin="{StaticResource CardInset}">
+                                    <Border Height="1" Visibility="{Binding Features.CanTouch, Converter={StaticResource BoolToVis}}" Background="{DynamicResource DividerBrush}"/>
+                                    <DockPanel Visibility="{Binding Features.CanTouch, Converter={StaticResource BoolToVis}}" Margin="{StaticResource CardInset}">
                                         <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
                                                 x:Name="TouchButton" Content="{Binding TouchAction}" Command="{Binding TouchCommand}" local:ButtonProgress.IsActive="{Binding TestingTouch}"
                                                 MinWidth="110" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -404,36 +413,36 @@
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource Card}" Padding="{StaticResource CardInset}" Margin="{StaticResource SectionGap}">
+                            <Border x:Name="DriverCard" Visibility="{Binding Features.HasDriverData, Converter={StaticResource BoolToVis}}" Style="{StaticResource Card}" Padding="{StaticResource CardInset}" Margin="{StaticResource SectionGap}">
                                 <DockPanel>
-                                    <ContentControl DockPanel.Dock="Right" x:Name="ScannerDriverPanel" Content="{Binding}"
+                                    <ContentControl DockPanel.Dock="Right" x:Name="ScannerDriverPanel" Visibility="{Binding Features.CanSearch, Converter={StaticResource BoolToVis}}" Content="{Binding}"
                                                     ContentTemplate="{StaticResource DriverActions}" Width="192" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Driver}" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" Margin="0,0,0,8"/>
-                                        <DockPanel Margin="0,2">
+                                        <DockPanel Visibility="{Binding Features.HasDriverVersion, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                             <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.DriverVersion}"/>
                                             <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SelectedDevice.DriverLabel}"/>
                                         </DockPanel>
-                                        <DockPanel Margin="0,2">
+                                        <DockPanel Visibility="{Binding Features.HasInf, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                             <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.InfFile}"/>
                                             <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SelectedDevice.DriverInf}"/>
                                         </DockPanel>
-                                        <DockPanel Margin="0,2">
+                                        <DockPanel Visibility="{Binding Features.HasDeviceId, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                             <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.DeviceId}"/>
-                                            <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SelectedDevice.VidPid}"/>
+                                            <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SelectedDevice.DeviceId}"/>
                                         </DockPanel>
-                                        <DockPanel Margin="0,2">
+                                        <DockPanel Visibility="{Binding Features.HasInstance, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                             <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.InstanceId}"/>
                                             <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SelectedDevice.InstanceLabel}" ToolTip="{Binding SelectedDevice.InstanceId}"/>
                                         </DockPanel>
-                                        <DockPanel Margin="0,2">
+                                        <DockPanel Visibility="{Binding Features.HasSensor, Converter={StaticResource BoolToVis}}" Margin="0,2">
                                             <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.UnitId}"/>
                                             <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding UnitLabel}"/>
                                         </DockPanel>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
-                            <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
+                            <Border x:Name="MaintenanceActions" Visibility="{Binding Features.Direct, Converter={StaticResource BoolToVis}}" Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
                                             Content="{DynamicResource Loc.Clear}" Command="{Binding EraseDatabaseCommand}" local:ButtonProgress.IsActive="{Binding ErasingDatabase}"
@@ -547,6 +556,25 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" SharedSizeGroup="SettingControl" />
                                     </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="HomePageLabel" Text="{DynamicResource Loc.HomePage}"
+                                               FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <ComboBox x:Name="HomePagePicker" Style="{StaticResource Picker}" Grid.Column="1" MinWidth="198"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=HomePageLabel}"
+                                              SelectedValuePath="Tag" SelectedValue="{Binding HomePage, Mode=TwoWay}"
+                                              Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource BodySize}">
+                                        <ComboBoxItem Tag="Overview" Content="{DynamicResource Loc.Overview}" />
+                                        <ComboBoxItem Tag="Fingers" Content="{DynamicResource Loc.Fingerprints}" />
+                                        <ComboBoxItem Tag="Reset" Content="{DynamicResource Loc.Maintenance}" />
+                                        <ComboBoxItem Tag="Log" Content="{DynamicResource Loc.Log}" />
+                                    </ComboBox>
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                <Grid Margin="{StaticResource CardInset}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SettingControl" />
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="ThemeLabel" Text="{DynamicResource Loc.Theme}"
                                                FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -561,46 +589,44 @@
                                                      IsChecked="{Binding IsSystemTheme, Mode=TwoWay}" Content="{DynamicResource Loc.System}" />
                                     </StackPanel>
                                 </Grid>
-                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
-                                <Grid Margin="{StaticResource CardInset}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SettingControl" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="HomePageLabel" Text="{DynamicResource Loc.HomePage}"
-                                               FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <ComboBox x:Name="HomePagePicker" Style="{StaticResource Picker}" Grid.Column="1" MinWidth="198"
-                                              AutomationProperties.LabeledBy="{Binding ElementName=HomePageLabel}"
-                                              SelectedValuePath="Tag" SelectedValue="{Binding HomePage, Mode=TwoWay}"
-                                              Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource BodySize}">
-                                        <ComboBoxItem Tag="Overview" Content="{DynamicResource Loc.Overview}" />
-                                        <ComboBoxItem Tag="Fingers" Content="{DynamicResource Loc.Fingerprints}" />
-                                        <ComboBoxItem Tag="Reset" Content="{DynamicResource Loc.Maintenance}" />
-                                        <ComboBoxItem Tag="Log" Content="{DynamicResource Loc.Log}" />
-                                    </ComboBox>
-                                </Grid>
                             </StackPanel>
                         </Border>
 
                         <Border Style="{StaticResource Card}" Margin="{StaticResource SectionGap}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DirectModels}"
-                                               FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
-                                </StackPanel>
-                                <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
-                                        Background="{DynamicResource SuccessBgBrush}">
-                                    <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource SuccessTextBrush}" />
-                                </Border>
-                            </Grid>
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{DynamicResource Loc.Compatibility}" FontWeight="SemiBold"
+                                               FontSize="{DynamicResource SectionSize}" Margin="0,0,16,0"/>
+                                    <TextBlock Text="{Binding ReaderName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ReaderName}"
+                                               TextAlignment="Right" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </DockPanel>
+                                <ItemsControl x:Name="FeatureList" ItemsSource="{Binding Features.Rows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Field}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Status}" TextAlignment="Right" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center" FontSize="{DynamicResource BodySize}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Available}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </Border>
 
                         <!-- About Card -->

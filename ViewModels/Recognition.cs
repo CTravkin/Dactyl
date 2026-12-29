@@ -35,12 +35,12 @@ public sealed partial class MainViewModel
     }
 
     internal bool HasEmptyEnrollmentList => CanEnroll && EnrolledFingers.Count == 0;
-    private bool ShouldListen => IsFingersPage && IsIdle && _focused && CanEnroll && EnrolledFingers.Count > 0;
+    private bool ShouldListen => IsFingersPage && IsIdle && _focused && CanEnroll && Features.CanRecognize && EnrolledFingers.Count > 0;
 
     private string RecognitionHint => HasEmptyEnrollmentList ? T("NoneEnrolled") :
         IsBusy || !_focused ? T("Paused") :
         !HasDevice ? T("NoReader") :
-        !CanEnroll ? T("ListUnavailable") : T("Touch");
+        !CanEnroll ? T("ListUnavailable") : !Features.CanRecognize ? T("UnknownSlot") : T("Touch");
 
     private void ClearMatch(string status)
     {

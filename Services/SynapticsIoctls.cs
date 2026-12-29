@@ -104,9 +104,12 @@ public static class SynapticsIoctls
     // On VeriMark IT with 6.0.20.1123, adding and removing one enrollment
     // changed the two little-endian words from (4,0) to (5,0) and back.
     // Neither an all-zero response nor the erase result was validated.
+    internal static bool KnownCounter(string vidPid, string version) =>
+        vidPid == "VID_047D&PID_8054" && version == "6.0.20.1123";
+
     internal static int? ReportedCount(string vidPid, string version, byte[] bytes, uint length)
     {
-        if (vidPid != "VID_047D&PID_8054" || version != "6.0.20.1123" ||
+        if (!KnownCounter(vidPid, version) ||
             length != STANDARD_RESPONSE_SIZE || bytes.Length != length || BitConverter.ToUInt32(bytes, 4) != 0)
             return null;
         int count = BitConverter.ToInt32(bytes);

@@ -35,7 +35,7 @@ public sealed partial class MainViewModel
     public string RefreshText => T(Refreshing ? "Refreshing" : "Refresh");
     public bool ManagingService => _operation == Area.Service;
     public bool RestartingSensor => _operation == Area.Sensor;
-    public bool ServiceRunning => _serviceMessage == null && _serviceState == AdvApi32Native.SERVICE_RUNNING;
+    public bool ServiceRunning => !ServiceDisabled && _serviceMessage == null && _serviceState == AdvApi32Native.SERVICE_RUNNING;
     public bool ServiceError => _serviceError;
     private string _sensorStatus = "Unknown";
     public bool SensorError => _sensorMessage != null ? _sensorError : _sensorStatus is not ("Running" or "Unknown");
@@ -46,6 +46,11 @@ public sealed partial class MainViewModel
         var status = SelectedDevice == null ? "Unknown" : SensorDevice.Status(SelectedDevice.InstanceId, out problem);
         if (SelectedDevice != null)
         {
+            if (status == "SensorMissing" && IsIdle)
+            {
+                ReaderUnavailable("Disconnected");
+                return;
+            }
             if (status == "SensorMissing") ObserveReader(null);
             else if (status != "Unknown") ObserveReader(SelectedDevice.InstanceId);
             LogChange("pnp", $"PnP: {T(status)}" + (problem is uint code ? $" ({T("LogProblem")} {code})" : ""),
@@ -53,9 +58,15 @@ public sealed partial class MainViewModel
         }
         if (_sensorStatus == status) return;
         _sensorStatus = status;
+        if (IsIdle && HasDevice)
+        {
+            _refreshPending = true;
+            UpdateFeatures();
+            CheckActivePage();
+        }
         if (!RestartingSensor) SetNotice(Area.Sensor, null);
     }
-    public string ServiceText => _serviceMessage == null ? WbioStatusText : T(_serviceMessage);
+    public string ServiceText => _serviceMessage != null ? T(_serviceMessage) : ServiceDisabled ? T("DisabledStart") : WbioStatusText;
     public string? ServiceHint => _serviceMessage == null && _serviceState == 0 ? T("UnknownState") : null;
     public string SensorText => T(_sensorMessage ?? _sensorStatus);
     public ICommand DismissCommand { get; private set; } = null!;
@@ -139,8 +150,17 @@ public sealed partial class MainViewModel
     {
         if (reason == "Disconnected") ObserveReader(null);
         SelectedDevice = null;
+        SetReaders([]);
         ClearEnrollments();
         ClearChip();
+        ReaderModel = "—";
+        SetSensorInfo(null);
+        SetTouchHint("TestHint");
+        ClearOffers();
+        HelloError = false;
+        UpdateFeatures();
+        CheckActivePage();
+        SyncRecognition();
         Toast(reason);
     }
 
