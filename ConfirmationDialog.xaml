@@ -9,7 +9,14 @@
     <StackPanel Margin="{StaticResource DialogInset}">
         <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <local:FingerCard x:Name="PrintCard" Visibility="Collapsed" Margin="0,0,0,12"/>
+                <ContentControl x:Name="Account" Style="{StaticResource AccountLine}" Visibility="Collapsed" Margin="0,0,0,12">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" Style="{StaticResource Value}" Margin="0" TextWrapping="Wrap"/>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+                <local:FingerCard x:Name="PrintCard" Visibility="Collapsed"/>
                 <TextBlock x:Name="Reader" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold" />
                 <StackPanel x:Name="Versions" Visibility="Collapsed" Margin="0,12,0,0">
                     <TextBlock x:Name="CurrentVersion" TextWrapping="Wrap" />

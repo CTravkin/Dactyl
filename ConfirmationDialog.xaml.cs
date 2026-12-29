@@ -27,14 +27,19 @@ public partial class ConfirmationDialog : Window
         Accept.Style = (Style)FindResource("PrimaryButton");
     }
 
-    internal static bool DeletePrint(EnrolledFingerItem item, string account)
+    internal static bool DeletePrint(EnrolledFingerItem item, string account) => DeleteDialog(item, account).Confirm();
+
+    internal static ConfirmationDialog DeleteDialog(EnrolledFingerItem item, string account)
     {
-        var dialog = new ConfirmationDialog(account, T("DeleteFinger"), T("DeleteWarning"));
+        var dialog = new ConfirmationDialog(string.Empty, T("DeleteFinger"), T("DeleteWarning"));
+        dialog.Reader.Visibility = Visibility.Collapsed;
+        dialog.Account.Content = account;
+        dialog.Account.Visibility = Visibility.Visible;
         dialog.PrintCard.DataContext = item;
         dialog.PrintCard.Visibility = Visibility.Visible;
         dialog.SetAction("Delete");
         dialog.Accept.Style = (Style)dialog.FindResource("DangerButton");
-        return dialog.Confirm();
+        return dialog;
     }
 
     internal static ConfirmationDialog RestartDialog(BiometricDeviceInfo? device)

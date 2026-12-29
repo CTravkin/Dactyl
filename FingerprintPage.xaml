@@ -52,11 +52,8 @@
             </StackPanel>
             <StackPanel>
                 <TextBlock x:Name="PageTitle" Style="{StaticResource PageHeading}" Text="{DynamicResource Loc.Fingerprints}"/>
-                <DockPanel Margin="0,4,12,0">
-                    <TextBlock x:Name="AccountCaption" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.Account}" ToolTip="{DynamicResource Loc.AccountTip}"/>
-                    <TextBlock x:Name="AccountLabel" Style="{StaticResource Value}" Margin="0" Text="{Binding AccountName}"
-                               ToolTip="{Binding AccountName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                </DockPanel>
+                <ContentControl x:Name="Account" Style="{StaticResource AccountLine}"
+                                Content="{Binding AccountName}" Margin="0,4,12,0"/>
             </StackPanel>
         </DockPanel>
         <DockPanel Grid.Row="1" MinHeight="34" Margin="0,8,0,12">

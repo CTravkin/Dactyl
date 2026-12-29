@@ -27,8 +27,7 @@ public partial class EnrollmentDialog : Window
         _service = service;
         _device = device;
         _items = items;
-        Account.Text = account;
-        Account.ToolTip = account;
+        Account.Content = account;
         Hands.Chosen += slot => Picker.SelectedIndex = Picker.SelectedIndex == slot ? 0 : slot;
         SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this,
             ThemeService.ResolveIsLight(ThemeService.LoadSettings().Theme));

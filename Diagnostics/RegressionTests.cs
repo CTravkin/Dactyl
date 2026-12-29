@@ -263,10 +263,9 @@ internal static class RegressionTests
                     window.Fingers.Status.Text == message);
             }
             test($"{theme} list by default", vm.ShowList && window.Fingers.Details.Visibility == Visibility.Collapsed);
-            test($"{theme} account typography", window.AccountCaption.Style == window.Fingers.AccountCaption.Style &&
-                window.AccountLabel.Style == window.Fingers.AccountLabel.Style &&
-                window.AccountCaption.FontSize == window.Fingers.AccountCaption.FontSize &&
-                window.AccountLabel.FontWeight == window.Fingers.AccountLabel.FontWeight);
+            var account = window.Fingers.Account;
+            test($"{theme} fingerprint account", (string)account.Content == identity.Name &&
+                account.Style == window.FindResource("AccountLine") && window.AccountCaption.Text == T("Account"));
             test($"{theme} window icon", window.Icon is { Width: > 0, Height: > 0 });
             window.Fingers.HandsView.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
             test($"{theme} hand preference", saved?.ShowHands == true && new MainViewModel(saved).ShowHands);
@@ -274,6 +273,13 @@ internal static class RegressionTests
             test($"{theme} list selection", vm.ShowList && !vm.ShowHands && saved?.ShowHands == false);
             var wizard = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName,
                 [new() { SubFactor = 6 }, new() { SubFactor = 0xF5 }], 2);
+            test($"{theme} enrollment account", wizard.Account.Style == account.Style && (string)wizard.Account.Content == identity.Name);
+            var item = new EnrolledFingerItem { SubFactor = 6 };
+            var confirm = ConfirmationDialog.DeleteDialog(item, identity.Name);
+            test($"{theme} deletion account", confirm.Account.Style == account.Style && (string)confirm.Account.Content == identity.Name &&
+                confirm.Account.Visibility == Visibility.Visible && confirm.Reader.Visibility == Visibility.Collapsed &&
+                confirm.PrintCard.DataContext == item && confirm.Decline.IsDefault && !confirm.Accept.IsDefault);
+            confirm.Close();
             test($"{theme} preselected finger", wizard.Picker.SelectedIndex == 2 &&
                 !((UIElement)wizard.Picker.Items[6]).IsEnabled && !wizard.Started &&
                 wizard.Hint.Text == F("StartPrintHint", T("BeginCapture")) && wizard.StageLabel.Text == T("PickFinger"));

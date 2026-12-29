@@ -12,8 +12,7 @@
                 <TextBlock x:Name="StageLabel" FontSize="{DynamicResource CaptionSize}"
                            FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
             </Border>
-            <TextBlock Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}"/>
-            <TextBlock x:Name="Account" Style="{StaticResource Value}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+            <ContentControl x:Name="Account" Style="{StaticResource AccountLine}"/>
         </DockPanel>
         <local:HandMap x:Name="Hands" MaxWidth="404"/>
         <ComboBox x:Name="Picker" Style="{StaticResource Picker}" SelectionChanged="OnPick"
