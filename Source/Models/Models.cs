@@ -76,13 +76,12 @@ public sealed class EnrolledFingerItem
 internal sealed record IdentificationResult(uint? Unit = null, byte Slot = 0, int Status = 0, uint RejectDetail = 0)
 {
     public bool Matched => Unit.HasValue && Status == 0;
-    public string Message => Status switch
-    {
-        Native.WinBioNative.WINBIO_E_BAD_CAPTURE => T("BadCapture"),
-        Native.WinBioNative.WINBIO_E_NO_MATCH => T("NoMatch"),
-        0 => Matched ? F("Match", Native.WinBioNative.GetSubFactorName(Slot)) : T("NoMatch"),
-        _ => T("ScanError")
-    };
+    // Identify reports UNKNOWN_ID for an unmatched sample. A filtered success has no unit.
+    public bool IsNoMatch => Status is Native.WinBioNative.WINBIO_E_UNKNOWN_ID or Native.WinBioNative.WINBIO_E_NO_MATCH ||
+        (Status == 0 && !Unit.HasValue);
+    public string Message => Matched ? F("Match", Native.WinBioNative.GetSubFactorName(Slot)) :
+        IsNoMatch ? T("NoMatch") :
+        Status == Native.WinBioNative.WINBIO_E_BAD_CAPTURE ? T("BadCapture") : T("ScanError");
 }
 
 public sealed class IoctlResult

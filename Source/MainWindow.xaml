@@ -609,11 +609,11 @@
                                                 AutomationProperties.LabeledBy="{Binding ElementName=ThemeLabel}"
                                                 UseLayoutRounding="True" KeyboardNavigation.DirectionalNavigation="Cycle">
                                         <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
+                                                     IsChecked="{Binding IsSystemTheme, Mode=TwoWay}" Content="{DynamicResource Loc.System}" />
+                                        <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
                                                      IsChecked="{Binding IsLightTheme, Mode=TwoWay}" Content="{DynamicResource Loc.Light}" />
                                         <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
                                                      IsChecked="{Binding IsDarkTheme, Mode=TwoWay}" Content="{DynamicResource Loc.Dark}" />
-                                        <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
-                                                     IsChecked="{Binding IsSystemTheme, Mode=TwoWay}" Content="{DynamicResource Loc.System}" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>

@@ -114,6 +114,8 @@ internal static class LocalizationTests
         }
         vm.EnrolledFingers.Clear();
         var themes = window.ThemeSwitcher.Children.OfType<RadioButton>().ToArray();
+        test($"{theme} system theme is first", themes.Select(button => (string)button.Content)
+            .SequenceEqual(new[] { T("System"), T("Light"), T("Dark") }));
         test($"{theme} shared view selector", themes.Length == 3 && themes.All(button => button.Style == window.Fingers.ListView.Style));
         foreach (var mode in Enum.GetValues<AppThemeMode>().Where(mode => mode != theme).Append(theme))
         {

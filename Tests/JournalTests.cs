@@ -97,6 +97,29 @@ internal static class JournalTests
                     code == WinBioNative.WINBIO_E_NO_MATCH ? 1 : 0, code == WinBioNative.WINBIO_E_BAD_CAPTURE ? 1 : 0)) &&
                 !vm.LogText().Contains(T("RightThumb")));
         }
+        foreach (int beforeMiss in new[] { 0, 2, 3, 5 })
+        {
+            vm.ClearLogCommand.Execute(null);
+            int calls = 0;
+            bool missed = false;
+            var run = vm.RunIdentificationAsync(_ =>
+            {
+                if (calls == beforeMiss + 1) missed = vm.IdentifyStatusText == T("NoMatch") && vm.Highlight == 0;
+                var sample = calls++ == beforeMiss ? new IdentificationResult(Status: WinBioNative.WINBIO_E_UNKNOWN_ID)
+                    : new IdentificationResult(1, 1);
+                return Task.FromResult(sample);
+            }, _ => Task.FromResult(calls < beforeMiss + 2));
+            test($"Recognition continues after unknown ID following {beforeMiss} matches",
+                run.IsCompletedSuccessfully && calls == beforeMiss + 2 && missed && vm.Highlight == 1 &&
+                vm.Logs.Last().Level == LogLevel.Info &&
+                vm.Logs.Last().Message.Contains(F("LogMatches", beforeMiss + 1, 1, 0)));
+        }
+        vm.ClearLogCommand.Execute(null);
+        var failed = vm.RunIdentificationAsync(_ =>
+            Task.FromResult(new IdentificationResult(Status: WinBioNative.WINBIO_E_INVALID_UNIT)));
+        test("Invalid unit still stops recognition", failed.IsCompletedSuccessfully && !vm.IsIdentifying &&
+            vm.Highlight == 0 && vm.IdentifyStatusText == T("ScanError") &&
+            vm.Logs.Last().Level == LogLevel.Error && vm.Logs.Last().Message.Contains("0x80098002"));
         var events = new List<string>();
         WbioServiceController.WithServiceStopped(() => (true, true, ""), () => { events.Add("read"); return true; },
             () => (true, ""), events.Add);

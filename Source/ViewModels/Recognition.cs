@@ -63,7 +63,15 @@ public sealed partial class MainViewModel
         _watch = RunIdentificationAsync(ct => Task.Run(() => _winBio.IdentifyFinger(device, items, ct), ct));
     }
 
-    internal async Task RunIdentificationAsync(Func<CancellationToken, Task<IdentificationResult>> identify)
+    private async Task<bool> WaitForNextScanAsync(CancellationToken token)
+    {
+        if (!ShouldListen) return false;
+        await Task.Delay(160, token);
+        return ShouldListen;
+    }
+
+    internal async Task RunIdentificationAsync(Func<CancellationToken, Task<IdentificationResult>> identify,
+        Func<CancellationToken, Task<bool>>? waitForNext = null)
     {
         if (!IsIdle || IsIdentifying) return;
         if (EnrolledFingers.Count == 0)
@@ -71,6 +79,7 @@ public sealed partial class MainViewModel
             ClearMatch(RecognitionHint);
             return;
         }
+        waitForNext ??= WaitForNextScanAsync;
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
         IsIdentifying = true;
@@ -85,21 +94,17 @@ public sealed partial class MainViewModel
             {
                 var result = await identify(cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
-                if (result.Status is not (0 or WinBioNative.WINBIO_E_NO_MATCH or WinBioNative.WINBIO_E_BAD_CAPTURE))
-                    throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), result.Status);
-
                 if (result.Matched) matches++;
+                else if (result.IsNoMatch) misses++;
                 else if (result.Status == WinBioNative.WINBIO_E_BAD_CAPTURE) rejected++;
-                else misses++;
+                else throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), result.Status);
 
                 _lastScan = result;
                 IdentifyStatusText = result.Message;
                 OnPropertyChanged(nameof(Highlight));
                 _expiry.Stop();
                 _expiry.Start();
-                if (!ShouldListen) break;
-                await Task.Delay(160, cts.Token);
-            } while (ShouldListen);
+            } while (await waitForNext(cts.Token));
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception ex)
