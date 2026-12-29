@@ -29,6 +29,7 @@ internal static class EnrollmentTests
             if (slot != current.SubFactor || sid != current.AccountSid) throw new Exception("Wrong target");
             if (Interlocked.Increment(ref Scans) == 1)
             {
+                progress.Report(new(1, "LiftCenter", false, 11, 9));
                 token.WaitHandle.WaitOne(TimeSpan.FromSeconds(4));
                 token.ThrowIfCancellationRequested();
                 throw new TimeoutException();
@@ -61,19 +62,21 @@ internal static class EnrollmentTests
                     reader.Deletes == 0 && reader.Scans == 0);
             }
             var first = dialog.RunPrimaryAsync(item => { confirmations++; return item == finger; });
-            Wait(() => Volatile.Read(ref reader.Scans) == 1);
+            Wait(() => Volatile.Read(ref reader.Scans) == 1 && ButtonProgress.GetPercent(dialog.Primary) == 11);
+            test($"Capture uses the primary button (replace={replace})", ButtonProgress.GetIsActive(dialog.Primary) &&
+                !dialog.Primary.IsEnabled && dialog.Secondary.IsEnabled);
             dialog.Interrupt();
             Wait(() => first.IsCompleted);
-            test($"Interrupted scan stays open (replace={replace})", first.IsCompletedSuccessfully &&
+            test($"Interrupted scan stays open (replace={replace})", first.IsCompletedSuccessfully && !ButtonProgress.GetIsActive(dialog.Primary) &&
                 (string)dialog.Primary.Content == T("Retry") &&
                 dialog.Hint.Text == T(replace ? "ReplaceInterrupted" : "RetryHint") && reader.Saves == 0);
             var retry = dialog.RunPrimaryAsync(_ => throw new Exception("Unexpected confirmation"));
             Wait(() => dialog.StageLabel.Text == T("CaptureComplete") || retry.IsCompleted);
             if (retry.IsCompleted) throw new InvalidOperationException($"Unexpected scan result {dialog.Hint.Text} {reader.Scans} {replace}", retry.Exception ?? first.Exception);
-            test("Review before saving", reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
+            test("Review before saving", !ButtonProgress.GetIsActive(dialog.Primary) && reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
             dialog.RunPrimaryAsync(_ => false).GetAwaiter().GetResult();
             Wait(() => retry.IsCompleted);
-            test($"Retry scans same slot without deleting again (replace={replace})", retry.IsCompletedSuccessfully &&
+            test($"Retry scans same slot without deleting again (replace={replace})", retry.IsCompletedSuccessfully && !ButtonProgress.GetIsActive(dialog.Primary) &&
                 confirmations == (replace ? 1 : 0) && reader.Deletes == confirmations && reader.Scans == 2 &&
                 reader.Saves == 1 && reader.Failures == 0 && dialog.Hint.Text ==
                 (replace ? T("ReplaceDone") : F("EnrollmentDone", finger.FingerName)));

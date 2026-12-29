@@ -49,9 +49,7 @@
                 </DataTemplate>
             </ComboBox.ItemTemplate>
         </ComboBox>
-        <ProgressBar x:Name="Meter" Height="3" BorderThickness="0" Margin="0,8,0,6" Visibility="Hidden"
-                     Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource SurfaceAltBrush}"/>
-        <TextBlock x:Name="Hint" MinHeight="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+        <TextBlock x:Name="Hint" Margin="0,12,0,0" MinHeight="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                    Foreground="{DynamicResource TextSecondaryBrush}"/>
         <DockPanel Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

@@ -40,6 +40,13 @@ public partial class FingerprintPage : UserControl
     {
         switch (e.PropertyName)
         {
+            case nameof(MainViewModel.RemovingFinger):
+                foreach (Border border in Cards.Children)
+                {
+                    var card = (FingerCard)border.Child;
+                    ButtonProgress.SetIsActive(card.Remove, card.DataContext == _vm?.RemovingFinger);
+                }
+                break;
             case nameof(MainViewModel.Highlight):
                 Highlight();
                 break;
@@ -69,6 +76,7 @@ public partial class FingerprintPage : UserControl
             var card = new FingerCard { DataContext = item, Tag = item.SubFactor };
             card.Remove.Visibility = Visibility.Visible;
             card.Remove.Command = _vm.DeleteFingerCommand;
+            ButtonProgress.SetIsActive(card.Remove, item == _vm.RemovingFinger);
             Cards.Children.Add(new Border
             {
                 Style = (Style)FindResource("Card"), Padding = new Thickness(16, 9, 16, 9),

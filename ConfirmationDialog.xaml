@@ -32,7 +32,57 @@
                 <StackPanel x:Name="ResetPanel" Margin="0,12,0,0" Visibility="Collapsed">
                     <TextBlock Text="{DynamicResource Loc.TypeReset}" TextWrapping="Wrap"/>
                     <TextBox x:Name="ResetToken" Margin="0,8,0,0" TextChanged="OnTokenChanged"
-                             AutomationProperties.Name="{DynamicResource Loc.TypeReset}"/>
+                             AutomationProperties.Name="{DynamicResource Loc.TypeReset}" MinHeight="32" Width="200"
+                             HorizontalAlignment="Left" VerticalContentAlignment="Center" Padding="10,0,4,0"
+                             FocusVisualStyle="{x:Null}" SnapsToDevicePixels="True">
+                        <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                                <Grid>
+                                    <Border x:Name="Surface" CornerRadius="4" Background="{DynamicResource SurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
+                                    <Border x:Name="Stroke" CornerRadius="4" IsHitTestVisible="False"
+                                            BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0,0,0,1"/>
+                                    <DockPanel Margin="1">
+                                        <Button DockPanel.Dock="Right" x:Name="ClearToken" Width="24" Height="24" Margin="0,0,3,0"
+                                                VerticalAlignment="Center" Focusable="False" Cursor="Hand" Click="ClearResetToken"
+                                                ToolTip="{DynamicResource Loc.Clear}" AutomationProperties.Name="{DynamicResource Loc.Clear}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Target" CornerRadius="4" Background="Transparent">
+                                                        <TextBlock Text="&#xE894;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Target" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                                      VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden"
+                                                      VerticalScrollBarVisibility="Disabled"/>
+                                    </DockPanel>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter TargetName="Surface" Property="Background" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                        <Setter TargetName="Stroke" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter TargetName="Stroke" Property="BorderThickness" Value="0,0,0,2"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="False">
+                                        <Setter TargetName="ClearToken" Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter TargetName="ClearToken" Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
                 </StackPanel>
                 <StackPanel x:Name="Agreement" Margin="0,12,0,0" Visibility="Collapsed">
                     <TextBlock Text="{DynamicResource Loc.AcceptTerms}" TextWrapping="Wrap" />

@@ -62,7 +62,7 @@ public partial class EnrollmentDialog : Window
         _capture?.Cancel();
     }
 
-    private void ShowStage(Stage stage, string hint, int? accepted = null, int? expected = null)
+    private void ShowStage(Stage stage, string hint, int? accepted = null, int? expected = null, int? percent = null)
     {
         _stage = stage;
         bool replacing = stage == Stage.Choosing && _replacement != null;
@@ -92,12 +92,16 @@ public partial class EnrollmentDialog : Window
             ? expected.HasValue ? F("TouchProgress", accepted.Value, expected.Value) : F("AcceptedTouches", accepted.Value)
             : string.Empty;
         Hands.IsEnabled = Picker.IsEnabled = stage == Stage.Choosing;
-        Meter.Visibility = stage is Stage.Choosing or Stage.Interrupted or Stage.Failed ? Visibility.Hidden : Visibility.Visible;
-        Primary.Visibility = stage is Stage.Capturing or Stage.Removing ? Visibility.Collapsed : Visibility.Visible;
-        Primary.IsEnabled = Secondary.IsEnabled = stage is not (Stage.Saving or Stage.Removing);
+        bool working = stage is Stage.Capturing or Stage.Removing or Stage.Saving;
+        ButtonProgress.SetPercent(Primary, stage == Stage.Capturing ? percent : null);
+        ButtonProgress.SetIsActive(Primary, working);
+        Primary.IsEnabled = !working;
+        Secondary.IsEnabled = stage is not (Stage.Saving or Stage.Removing);
         Primary.Content = T(stage switch
         {
             Stage.Choosing => replacing ? "Replace" : "BeginCapture",
+            Stage.Removing => "Replace",
+            Stage.Capturing => "BeginCapture",
             Stage.Interrupted => "Retry",
             Stage.Review or Stage.Saving => "SavePrint",
             Stage.Failed => "Close",
@@ -198,7 +202,6 @@ public partial class EnrollmentDialog : Window
     {
         Started = true;
         ShowStage(Stage.Removing, T("RemovingHint"));
-        Meter.IsIndeterminate = true;
         bool sent = false;
         try
         {
@@ -222,7 +225,6 @@ public partial class EnrollmentDialog : Window
                 ex is EnrollmentFailure failure ? failure.Message : T("RemovalFailed"));
             return false;
         }
-        finally { Meter.IsIndeterminate = false; }
     }
 
     private void ShowInterruption() =>
@@ -233,8 +235,6 @@ public partial class EnrollmentDialog : Window
         Started = true;
         ShowStage(Stage.Capturing, T("Touch"));
         Secondary.Focus();
-        Meter.Value = 0;
-        Meter.IsIndeterminate = true;
         using var capture = new CancellationTokenSource();
         _capture = capture;
         var approval = _approval = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -268,7 +268,6 @@ public partial class EnrollmentDialog : Window
         {
             _capture = null;
             _approval = null;
-            Meter.IsIndeterminate = false;
             if (capture.IsCancellationRequested)
             {
                 if (_lostFocus) ShowInterruption();
@@ -296,12 +295,10 @@ public partial class EnrollmentDialog : Window
 
     private void ShowProgress(EnrollmentProgress step)
     {
-        Meter.IsIndeterminate = step.Percent == null;
-        Meter.Value = step.Percent ?? 0;
         if (step.Ready)
             ShowStage(Stage.Review, T("ReviewPrintHint"), step.Accepted);
         else
-            ShowStage(Stage.Capturing, T(step.Hint), step.Accepted, step.Expected);
+            ShowStage(Stage.Capturing, T(step.Hint), step.Accepted, step.Expected, step.Percent);
     }
 
     private void ShowResult()

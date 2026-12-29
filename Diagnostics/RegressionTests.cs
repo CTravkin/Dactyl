@@ -354,7 +354,7 @@ internal static class RegressionTests
             }
             vm.UpdateChipDisplay(new() { ErrorMessage = "read error" });
             test($"{theme} stale count", !vm.ShowToast && vm.ChipCountDetail == "read error");
-            var failed = vm.RunAsync("Test", () => throw new InvalidOperationException("open"), area: MainViewModel.Area.Refresh);
+            var failed = vm.RunAsync(() => throw new InvalidOperationException("open"), area: MainViewModel.Area.Refresh);
             test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.ToastText == T("ActionFailed") && vm.Logs.Any(entry => entry.Message.Contains("open")) &&
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             bool called = false;

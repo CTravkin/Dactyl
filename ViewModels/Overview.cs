@@ -21,13 +21,16 @@ public sealed partial class MainViewModel
     public string EssHint => _hello.Ess.Hint("EssTip") + Environment.NewLine + T("EssSupport") + " — " + EssSupport;
     public string ServiceStartup => _hello.Startup == null ? "—" : T(_hello.Startup);
 
-    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello, Touch }
+    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello, Touch, Read, Erase, ResetOwner }
     internal Func<Area, bool>? InView { get; set; }
     private Area _operation;
     private string? _serviceMessage, _sensorMessage;
     private int _serviceRevision, _sensorRevision, _toastRevision;
     private bool _serviceError, _sensorError;
-    public bool BusyOverlay => IsBusy && _operation == Area.General;
+    public bool ReadingScanner => _operation == Area.Read;
+    public bool ErasingDatabase => _operation == Area.Erase;
+    public bool ResettingOwner => _operation == Area.ResetOwner;
+    public bool TestingTouch => _operation == Area.Touch;
     public bool Refreshing => _operation == Area.Refresh;
     public string RefreshText => T(Refreshing ? "Refreshing" : "Refresh");
     public bool ManagingService => _operation == Area.Service;
@@ -119,7 +122,8 @@ public sealed partial class MainViewModel
     private void OperationChanged()
     {
         DriverChanged();
-        foreach (string name in new[] { nameof(BusyOverlay), nameof(Refreshing), nameof(RefreshText),
+        foreach (string name in new[] { nameof(ReadingScanner), nameof(ErasingDatabase), nameof(ResettingOwner),
+            nameof(TestingTouch), nameof(Refreshing), nameof(RefreshText),
             nameof(ManagingService), nameof(RestartingSensor) }) OnPropertyChanged(name);
     }
 

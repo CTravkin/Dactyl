@@ -21,6 +21,7 @@ internal static class OverviewTests
         Check("Refresh uses a system icon with an accessible label", window.RefreshIcon.Text == "\uE72C" &&
             window.RefreshIcon.FontFamily.Source.Contains("Segoe Fluent Icons") &&
             System.Windows.Automation.AutomationProperties.GetName(window.RefreshButton) == vm.RefreshText);
+        Check("Default window size", window.Width == 900 && window.Height == 600);
         var content = (FrameworkElement)window.Content;
         foreach (var width in new[] { 764, 1324 })
         {
@@ -113,7 +114,7 @@ internal static class OverviewTests
         Check("Dismiss deletion toast", !vm.ShowToast && vm.ToastText == "");
         vm.ReportDeletion(0xF5, false);
         Check("Unconfirmed deletion warning", vm.ShowToast && vm.ToastWarning && vm.ToastText == T("RemovalUnconfirmed"));
-        var deletion = vm.RunAsync(T("DeleteFinger"), () => throw new WinBioFailure("WinBioDeleteTemplate",
+        var deletion = vm.RunAsync(() => throw new WinBioFailure("WinBioDeleteTemplate",
             WinBioNative.E_ACCESSDENIED), MainViewModel.Area.Delete);
         Check("Deletion failure is localized", deletion.IsCompletedSuccessfully && vm.ShowToast && vm.ToastWarning &&
             vm.ToastText == T("RemovalFailed") && vm.Logs.Any(entry => entry.Message.Contains("WinBioDeleteTemplate")));
@@ -150,9 +151,25 @@ internal static class OverviewTests
         vm.DismissCommand.Execute(null);
         vm.InView = original;
         vm.IsOverviewPage = true;
-        var completed = vm.RunAsync(T("Refreshing"), () => Task.CompletedTask, MainViewModel.Area.Refresh);
+        foreach (var (area, button) in new[]
+        {
+            (MainViewModel.Area.Refresh, window.RefreshButton),
+            (MainViewModel.Area.Service, window.ServiceButton),
+            (MainViewModel.Area.Sensor, window.SensorButton),
+            (MainViewModel.Area.Touch, window.TouchButton)
+        })
+        {
+            var finish = new TaskCompletionSource();
+            var running = vm.RunAsync(() => finish.Task, area);
+            Bind();
+            Check($"{area} shows button progress", ButtonProgress.GetIsActive(button));
+            finish.SetResult();
+            Bind();
+            Check($"{area} clears button progress", running.IsCompletedSuccessfully && !ButtonProgress.GetIsActive(button));
+        }
+        var completed = vm.RunAsync(() => Task.CompletedTask, MainViewModel.Area.Refresh);
         Check("Ordinary refresh stays quiet", completed.IsCompletedSuccessfully && !vm.ShowToast && !vm.Refreshing);
-        var unplugged = vm.RunAsync("Sensor", () => throw new InvalidOperationException(T("Disconnected")),
+        var unplugged = vm.RunAsync(() => throw new InvalidOperationException(T("Disconnected")),
             MainViewModel.Area.Sensor);
         Bind();
         Check("Disconnect hides reader and raises one toast", unplugged.IsCompletedSuccessfully &&
@@ -176,6 +193,16 @@ internal static class OverviewTests
             reset.ResetToken.Text = text;
             Check($"Reset token [{text}]", reset.Accept.IsEnabled == (text is "RESET" or "reset" or "Reset" or "rEsEt"));
         }
+        reset.ResetToken.ApplyTemplate();
+        Check("Reset input has a Fluent outline and a text host",
+            reset.ResetToken.Template.FindName("Surface", reset.ResetToken) is Border frame &&
+            frame.CornerRadius == new CornerRadius(4) &&
+            reset.ResetToken.Template.FindName("PART_ContentHost", reset.ResetToken) is ScrollViewer);
+        reset.ResetToken.Text = "ReSeT";
+        var clearToken = (Button)reset.ResetToken.Template.FindName("ClearToken", reset.ResetToken);
+        clearToken.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check("Clearing the token disables reset", reset.ResetToken.Text.Length == 0 && !reset.Accept.IsEnabled &&
+            reset.Decline.IsDefault && !reset.Accept.IsDefault);
         reset.Close();
         foreach (string action in new[] { "Read", "Clear" })
         {

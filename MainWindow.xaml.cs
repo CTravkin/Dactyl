@@ -44,6 +44,16 @@ public partial class MainWindow : Window
             if (!_closeRequested) _vm.SetFocused(true);
         };
         Deactivated += (_, _) => _vm.SetFocused(false);
+        // The native frame can be resized while Windows creates the title bar.
+        var initialHeight = Height;
+        ContentRendered += RestoreInitialHeight;
+        void RestoreInitialHeight(object? sender, EventArgs args)
+        {
+            ContentRendered -= RestoreInitialHeight;
+            if (WindowState == WindowState.Normal && Height < initialHeight && SystemParameters.WorkArea.Height >= initialHeight)
+                Height = initialHeight;
+        }
+
         Loaded += async (_, _) =>
         {
             statusTimer.Start();

@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
     private async Task InstallDriverAsync(BiometricDeviceInfo device, DriverOffer offer)
     {
         if (!ConfirmationDialog.Install(device, offer)) return;
-        await RunAsync(T("InstallDriver"), async () =>
+        await RunAsync(async () =>
         {
             ClearOffers();
             SetDriverStatus("Checking");

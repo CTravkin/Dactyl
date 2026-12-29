@@ -31,6 +31,9 @@ internal static class LocalizationTests
         foreach (string code in Languages)
         {
             var catalog = Read(code);
+            foreach (var prompt in new[] { "ErasePrompt", "OwnerPrompt" })
+                test($"{code} {prompt} lines", catalog[prompt].Split('\n') is { Length: >= 2 } lines &&
+                    lines.All(line => line.Length > 0 && line == line.Trim() && !line.EndsWith('.')));
             test($"{code} keys", catalog.Keys.ToHashSet().SetEquals(english.Keys));
             foreach (var (key, value) in catalog)
             {

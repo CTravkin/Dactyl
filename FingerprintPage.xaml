@@ -79,11 +79,11 @@
         <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="{StaticResource CardInset}">
             <StackPanel>
                 <Grid>
-                    <ToggleButton x:Name="ServiceHeader" Style="{StaticResource DetailsHeader}"
+                    <local:DetailsToggle x:Name="ServiceHeader" Style="{StaticResource DetailsHeader}"
                                   ToolTip="{Binding ServiceHint}"
                                   AutomationProperties.Name="{DynamicResource Loc.Service}"/>
                     <DockPanel Margin="0,0,42,0">
-                        <Button DockPanel.Dock="Right" x:Name="ServiceAction" Command="{Binding ServiceCommand}"
+                        <Button DockPanel.Dock="Right" x:Name="ServiceAction" Command="{Binding ServiceCommand}" local:ButtonProgress.IsActive="{Binding ManagingService}"
                                 Content="{Binding ServiceActionText}"
                                 Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
                                 MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>

@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
         string result = "TestHint";
         try
         {
-            await RunAsync(T("TestTitle"), async () =>
+            await RunAsync(async () =>
             {
                 SetTouchHint("Touch");
                 try

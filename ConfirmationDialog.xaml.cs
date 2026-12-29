@@ -100,6 +100,12 @@ public partial class ConfirmationDialog : Window
         MaintenanceDialog(device, action).Confirm();
 
     private bool CanConfirm => ResetPanel.Visibility != Visibility.Visible || ResetToken.Text.Equals("RESET", StringComparison.OrdinalIgnoreCase);
+    private void ClearResetToken(object sender, RoutedEventArgs e)
+    {
+        ResetToken.Clear();
+        ResetToken.Focus();
+    }
+
     private void OnTokenChanged(object sender, RoutedEventArgs e) => Accept.IsEnabled = CanConfirm;
     private void OnAccept(object sender, RoutedEventArgs e)
     {

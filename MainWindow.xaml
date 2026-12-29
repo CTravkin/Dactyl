@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:BioKeyReset"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="BioKey Reset" Icon="BioKeyReset.ico"
-        Width="940" Height="650" MinWidth="780" MinHeight="540"
+        Width="900" Height="600" MinWidth="780" MinHeight="540"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
@@ -12,16 +12,10 @@
 
     <Window.Resources>
         <sys:Double x:Key="OverviewActionWidth">120</sys:Double>
-        <Style x:Key="Line" TargetType="ProgressBar">
-            <Setter Property="Height" Value="2"/>
-            <Setter Property="IsIndeterminate" Value="True"/>
-            <Setter Property="VerticalAlignment" Value="Bottom"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-        </Style>
         <DataTemplate x:Key="DriverActions">
             <StackPanel>
                 <Grid>
-                    <Button Command="{Binding CheckDriversCommand}" Style="{StaticResource SecondaryButton}"
+                    <Button Command="{Binding CheckDriversCommand}" local:ButtonProgress.IsActive="{Binding DriverWorking}" Style="{StaticResource SecondaryButton}"
                             Visibility="{Binding CanShowCheck, Converter={StaticResource BoolToVis}}">
                         <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{Binding DriverAction}"/>
                     </Button>
@@ -29,7 +23,6 @@
                             Visibility="{Binding CanShowInstall, Converter={StaticResource BoolToVis}}" CommandParameter="{Binding Offer}">
                         <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.InstallUpdate}"/>
                     </Button>
-                    <ProgressBar Style="{StaticResource Line}" Visibility="{Binding DriverWorking, Converter={StaticResource BoolToVis}}"/>
                 </Grid>
                 <ComboBox ItemsSource="{Binding DriverOffers}" SelectedItem="{Binding Offer}" DisplayMemberPath="Description"
                           Visibility="{Binding MultipleOffers, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0" />
@@ -138,14 +131,13 @@
                 </DockPanel.Resources>
                 <DockPanel Style="{StaticResource PageHeader}">
                     <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Height="32" Margin="12,0,0,0">
-                        <Button x:Name="RefreshButton" Command="{Binding RefreshCommand}" AutomationProperties.Name="{Binding RefreshText}"
+                        <Button x:Name="RefreshButton" Command="{Binding RefreshCommand}" local:ButtonProgress.IsActive="{Binding Refreshing}" AutomationProperties.Name="{Binding RefreshText}"
                                 Style="{StaticResource PrimaryButton}" MinWidth="108">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="RefreshIcon" Style="{StaticResource ActionIcon}" Text="{StaticResource RefreshGlyph}"/>
                                 <TextBlock Text="{Binding RefreshText}"/>
                             </StackPanel>
                         </Button>
-                        <ProgressBar Style="{StaticResource Line}" Visibility="{Binding Refreshing, Converter={StaticResource BoolToVis}}" />
                     </Grid>
                     <StackPanel>
                         <TextBlock x:Name="OverviewTitle" Text="{DynamicResource Loc.Overview}" Style="{StaticResource PageHeading}"/>
@@ -200,37 +192,34 @@
                                     </StackPanel>
                                 </Button>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
-                                <Grid>
-                                    <DockPanel Margin="{StaticResource CardInset}">
-                                        <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
-                                                Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
-                                                Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" Style="{StaticResource SecondaryButton}"/>
-                                        <StackPanel>
-                                            <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
-                                            <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
-                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding ServiceRunning}" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}"/>
-                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessTextBrush}"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding ServiceError}" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}"/>
-                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <TextBlock x:Name="ServiceBadge" Text="{Binding ServiceText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
-                                                           FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-                                            </Border>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <ProgressBar Style="{StaticResource Line}" Visibility="{Binding ManagingService, Converter={StaticResource BoolToVis}}"/>
-                                </Grid>
+                                <DockPanel Margin="{StaticResource CardInset}">
+                                    <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                                            Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
+                                            Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" local:ButtonProgress.IsActive="{Binding ManagingService}" Style="{StaticResource SecondaryButton}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
+                                        <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ServiceRunning}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}"/>
+                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessTextBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ServiceError}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource WarningBgBrush}"/>
+                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock x:Name="ServiceBadge" Text="{Binding ServiceText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
+                                                       FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                                        </Border>
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                         </Border>
                         <Border x:Name="ScannerPanel" Style="{StaticResource Card}" Padding="0" Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}">
@@ -267,20 +256,17 @@
                                                     HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,40,16,12" Width="192"/>
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
-                                <Grid>
-                                    <DockPanel Margin="{StaticResource CardInset}">
-                                        <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
-                                                Content="{DynamicResource Loc.SoftReset}" Command="{Binding RestartSensorCommand}" Margin="12,0,0,0"/>
-                                        <StackPanel>
-                                            <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
-                                            <Border Style="{StaticResource SensorBadge}" CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{DynamicResource Loc.SensorStatusTip}">
-                                                <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
-                                                           FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-                                            </Border>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <ProgressBar Style="{StaticResource Line}" Visibility="{Binding RestartingSensor, Converter={StaticResource BoolToVis}}"/>
-                                </Grid>
+                                <DockPanel Margin="{StaticResource CardInset}">
+                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                                            Content="{DynamicResource Loc.SoftReset}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}" Margin="12,0,0,0"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
+                                        <Border Style="{StaticResource SensorBadge}" CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{DynamicResource Loc.SensorStatusTip}">
+                                            <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
+                                                       FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                                        </Border>
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -294,7 +280,7 @@
             <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
                 <DockPanel Style="{StaticResource PageHeader}">
                     <StackPanel Style="{StaticResource PageActions}">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}"
+                        <Button Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
                                 ToolTip="{Binding ReadHint}"/>
                         <Button x:Name="MaintenanceRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
@@ -311,11 +297,11 @@
                         Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnSensorPanelVisibility">
                     <StackPanel>
                         <Grid>
-                            <ToggleButton x:Name="SensorHeader" Style="{StaticResource DetailsHeader}"
+                            <local:DetailsToggle x:Name="SensorHeader" Style="{StaticResource DetailsHeader}"
                                           ToolTip="{DynamicResource Loc.SensorStatusTip}"
                                           AutomationProperties.Name="{DynamicResource Loc.SensorDetails}"/>
                             <DockPanel Margin="0,0,42,0">
-                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Command="{Binding RestartSensorCommand}"
+                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}"
                                         Content="{DynamicResource Loc.SoftReset}"
                                         MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
                                 <DockPanel Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -408,7 +394,7 @@
                                     <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                                     <DockPanel Margin="{StaticResource CardInset}">
                                         <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
-                                                x:Name="TouchButton" Content="{Binding TouchAction}" Command="{Binding TouchCommand}"
+                                                x:Name="TouchButton" Content="{Binding TouchAction}" Command="{Binding TouchCommand}" local:ButtonProgress.IsActive="{Binding TestingTouch}"
                                                 MinWidth="110" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{DynamicResource Loc.TestTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -450,7 +436,7 @@
                             <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
-                                            Content="{DynamicResource Loc.Clear}" Command="{Binding EraseDatabaseCommand}"
+                                            Content="{DynamicResource Loc.Clear}" Command="{Binding EraseDatabaseCommand}" local:ButtonProgress.IsActive="{Binding ErasingDatabase}"
                                             MinWidth="110" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Loc.EraseTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -462,7 +448,7 @@
                             <Border Style="{StaticResource Card}" Padding="0" Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}">
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}"
-                                            Content="{DynamicResource Loc.ResetOwner}" Command="{Binding ResetOwnershipCommand}"
+                                            Content="{DynamicResource Loc.ResetOwner}" Command="{Binding ResetOwnershipCommand}" local:ButtonProgress.IsActive="{Binding ResettingOwner}"
                                             MinWidth="110" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Loc.OwnershipTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -630,22 +616,8 @@
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
-
         </Grid>
         <Grid Grid.Column="1">
-            <!-- Busy Overlay -->
-            <Border Visibility="{Binding BusyOverlay, Converter={StaticResource BoolToVis}}"
-                    Background="{DynamicResource OverlayBgBrush}">
-                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1" CornerRadius="12" Padding="24,18" HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel>
-                        <ProgressBar IsIndeterminate="True" Width="260" Height="4" Margin="{StaticResource SectionGap}" />
-                        <TextBlock Text="{Binding BusyMessage}" FontSize="{DynamicResource BodySize}" FontWeight="Medium"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-            </Border>
             <!-- In-app notifications are outside the scrollable content. -->
             <Border x:Name="ToastHost" Visibility="{Binding ShowToast, Converter={StaticResource BoolToVis}}"
                     VerticalAlignment="Bottom" HorizontalAlignment="Right" MaxWidth="390" Margin="24,16"

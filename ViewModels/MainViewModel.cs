@@ -53,7 +53,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private BiometricDeviceInfo? _selectedDevice;
     private bool _isBusy;
     private bool _isIdentifying;
-    private string _busyMessage = string.Empty;
     private uint _serviceState;
     private string _wbioStatusText = T("Unknown");
     private string _windowsHelloCountText = "—";
@@ -222,12 +221,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set => SetField(ref _isIdentifying, value);
     }
 
-    public string BusyMessage
-    {
-        get => _busyMessage;
-        private set => SetField(ref _busyMessage, value);
-    }
-
     public string WbioStatusText
     {
         get => _wbioStatusText;
@@ -278,7 +271,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         bool restart = expected == AdvApi32Native.SERVICE_RUNNING;
         if (restart && !ConfirmationDialog.Restart(null)) return;
         var key = restart ? "RestartService" : "StartService";
-        await RunAsync(T(key), async () =>
+        await RunAsync(async () =>
         {
             SetNotice(Area.Service, key);
             await Task.Run(() => _wbioController.StartOrRestart(expected));
@@ -359,23 +352,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
             _ => _touchTest != null || IsIdle && IsResetPage && SelectedDevice?.WinBioUnitId != null);
-        ReadScannerCommand = DeviceCommand("ReadStorage", ReadScannerAsync, () => IsIdle && HasDevice);
-        EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
+        ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => IsIdle && HasDevice);
+        EraseDatabaseCommand = DeviceCommand(Area.Erase, EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
         {
             if (SelectedDevice is { } device && ConfirmationDialog.Restart(device))
-                await RunAsync(T("SoftTitle"), () => RestartSensorAsync(device), area: Area.Sensor);
+                await RunAsync(() => RestartSensorAsync(device), area: Area.Sensor);
         }, _ => CanUseDevice);
-        ResetOwnershipCommand = DeviceCommand("Ownership", ResetOwnershipAsync, () => CanUseVendor);
+        ResetOwnershipCommand = DeviceCommand(Area.ResetOwner, ResetOwnershipAsync, () => CanUseVendor);
         DeleteFingerCommand = new RelayCommand(async p =>
         {
             if (p is EnrolledFingerItem item && SelectedDevice is { } device)
-                await RunAsync(T("DeleteFinger"), () => DeleteFingerAsync(device, item), Area.Delete);
+                await RunAsync(() => DeleteFingerAsync(device, item), Area.Delete);
         }, CanDelete);
         EnrollCommand = new RelayCommand(async p =>
         {
             if (SelectedDevice is not { } device) return;
-            await RunAsync(T("AddPrint"), async () =>
+            await RunAsync(async () =>
             {
                 var dialog = new EnrollmentDialog(_winBio, device, AccountName, EnrolledFingers.ToArray(),
                     p is byte slot ? slot : (byte)0) { Owner = Application.Current.MainWindow };
@@ -400,22 +393,30 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         elevated && device is { SupportsSyna123Ioctls: true, InstanceId.Length: > 0, DevicePath.Length: > 0 };
     public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0;
 
-    private ICommand DeviceCommand(string titleKey, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
+    private ICommand DeviceCommand(Area area, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
         => new RelayCommand(async _ =>
         {
-            if (SelectedDevice is { } device)
-                await RunAsync(T(titleKey), () => operation(device));
+            if (SelectedDevice is not { } device) return;
+            string? action = area switch
+            {
+                Area.Read => CanReadStorage(device, IsAdmin) ? "Read" : null,
+                Area.Erase => "Clear",
+                Area.ResetOwner => "ResetOwner",
+                _ => throw new ArgumentOutOfRangeException(nameof(area))
+            };
+            if (action != null && !ConfirmationDialog.Maintenance(device, action)) return;
+            await RunAsync(() => operation(device), area);
         }, _ => enabled());
 
     private bool CanDelete(object? parameter) =>
         IsIdle && _enrollmentsKnown && parameter is EnrolledFingerItem item && EnrolledFingers.Contains(item) &&
         item.UnitId == SelectedDevice?.WinBioUnitId && item.IsCurrentUser && WinBioNative.IsFingerSlot(item.SubFactor);
 
-    internal async Task RunAsync(string title, Func<Task> operation, Area area = Area.General)
+    internal async Task RunAsync(Func<Task> operation, Area area)
     {
         if (!IsIdle) return;
         _operation = area;
-        SetBusy(true, area == Area.General ? title + "…" : title);
+        IsBusy = true;
         OperationChanged();
         try
         {
@@ -434,7 +435,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             // WinBio kann WbioSrvc bei Bedarf starten. Erst danach den Status anzeigen.
             RefreshServiceStatus();
             RefreshSensorStatus();
-            SetBusy(false, string.Empty);
+            IsBusy = false;
             _operation = Area.General;
             OperationChanged();
             SyncRecognition();
@@ -467,7 +468,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(StorageHint));
     }
 
-    public Task RefreshAllAsync() => RunAsync(T("Refreshing"), RefreshAsync, area: Area.Refresh);
+    public Task RefreshAllAsync() => RunAsync(RefreshAsync, area: Area.Refresh);
 
     private Task RefreshAsync() => RefreshAsync(false);
 
@@ -580,7 +581,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await RefreshAsync();
             return;
         }
-        if (!ConfirmationDialog.Maintenance(device, "Read")) return;
         ClearChip();
         ChipCountResult chip;
         try
@@ -609,7 +609,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task EraseDatabaseAsync(BiometricDeviceInfo device)
     {
-        if (!ConfirmationDialog.Maintenance(device, "Clear")) return;
         var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
         Log(LogLevel.Warning, EraseOutcome(verification));
         Toast(() => verification.ReportedCount is int n ? F("Remaining", n) : T("EraseUnconfirmed"), true);
@@ -634,11 +633,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
     {
-        if (!ConfirmationDialog.Maintenance(device, "ResetOwner")) return;
         await Task.Run(() => _ioctl.ResetOwnership(device));
         ShowWarningKey("OwnerUnconfirmed");
         await RefreshAfterOperationAsync();
     }
+
+    public EnrolledFingerItem? RemovingFinger { get; private set; }
 
     private async Task DeleteFingerAsync(BiometricDeviceInfo device, EnrolledFingerItem item)
     {
@@ -646,7 +646,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         using var user = WindowsIdentity.GetCurrent();
         if (!ConfirmationDialog.DeletePrint(item, user.Name)) return;
         Dismiss();
-        await Task.Run(() => _winBio.CheckFinger(device, item, delete: true));
+        RemovingFinger = item;
+        OnPropertyChanged(nameof(RemovingFinger));
+        try { await Task.Run(() => _winBio.CheckFinger(device, item, delete: true)); }
+        finally
+        {
+            RemovingFinger = null;
+            OnPropertyChanged(nameof(RemovingFinger));
+        }
         Log(LogLevel.Info, T("DeleteSent"));
         await RefreshAfterOperationAsync();
         bool removed = _enrollmentsKnown && SelectedDevice?.WinBioUnitId == item.UnitId &&
@@ -682,12 +689,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try { Clipboard.SetText(sb.ToString()); }
         catch (Exception ex) { Log(LogLevel.Error, ex.Message); return; }
         Log(LogLevel.Info, T("Copied"));
-    }
-
-    private void SetBusy(bool busy, string message)
-    {
-        IsBusy = busy;
-        BusyMessage = message;
     }
 
     private void Log(LogLevel level, string message)
