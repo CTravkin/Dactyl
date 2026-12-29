@@ -144,7 +144,7 @@
   "StorageCount": "Contar impressões digitais no leitor",
   "ManageService": "Gerir o serviço de biometria",
   "SelectScanner": "Selecionar leitor",
-  "Runtime": "Requer .NET 8 Desktop Runtime (x64)",
+  "OpenRepositoryFailed": "Não foi possível abrir o repositório no GitHub",
   "Yes": "Sim",
   "No": "Não",
   "SaveError": "Não foi possível gravar as preferências. As alterações só se aplicam a esta sessão.",

@@ -144,7 +144,7 @@
   "StorageCount": "Fingerabdrücke im Gerätespeicher zählen",
   "ManageService": "Biometriedienst verwalten",
   "SelectScanner": "Scanner auswählen",
-  "Runtime": "Benötigt .NET 8 Desktop Runtime (x64)",
+  "OpenRepositoryFailed": "Das GitHub-Repository konnte nicht geöffnet werden",
   "Yes": "Ja",
   "No": "Nein",
   "SaveError": "Die Einstellungen konnten nicht gespeichert werden. Die Änderungen gelten nur für diese Sitzung.",

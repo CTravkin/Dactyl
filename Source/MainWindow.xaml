@@ -657,27 +657,22 @@
                         </Border>
 
                         <!-- About Card -->
-                        <Border Style="{StaticResource Card}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Dactyl" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Runtime}"
-                                               FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
+                        <Border x:Name="AboutCard" Style="{StaticResource Card}" Margin="{StaticResource SectionGap}">
+                            <DockPanel>
+                                <Button x:Name="GitHubButton" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                        Style="{StaticResource SecondaryButton}" MinWidth="96" Content="GitHub"
+                                        ToolTip="{Binding RepositoryUrl}" Command="{Binding OpenRepositoryCommand}" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="AboutTitle" Text="Dactyl" FontSize="{DynamicResource SectionSize}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock x:Name="AboutVersion" Text="{Binding AppVersion, Mode=OneWay}"
+                                               FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="{StaticResource DescriptionGap}" />
                                 </StackPanel>
-                                <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="6" Padding="10,4"
-                                        Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                    <TextBlock FontFamily="Consolas" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}">
-                                        <Run Text="{Binding AppVersion, Mode=OneWay}" />
-                                    </TextBlock>
-                                </Border>
-                            </Grid>
+                            </DockPanel>
                         </Border>
+                        <TextBlock x:Name="CopyrightText" Text="© 2026 Constantine Travkin" HorizontalAlignment="Center"
+                                   FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>

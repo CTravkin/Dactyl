@@ -166,6 +166,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public string AppVersion { get; } = ResolveAppVersion();
 
+    public string RepositoryUrl => "https://github.com/CTravkin/Dactyl";
+
+    internal void OpenRepository(Action<System.Diagnostics.ProcessStartInfo> open)
+    {
+        try
+        {
+            open(new(RepositoryUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            ShowWarningKey("OpenRepositoryFailed");
+        }
+    }
+
     private static string ResolveAppVersion()
     {
         var v = Assembly.GetExecutingAssembly().GetName().Version;
@@ -330,6 +344,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ICommand ResetOwnershipCommand { get; }
     public ICommand DeleteFingerCommand { get; }
     public ICommand EnrollCommand { get; }
+    public ICommand OpenRepositoryCommand { get; }
     public ICommand CopyLogCommand { get; }
     public ICommand ClearLogCommand { get; }
     public ICommand NavigateCommand { get; }
@@ -390,6 +405,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 if (dialog.Started) await RefreshAfterOperationAsync();
             }, Area.Fingerprint);
         }, _ => IsIdle && CanEnroll);
+        OpenRepositoryCommand = new RelayCommand(_ => OpenRepository(info => System.Diagnostics.Process.Start(info)?.Dispose()));
         CopyLogCommand = new RelayCommand(_ => CopyLog(Clipboard.SetText));
         ClearLogCommand = new RelayCommand(_ =>
         {

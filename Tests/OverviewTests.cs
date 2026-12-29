@@ -74,11 +74,31 @@ internal static class OverviewTests
             content.UpdateLayout();
             Check($"Settings heading at width {width}", (window.SettingsTitle.TranslatePoint(new Point(), content) - origin).Length < 0.1 &&
                 window.SettingsTitle.Parent is DockPanel header && header.Children.Count == 2 && header.Children[1] == window.SettingsScroll);
+            var card = window.AboutCard;
+            var titleBottom = window.AboutTitle.TranslatePoint(new Point(0, window.AboutTitle.ActualHeight), card);
+            var version = window.AboutVersion.TranslatePoint(new Point(), card);
+            var github = window.GitHubButton;
+            var copyright = window.CopyrightText;
+            var credit = copyright.TranslatePoint(new Point(copyright.ActualWidth / 2, 0), card);
+            Check($"About version below Dactyl at width {width}", window.AboutTitle.Text == "Dactyl" &&
+                window.AboutVersion.Text == vm.AppVersion && version.X == titleBottom.X && version.Y > titleBottom.Y);
+            Check($"GitHub button on the right at width {width}", github.Command == vm.OpenRepositoryCommand &&
+                (string)github.Content == "GitHub" && (string)github.ToolTip == vm.RepositoryUrl &&
+                github.TranslatePoint(new Point(), card).X > card.ActualWidth / 2);
+            Check($"Copyright centered below card at width {width}", copyright.Text == "© 2026 Constantine Travkin" &&
+                credit.Y > card.ActualHeight && Math.Abs(credit.X - card.ActualWidth / 2) <= 0.5);
             var nav = window.SettingsNav;
             Check($"Settings navigation inset at width {width}", nav.TranslatePoint(new Point(0, nav.ActualHeight), content) == new Point(12, size.Height - 12));
             Check($"Aligned settings at width {width}", window.LanguagePicker.ActualWidth == window.HomePagePicker.ActualWidth &&
                 window.HomePagePicker.ActualWidth >= 198 && window.HomePagePicker.ActualWidth >= window.ThemeSwitcher.ActualWidth);
         }
+        System.Diagnostics.ProcessStartInfo? request = null;
+        vm.OpenRepository(info => request = info);
+        Check("GitHub opens the repository via the default browser", request is
+            { FileName: "https://github.com/CTravkin/Dactyl", UseShellExecute: true, Arguments: "" });
+        vm.OpenRepository(_ => throw new System.ComponentModel.Win32Exception());
+        Check("GitHub launch error is localized", vm.ShowToast && vm.ToastText == T("OpenRepositoryFailed"));
+        vm.DismissCommand.Execute(null);
         Check("Overview identifies only this computer", window.ComputerSubtitle.Text == Environment.MachineName);
         Check("Scanner subtitle reflects missing device", window.ReaderSubtitle.Text == T("NoReader"));
         var driverActions = (StackPanel)window.ScannerDriverPanel.ContentTemplate.LoadContent();

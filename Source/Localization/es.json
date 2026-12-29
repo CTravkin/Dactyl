@@ -144,7 +144,7 @@
   "StorageCount": "Contar huellas en la memoria del lector",
   "ManageService": "Administrar el servicio biométrico",
   "SelectScanner": "Seleccionar lector",
-  "Runtime": "Requiere .NET 8 Desktop Runtime (x64)",
+  "OpenRepositoryFailed": "No se pudo abrir el repositorio en GitHub",
   "Yes": "Sí",
   "No": "No",
   "SaveError": "No se pudo guardar la configuración. Los cambios solo se aplican a esta sesión.",

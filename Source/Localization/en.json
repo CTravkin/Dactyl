@@ -144,7 +144,7 @@
   "StorageCount": "Count fingerprints on reader",
   "ManageService": "Manage Windows Biometric Service",
   "SelectScanner": "Select reader",
-  "Runtime": "Requires .NET 8 Desktop Runtime (x64)",
+  "OpenRepositoryFailed": "Could not open the GitHub repository",
   "Yes": "Yes",
   "No": "No",
   "SaveError": "Could not save settings. Changes apply to this session only.",
