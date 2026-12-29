@@ -48,15 +48,18 @@ Direct driver access briefly stops the Windows Biometric Service. Fingerprint si
 
 ## Platforms
 
-Dactyl runs on Windows x64 and lets you switch between connected readers. Restarting a reader requires Windows build 19041 or later.
+**Most Dactyl features work with any fingerprint reader available through WinBio on Windows x64.** Regardless of the manufacturer, you can list, enroll, recognize, replace and remove Windows Hello fingerprints, test the sensor’s response to touch, switch between readers and check for driver updates.
 
-| Reader | Compatibility |
+The reader and its driver determine which sensor details are available and whether you can control the indicator light. Restarting a reader requires Windows build 19041 or later.
+
+**Only three features require specific reader models.**
+
+| Feature | Supported readers |
 | --- | --- |
-| Kensington VeriMark IT (`047D:8054`) | Enrollment, Windows sign-in, recognition, reader restart, indicator control and the storage count were verified with driver `6.0.20.1123` |
-| Synaptics VeriMark IT OEM (`06CB:00D6`) | Supported in code. Untested on physical hardware |
-| Other readers | Windows Hello features, diagnostics and indicator control depend on the reader and its driver |
+| Count fingerprints stored on the reader | Kensington VeriMark IT (`047D:8054`) with driver `6.0.20.1123`. A zero response from the driver does not confirm that the reader is empty |
+| Clear the fingerprint database<br>Reset ownership | Kensington VeriMark IT (`047D:8054`) and Synaptics VeriMark IT OEM (`06CB:00D6`) |
 
-Database clearing and ownership reset are available only for the two VeriMark IT models listed above. The storage count is available only for the Kensington model and driver listed above. A zero response from the driver does not confirm that the reader is empty.
+Enrollment, Windows sign-in, recognition, reader restart, indicator control and the storage count were verified on the Kensington VeriMark IT with the driver listed above. Dactyl has not been tested on the Synaptics VeriMark IT OEM.
 
 ## Requirements
 
