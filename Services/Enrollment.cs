@@ -4,7 +4,8 @@ using static BioKeyReset.Native.WinBioNative;
 
 namespace BioKeyReset.Services;
 
-internal readonly record struct EnrollmentProgress(int Accepted, string Hint, bool Ready = false, int? Percent = null);
+internal readonly record struct EnrollmentProgress(int Accepted, string Hint, bool Ready = false,
+    int? Percent = null, int? Expected = null);
 
 internal interface IEnrollmentService
 {
@@ -65,6 +66,31 @@ public sealed partial class WinBioService : IEnrollmentService
         finally { GC.KeepAlive(callback); }
     }
 
+    internal static EnrollmentGuide ReadGuide(uint session, uint unit)
+    {
+        const uint unitProperty = 2, sampleHint = 1, extendedEngineInfo = 3;
+        if (WinBioGetProperty(session, unitProperty, extendedEngineInfo, unit, IntPtr.Zero, 0,
+            out var data, out var size) == S_OK && data != IntPtr.Zero)
+        {
+            try
+            {
+                // WINBIO_EXTENDED_ENGINE_INFO up to and including Fingerprint.EnrollmentRequirements.
+                if (size >= 36 && Marshal.ReadInt32(data, 4) == WINBIO_TYPE_FINGERPRINT)
+                {
+                    var guide = EnrollmentGuide.Create(Marshal.ReadInt32(data, 12), Marshal.ReadInt32(data, 16),
+                        Marshal.ReadInt32(data, 20), Marshal.ReadInt32(data, 24), Marshal.ReadInt32(data, 28),
+                        Marshal.ReadInt32(data, 32));
+                    if (guide.Total > 0) return guide;
+                }
+            }
+            finally { WinBioFree(data); }
+        }
+        if (WinBioGetProperty(session, unitProperty, sampleHint, unit, IntPtr.Zero, 0,
+            out data, out size) != S_OK || data == IntPtr.Zero) return default;
+        try { return size == sizeof(int) ? EnrollmentGuide.Create(Marshal.ReadInt32(data)) : default; }
+        finally { WinBioFree(data); }
+    }
+
     // Read only the fixed header of WINBIO_EXTENDED_ENROLLMENT_STATUS.
     private static int? ProgressPercent(uint session, uint unit, byte slot)
     {
@@ -82,10 +108,15 @@ public sealed partial class WinBioService : IEnrollmentService
     }
 
     internal static void Collect(Func<int> capture, Func<int?> percent, IProgress<EnrollmentProgress> progress,
-        Task approval, CancellationToken token)
+        Task approval, CancellationToken token, EnrollmentGuide guide = default)
     {
         int accepted = 0;
         int? lastPercent = null;
+        if (guide.Total > 0)
+        {
+            lastPercent = 0;
+            progress.Report(new(0, guide.Hint(0), Percent: 0, Expected: guide.Total));
+        }
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -93,11 +124,18 @@ public sealed partial class WinBioService : IEnrollmentService
             if (status == S_OK) break;
             if (status == WINBIO_I_MORE_DATA)
             {
-                lastPercent = percent();
-                progress.Report(new(++accepted, "LiftFinger", Percent: lastPercent));
+                accepted++;
+                // An estimate can never finish enrollment. Only a successful capture can.
+                int? reported = percent();
+                if (reported.HasValue) lastPercent = reported;
+                else if (accepted < guide.Total)
+                    lastPercent = Math.Max(lastPercent ?? 0, 100 * accepted / guide.Total);
+                else lastPercent = null;
+                progress.Report(new(accepted, guide.Hint(accepted), Percent: lastPercent,
+                    Expected: guide.Expected(accepted)));
             }
             else if (status == WINBIO_E_BAD_CAPTURE)
-                progress.Report(new(accepted, "BadCapture", Percent: lastPercent));
+                progress.Report(new(accepted, "BadCapture", Percent: lastPercent, Expected: guide.Expected(accepted)));
             else CheckEnrollment(status, nameof(WinBioEnrollCaptureWithCallback));
         }
 
@@ -119,6 +157,8 @@ public sealed partial class WinBioService : IEnrollmentService
                 throw new EnrollmentFailure("SlotChanged");
             uint unit = device.WinBioUnitId!.Value;
             token.ThrowIfCancellationRequested();
+            var guide = ReadGuide(session, unit);
+            token.ThrowIfCancellationRequested();
             using (token.Register(() => WinBioCancel(session)))
             {
                 token.ThrowIfCancellationRequested();
@@ -126,7 +166,7 @@ public sealed partial class WinBioService : IEnrollmentService
                 pending = true;
             }
             Collect(() => Capture(session, token), () => ProgressPercent(session, unit, slot),
-                progress, approval, token);
+                progress, approval, token, guide);
             RequireUnit(device);
             if (sid != CurrentSid) throw new EnrollmentFailure("SlotChanged");
             CheckEnrollment(WinBioEnrollCommit(session, out var identity, out byte isNew), nameof(WinBioEnrollCommit));

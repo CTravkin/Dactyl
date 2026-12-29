@@ -148,6 +148,30 @@ internal static class RegressionTests
     private static void TestEnrollment(Action<string, bool> test)
     {
         var steps = new Steps();
+        var guide = EnrollmentGuide.Create(9, 4, 2, 1, 1, 1);
+        test("Sensor-based touch suggestions", Enumerable.Range(0, 10).Select(guide.Hint).SequenceEqual(
+            ["TouchCenter", "LiftCenter", "LiftCenter", "LiftCenter", "TouchTip", "TouchTip",
+             "TouchBase", "TouchLeft", "TouchRight", "LiftFinger"]));
+        test("Another reader uses its own distribution", EnrollmentGuide.Create(3, 1, 0, 0, 0, 2).Hint(1) == "TouchRight");
+        test("Invalid sensor requirements fall back safely", EnrollmentGuide.Create(-1) == default &&
+            EnrollmentGuide.Create(int.MaxValue) == default && EnrollmentGuide.Create(9, 4, 2, 1, 1, 2) ==
+            EnrollmentGuide.Create(9) && EnrollmentGuide.Create(9, 10, -1).Hint(1) == "LiftFinger");
+        var samples = new Queue<int>([WinBioNative.WINBIO_I_MORE_DATA, WinBioNative.WINBIO_E_BAD_CAPTURE,
+            WinBioNative.WINBIO_I_MORE_DATA, WinBioNative.S_OK]);
+        var percentages = new Queue<int?>([null, 47]);
+        WinBioService.Collect(samples.Dequeue, percentages.Dequeue, steps, Task.CompletedTask, default, guide);
+        test("Estimated progress, retry, native progress and early finish", steps.SequenceEqual([
+            new EnrollmentProgress(0, "TouchCenter", false, 0, 9), new(1, "LiftCenter", false, 11, 9),
+            new(1, "BadCapture", false, 11, 9), new(2, "LiftCenter", false, 47, 9),
+            new(3, "CaptureComplete", true, 100)]));
+        steps.Clear();
+        samples = new([WinBioNative.WINBIO_I_MORE_DATA, WinBioNative.WINBIO_I_MORE_DATA,
+            WinBioNative.WINBIO_I_MORE_DATA, WinBioNative.S_OK]);
+        WinBioService.Collect(samples.Dequeue, () => null, steps, Task.CompletedTask, default, EnrollmentGuide.Create(2));
+        test("Sample hint is not a limit", steps.SequenceEqual([
+            new EnrollmentProgress(0, "Touch", false, 0, 2), new(1, "LiftFinger", false, 50, 2),
+            new(2, "LiftFinger"), new(3, "LiftFinger"), new(4, "CaptureComplete", true, 100)]));
+        steps.Clear();
         using var cancel = new CancellationTokenSource();
         var approval = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = Task.Run(() => WinBioService.Collect(() => WinBioNative.S_OK,

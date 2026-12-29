@@ -62,7 +62,7 @@ public partial class EnrollmentDialog : Window
         _capture?.Cancel();
     }
 
-    private void ShowStage(Stage stage, string hint, int? accepted = null)
+    private void ShowStage(Stage stage, string hint, int? accepted = null, int? expected = null)
     {
         _stage = stage;
         bool replacing = stage == Stage.Choosing && _replacement != null;
@@ -88,7 +88,9 @@ public partial class EnrollmentDialog : Window
         StageLabel.SetResourceReference(TextBlock.ForegroundProperty, tone == null ? "TextPrimaryBrush" : tone + "TextBrush");
         Hint.Text = hint;
         Touches.Visibility = accepted.HasValue ? Visibility.Visible : Visibility.Collapsed;
-        Touches.Text = accepted.HasValue ? F("AcceptedTouches", accepted.Value) : string.Empty;
+        Touches.Text = accepted.HasValue
+            ? expected.HasValue ? F("TouchProgress", accepted.Value, expected.Value) : F("AcceptedTouches", accepted.Value)
+            : string.Empty;
         Hands.IsEnabled = Picker.IsEnabled = stage == Stage.Choosing;
         Meter.Visibility = stage is Stage.Choosing or Stage.Interrupted or Stage.Failed ? Visibility.Hidden : Visibility.Visible;
         Primary.Visibility = stage is Stage.Capturing or Stage.Removing ? Visibility.Collapsed : Visibility.Visible;
@@ -299,7 +301,7 @@ public partial class EnrollmentDialog : Window
         if (step.Ready)
             ShowStage(Stage.Review, T("ReviewPrintHint"), step.Accepted);
         else
-            ShowStage(Stage.Capturing, T(step.Hint), step.Accepted);
+            ShowStage(Stage.Capturing, T(step.Hint), step.Accepted, step.Expected);
     }
 
     private void ShowResult()
