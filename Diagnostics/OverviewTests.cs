@@ -16,6 +16,30 @@ internal static class OverviewTests
         Check("Biometric policy source", HelloSettings.Policy(1, 2, false).Managed &&
             !HelloSettings.Policy(0, 3, true).Managed && HelloSettings.Policy(0, 0, false).Value == "—" &&
             HelloSettings.Policy(1, 1, true).Key == "Allowed");
+        Check("Refresh uses a system icon with an accessible label", window.RefreshIcon.Text == "\uE72C" &&
+            window.RefreshIcon.FontFamily.Source.Contains("Segoe Fluent Icons") &&
+            System.Windows.Automation.AutomationProperties.GetName(window.RefreshButton) == vm.RefreshText);
+        var content = (FrameworkElement)window.Content;
+        foreach (var width in new[] { 764, 1324 })
+        {
+            var size = new Size(width, 493);
+            var origin = new Point(204 + Math.Max(0, width - 1028) / 2.0, 16);
+            foreach (var (page, title) in new[]
+            {
+                ("Overview", window.OverviewTitle), ("Fingers", window.Fingers.PageTitle),
+                ("Reset", window.MaintenanceTitle), ("Log", window.LogTitle), ("Settings", window.SettingsTitle)
+            })
+            {
+                vm.ActivePage = page;
+                Bind();
+                content.InvalidateMeasure();
+                content.Measure(size);
+                content.Arrange(new Rect(size));
+                content.UpdateLayout();
+                var actual = title.TranslatePoint(new Point(), content);
+                Check($"{page} heading at width {width} ({actual}, {title.ActualHeight})", title.ActualHeight >= 32 && (actual - origin).Length < 0.1);
+            }
+        }
         vm.IsOverviewPage = true;
         Bind();
         Check("No reader card without a device", window.ScannerPanel.Visibility == Visibility.Collapsed);

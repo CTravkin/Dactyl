@@ -5,7 +5,7 @@
     Width="480" SizeToContent="Height" ResizeMode="NoResize" Title="{DynamicResource Loc.EnrollmentTitle}"
     WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}"
     Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
-    <StackPanel Margin="22,16,22,20">
+    <StackPanel Margin="{StaticResource DialogInset}">
         <DockPanel>
             <TextBlock Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}"/>
             <TextBlock x:Name="Account" Style="{StaticResource Value}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
@@ -13,13 +13,13 @@
         <local:HandMap x:Name="Hands" MaxWidth="404"/>
         <ComboBox x:Name="Picker" Style="{StaticResource Picker}" SelectionChanged="OnPick"
                   AutomationProperties.Name="{DynamicResource Loc.PickFinger}" Foreground="{DynamicResource TextPrimaryBrush}"/>
-        <ProgressBar x:Name="Meter" Height="3" BorderThickness="0" Margin="0,14,0,8" Visibility="Hidden"
+        <ProgressBar x:Name="Meter" Height="3" BorderThickness="0" Margin="0,12,0,8" Visibility="Hidden"
                      Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource SurfaceAltBrush}"/>
         <TextBlock x:Name="Hint" MinHeight="42" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                    Foreground="{DynamicResource TextSecondaryBrush}"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="Secondary" Click="OnSecondary" MinWidth="96" Style="{StaticResource SecondaryButton}"/>
-            <Button x:Name="Primary" Click="OnPrimary" MinWidth="96" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0"/>
+            <Button x:Name="Primary" Click="OnPrimary" MinWidth="96" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"/>
         </StackPanel>
     </StackPanel>
 </Window>

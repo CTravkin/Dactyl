@@ -78,8 +78,8 @@ public partial class FingerprintPage : UserControl
             card.Remove.Command = _vm.DeleteFingerCommand;
             Cards.Children.Add(new Border
             {
-                Style = (Style)FindResource("Card"), Padding = new Thickness(14, 9, 14, 9),
-                Margin = new Thickness(0, 0, 0, 7), Child = card
+                Style = (Style)FindResource("Card"), Padding = new Thickness(16, 9, 16, 9),
+                Margin = new Thickness(0, hands || Cards.Children.Count > 0 ? 8 : 0, 0, 0), Child = card
             });
         }
         Highlight();

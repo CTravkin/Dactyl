@@ -6,10 +6,10 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}" FocusManager.FocusedElement="{Binding ElementName=Decline}">
-    <StackPanel Margin="22">
+    <StackPanel Margin="{StaticResource DialogInset}">
         <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <local:FingerCard x:Name="PrintCard" Visibility="Collapsed" Margin="0,0,0,10"/>
+                <local:FingerCard x:Name="PrintCard" Visibility="Collapsed" Margin="0,0,0,12"/>
                 <TextBlock x:Name="Reader" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold" />
                 <StackPanel x:Name="Versions" Visibility="Collapsed" Margin="0,12,0,0">
                     <TextBlock x:Name="CurrentVersion" TextWrapping="Wrap" />
@@ -26,10 +26,10 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-            <Button x:Name="Decline" Style="{StaticResource PrimaryButton}" MinWidth="90" Margin="0,0,10,0"
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="Decline" Style="{StaticResource PrimaryButton}" MinWidth="96" Margin="0,0,8,0"
                     Content="{DynamicResource Loc.No}" IsCancel="True" IsDefault="True" />
-            <Button x:Name="Accept" Style="{StaticResource SecondaryButton}" MinWidth="90"
+            <Button x:Name="Accept" Style="{StaticResource SecondaryButton}" MinWidth="96"
                     Content="{DynamicResource Loc.Yes}" Click="OnAccept" />
         </StackPanel>
     </StackPanel>

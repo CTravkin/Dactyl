@@ -62,11 +62,12 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="Padding" Value="16" />
+        <Setter Property="Padding" Value="{DynamicResource CardInset}" />
     </Style>
 
     <!-- Primary Button -->
     <Style x:Key="PrimaryButton" TargetType="Button">
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -96,13 +97,14 @@
 
     <!-- Secondary Button -->
     <Style x:Key="SecondaryButton" TargetType="Button">
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
-        <Setter Property="Padding" Value="13,7" />
+        <Setter Property="Padding" Value="13,6" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
@@ -128,6 +130,7 @@
 
     <!-- Danger Button -->
     <Style x:Key="DangerButton" TargetType="Button">
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -197,6 +200,7 @@
 
     <!-- Segmented Theme Toggle Button -->
     <Style x:Key="ThemeToggleButton" TargetType="RadioButton">
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
