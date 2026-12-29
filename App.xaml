@@ -19,6 +19,26 @@
             <Thickness x:Key="SectionGap">0,0,0,12</Thickness>
             <Thickness x:Key="DescriptionGap">0,4,0,0</Thickness>
             <Thickness x:Key="DialogInset">24,16,24,20</Thickness>
+            <!-- 32 for the title, 4 for the gap, 20 for the subtitle. -->
+            <Style x:Key="PageHeader" TargetType="DockPanel">
+                <Setter Property="Height" Value="56"/>
+                <Setter Property="Margin" Value="{StaticResource SectionGap}"/>
+                <Setter Property="DockPanel.Dock" Value="Top"/>
+            </Style>
+            <Style x:Key="PageActions" TargetType="StackPanel">
+                <Setter Property="Orientation" Value="Horizontal"/>
+                <Setter Property="DockPanel.Dock" Value="Right"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Margin" Value="12,0,0,0"/>
+            </Style>
+            <Style x:Key="PageSubtitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="{DynamicResource BodySize}"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="TextWrapping" Value="NoWrap"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            </Style>
             <Style x:Key="PageHeading" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="{DynamicResource PageSize}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -36,6 +56,9 @@
             <Style x:Key="ActionIcon" TargetType="TextBlock" BasedOn="{StaticResource SystemIcon}">
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="Margin" Value="0,0,8,0"/>
+            </Style>
+            <Style x:Key="SubtitleIcon" TargetType="TextBlock" BasedOn="{StaticResource ActionIcon}">
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             </Style>
             <sys:String x:Key="RefreshGlyph">&#xE72C;</sys:String>
             <Style x:Key="CompactRefresh" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">

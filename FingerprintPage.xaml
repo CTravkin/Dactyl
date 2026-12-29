@@ -39,8 +39,8 @@
             <RowDefinition/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <DockPanel Style="{StaticResource PageHeader}">
+            <StackPanel Style="{StaticResource PageActions}">
                 <Button Style="{StaticResource PrimaryButton}"
                         Command="{Binding EnrollCommand}" AutomationProperties.Name="{DynamicResource Loc.AddPrint}">
                     <StackPanel Orientation="Horizontal">
@@ -53,10 +53,10 @@
             <StackPanel>
                 <TextBlock x:Name="PageTitle" Style="{StaticResource PageHeading}" Text="{DynamicResource Loc.Fingerprints}"/>
                 <ContentControl x:Name="Account" Style="{StaticResource AccountLine}"
-                                Content="{Binding AccountName}" Margin="0,4,12,0"/>
+                                Content="{Binding AccountName}" Margin="{StaticResource DescriptionGap}"/>
             </StackPanel>
         </DockPanel>
-        <DockPanel Grid.Row="1" MinHeight="34" Margin="0,8,0,12">
+        <DockPanel Grid.Row="1" MinHeight="34" Margin="{StaticResource SectionGap}">
             <StackPanel x:Name="ViewSwitcher" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"
                         UseLayoutRounding="True" KeyboardNavigation.DirectionalNavigation="Cycle">
                 <RadioButton x:Name="ListView" Style="{StaticResource ViewOption}" Content="{DynamicResource Loc.ListView}"

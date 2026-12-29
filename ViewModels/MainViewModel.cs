@@ -128,6 +128,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public string ComputerName { get; } = Environment.MachineName;
     public string AccountName { get; }
     private string _readerModel = "—";
     public string ReaderModel { get => _readerModel; private set => SetField(ref _readerModel, value); }

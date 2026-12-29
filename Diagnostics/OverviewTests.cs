@@ -46,11 +46,22 @@ internal static class OverviewTests
                 Check($"{page} refresh at width {width}", refresh.Command == vm.RefreshCommand &&
                     Math.Abs(right.X - (width - 24 - Math.Max(0, width - 1028) / 2.0)) < 0.1 &&
                     System.Windows.Automation.AutomationProperties.GetName(refresh) == vm.RefreshText &&
+                    right.Y == origin.Y + 12 && refresh.ActualHeight == 32 &&
                     (page == "Overview" ? refresh.ActualWidth >= 108 :
-                        refresh.ActualWidth == 32 && refresh.ActualHeight == 32 && (string)refresh.ToolTip == vm.RefreshText));
+                        refresh.ActualWidth == 32 && (string)refresh.ToolTip == vm.RefreshText));
+                if (refresh.Parent is StackPanel actions)
+                {
+                    var buttons = actions.Children.OfType<Button>().ToArray();
+                    Check($"{page} button alignment at width {width}", buttons.All(b =>
+                        b.ActualHeight == 32 && b.TranslatePoint(new Point(), content).Y == right.Y) &&
+                        buttons.Zip(buttons.Skip(1)).All(pair => Math.Abs(pair.Second.TranslatePoint(new Point(), content).X -
+                            pair.First.TranslatePoint(new Point(pair.First.ActualWidth, 0), content).X - 8) < 0.1));
+                }
                 Check($"{page} heading at width {width} ({actual}, {title.ActualHeight})", title.ActualHeight >= 32 && (actual - origin).Length < 0.1);
             }
         }
+        Check("Overview identifies only this computer", window.ComputerSubtitle.Text == Environment.MachineName);
+        Check("Scanner subtitle reflects missing device", window.ReaderSubtitle.Text == T("NoReader"));
         CheckScrolling(window, vm, Check);
         vm.IsOverviewPage = true;
         Bind();
@@ -183,7 +194,7 @@ internal static class OverviewTests
             check($"{page} scrolls below fixed heading", viewport.VerticalOffset > 0 &&
                 title.TranslatePoint(new Point(), content).Y == y &&
                 viewport.TranslatePoint(new Point(), content).Y >= y + title.ActualHeight &&
-                (page != "Overview" || window.RefreshButton.TranslatePoint(new Point(), content).Y == y));
+                (page != "Overview" || window.RefreshButton.TranslatePoint(new Point(), content).Y == y + 12));
             panel.MinHeight = previous;
             viewport.ScrollToTop();
             Layout();
