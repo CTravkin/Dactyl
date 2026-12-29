@@ -37,66 +37,33 @@
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="Margin" Value="0,0,8,0"/>
             </Style>
-            <Style x:Key="ScrollArrow" TargetType="RepeatButton">
-                <Setter Property="Focusable" Value="False"/>
-                <Setter Property="Height" Value="16"/>
-                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="RepeatButton">
-                            <Border Background="Transparent">
-                                <TextBlock Style="{StaticResource SystemIcon}" Text="{TemplateBinding Content}"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter Property="Opacity" Value="0.65"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
             <ControlTemplate x:Key="VerticalBar" TargetType="ScrollBar">
-                <Border x:Name="Rail" Background="Transparent" CornerRadius="8">
-                    <DockPanel>
-                        <RepeatButton x:Name="Up" DockPanel.Dock="Top" Style="{StaticResource ScrollArrow}"
-                                      Content="&#xF090;" Command="ScrollBar.LineUpCommand" Visibility="Hidden"/>
-                        <RepeatButton x:Name="Down" DockPanel.Dock="Bottom" Style="{StaticResource ScrollArrow}"
-                                      Content="&#xF08E;" Command="ScrollBar.LineDownCommand" Visibility="Hidden"/>
-                        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/>
-                            </Track.DecreaseRepeatButton>
-                            <Track.Thumb>
-                                <!-- The entire lane remains draggable, including the transparent margins. -->
-                                <Thumb x:Name="Grip" Padding="7,0" Background="{DynamicResource TextSecondaryBrush}">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
-                                                <Border Background="{TemplateBinding Background}" CornerRadius="3"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/>
-                            </Track.IncreaseRepeatButton>
-                        </Track>
-                    </DockPanel>
-                </Border>
+                <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <!-- Only the centered line is painted. The full thumb width accepts dragging. -->
+                        <Thumb x:Name="Grip" Background="{DynamicResource TextSecondaryBrush}">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <Border Background="Transparent">
+                                        <Border x:Name="Indicator" Width="2" HorizontalAlignment="Center"
+                                                Background="{TemplateBinding Background}" CornerRadius="1"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/>
+                    </Track.IncreaseRepeatButton>
+                </Track>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="Rail" Property="Background" Value="{DynamicResource HoverBrush}"/>
-                        <Setter TargetName="Grip" Property="Padding" Value="5,0"/>
-                        <Setter TargetName="Up" Property="Visibility" Value="Visible"/>
-                        <Setter TargetName="Down" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="Grip" Property="Background" Value="{DynamicResource TextPrimaryBrush}"/>
                     </Trigger>
                     <Trigger SourceName="Grip" Property="IsDragging" Value="True">
-                        <Setter TargetName="Grip" Property="Padding" Value="5,0"/>
                         <Setter TargetName="Grip" Property="Background" Value="{DynamicResource TextPrimaryBrush}"/>
                     </Trigger>
                 </ControlTemplate.Triggers>
@@ -110,16 +77,16 @@
                     </Trigger>
                 </Style.Triggers>
             </Style>
-            <!-- Reserve the scrollbar in the page gutter so the content width stays constant. -->
+            <!-- Center the 16-unit hit area in the 24-unit page gutter without shifting the cards. -->
             <Style x:Key="PageScroll" TargetType="ScrollViewer">
-                <Setter Property="Margin" Value="0,0,-16,0"/>
+                <Setter Property="Margin" Value="0,0,-20,0"/>
                 <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
                 <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ScrollViewer">
                             <Grid Background="Transparent">
-                                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="0,0,16,0"
+                                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="0,0,20,0"
                                                         CanContentScroll="{TemplateBinding CanContentScroll}"
                                                         Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
                                 <ScrollBar x:Name="PART_VerticalScrollBar"

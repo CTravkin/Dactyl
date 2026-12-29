@@ -123,6 +123,17 @@ internal static class OverviewTests
             content.UpdateLayout();
         }
 
+        bool IndicatorAtEdge(ScrollViewer viewport, bool bottom)
+        {
+            var bar = (ScrollBar)viewport.Template.FindName("PART_VerticalScrollBar", viewport);
+            var track = (Track)bar.Template.FindName("PART_Track", bar);
+            var thumb = track.Thumb;
+            var line = (Border)thumb.Template.FindName("Indicator", thumb);
+            var top = line.TranslatePoint(new Point(), viewport).Y;
+            var gap = bottom ? viewport.ActualHeight - top - line.ActualHeight : top;
+            return line.ActualWidth == 2 && thumb.ActualWidth == 16 && line.ActualHeight > 0 && Math.Abs(gap) < 0.01;
+        }
+
         // Force overflow even for short pages and locales without changing the window minimum.
         foreach (var (page, title, viewport) in new[]
         {
@@ -137,9 +148,11 @@ internal static class OverviewTests
             var previous = panel.MinHeight;
             panel.MinHeight = 600;
             Layout();
+            var atTop = IndicatorAtEdge(viewport, bottom: false);
             var y = title.TranslatePoint(new Point(), content).Y;
             viewport.ScrollToBottom();
             Layout();
+            check($"{page} thin indicator reaches both edges", atTop && IndicatorAtEdge(viewport, bottom: true));
             check($"{page} scrolls below fixed heading", viewport.VerticalOffset > 0 &&
                 title.TranslatePoint(new Point(), content).Y == y &&
                 viewport.TranslatePoint(new Point(), content).Y >= y + title.ActualHeight &&
@@ -163,7 +176,7 @@ internal static class OverviewTests
             log.VerticalOffset > 0 && log.ScrollableWidth == 0 && log.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
             window.LogTitle.TranslatePoint(new Point(), content).Y == top && log.ActualHeight <= list.ActualHeight);
         check("Log uses the shared vertical scrollbar", bar.Template == window.FindResource("VerticalBar") &&
-            bar.Visibility == Visibility.Visible && bar.ActualWidth == 16);
+            bar.Visibility == Visibility.Visible && IndicatorAtEdge(log, bottom: true));
         vm.Logs.Remove(entry);
     }
 }
