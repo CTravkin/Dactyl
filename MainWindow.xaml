@@ -33,7 +33,8 @@
                 </Grid>
                 <ComboBox ItemsSource="{Binding DriverOffers}" SelectedItem="{Binding Offer}" DisplayMemberPath="Description"
                           Visibility="{Binding MultipleOffers, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding DriverStatus}" ToolTip="{Binding Offer.Description}"
+                <TextBlock Text="{Binding DriverStatus}" Visibility="{Binding HasDriverStatus, Converter={StaticResource BoolToVis}}"
+                           ToolTip="{Binding Offer.Description}"
                            FontSize="{DynamicResource CaptionSize}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
@@ -263,7 +264,7 @@
                                         </StackPanel>
                                     </Button>
                                     <ContentControl x:Name="DriverPanel" Content="{Binding}" ContentTemplate="{StaticResource DriverActions}"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,16,12" Width="192"/>
+                                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,40,16,12" Width="192"/>
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                                 <Grid>
@@ -293,7 +294,8 @@
             <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
                 <DockPanel Style="{StaticResource PageHeader}">
                     <StackPanel Style="{StaticResource PageActions}">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.Read}" Command="{Binding DeepCheckChipCommand}"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}"
+                                ToolTip="{Binding ReadHint}"/>
                         <Button x:Name="MaintenanceRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
                     <StackPanel>
@@ -308,31 +310,27 @@
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="{StaticResource CardInset}"
                         Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnSensorPanelVisibility">
                     <StackPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,8" Width="34"
-                                    BorderThickness="0" Background="Transparent" Click="ToggleSensorDetails" Margin="8,0,0,0"
-                                    AutomationProperties.Name="{DynamicResource Loc.SensorDetails}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                    Content="&#xE70E;" x:Name="SensorChevron"/>
-                            <Button DockPanel.Dock="Right" Command="{Binding RestartSensorCommand}" Content="{DynamicResource Loc.SoftReset}"
-                                    MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
-                            <DockPanel Margin="0,0,8,0" VerticalAlignment="Center">
-                                <Button Click="ToggleSensorDetails" ToolTip="{DynamicResource Loc.SensorDetails}" Cursor="Hand"
-                                        Content="{Binding SensorName}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                        VerticalAlignment="Center" MaxWidth="230">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="Transparent"><TextBlock Text="{Binding SensorName}" TextWrapping="Wrap"/></Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                                <Border Style="{StaticResource SensorBadge}" CornerRadius="10" Padding="9,2" Margin="12,0,0,0"
-                                        HorizontalAlignment="Left" ToolTip="{DynamicResource Loc.SensorStatusTip}">
-                                    <TextBlock x:Name="ScannerStatus" Text="{Binding SensorText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
-                                               FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-                                </Border>
+                        <Grid>
+                            <ToggleButton x:Name="SensorHeader" Style="{StaticResource DetailsHeader}"
+                                          ToolTip="{DynamicResource Loc.SensorStatusTip}"
+                                          AutomationProperties.Name="{DynamicResource Loc.SensorDetails}"/>
+                            <DockPanel Margin="0,0,42,0">
+                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Command="{Binding RestartSensorCommand}"
+                                        Content="{DynamicResource Loc.SoftReset}"
+                                        MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
+                                <DockPanel Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBlock Text="{Binding SensorName}" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" MaxWidth="230" TextWrapping="Wrap"/>
+                                    <Border Style="{StaticResource SensorBadge}" CornerRadius="10" Padding="9,2" Margin="12,0,0,0"
+                                            HorizontalAlignment="Left">
+                                        <TextBlock x:Name="ScannerStatus" Text="{Binding SensorText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
+                                                   FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                                    </Border>
+                                </DockPanel>
                             </DockPanel>
-                        </DockPanel>
-                        <ScrollViewer x:Name="SensorDetails" Visibility="Collapsed" MaxHeight="225" VerticalScrollBarVisibility="Auto">
+                        </Grid>
+                        <ScrollViewer x:Name="SensorDetails" Visibility="{Binding IsChecked, ElementName=SensorHeader, Converter={StaticResource BoolToVis}}"
+                                      MaxHeight="225" VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="0,8,0,0">
                                 <Border Height="1" Margin="0,4,0,8" Background="{DynamicResource DividerBrush}"/>
                                 <DockPanel Margin="0,2">

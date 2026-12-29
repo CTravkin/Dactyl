@@ -36,13 +36,6 @@ public partial class FingerprintPage : UserControl
         };
     }
 
-    private void ToggleDetails(object sender, RoutedEventArgs e)
-    {
-        bool open = Details.Visibility == Visibility.Collapsed;
-        Details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        Chevron.Content = open ? "\uE70D" : "\uE70E";
-    }
-
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)

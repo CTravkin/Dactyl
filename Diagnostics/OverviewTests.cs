@@ -67,8 +67,19 @@ internal static class OverviewTests
         Check("Shared driver template", window.DriverPanel.ContentTemplate == window.ScannerDriverPanel.ContentTemplate);
         Check("Driver commands", driverButtons.Select(b => b.GetBindingExpression(Button.CommandProperty)?.ParentBinding.Path.Path)
             .SequenceEqual(new[] { nameof(vm.CheckDriversCommand), nameof(vm.InstallDriverCommand) }));
+        foreach (var (header, details) in new[] { (window.SensorHeader, window.SensorDetails),
+                     (window.Fingers.ServiceHeader, window.Fingers.Details) })
+        {
+            Check($"{header.Name} starts collapsed", details.Visibility == Visibility.Collapsed);
+            header.IsChecked = true;
+            Bind();
+            Check($"{header.Name} expands", details.Visibility == Visibility.Visible);
+            header.IsChecked = false;
+            Bind();
+            Check($"{header.Name} collapses", details.Visibility == Visibility.Collapsed);
+        }
         Check("Scanner actions need a reader", !vm.TouchCommand.CanExecute(null) &&
-            !vm.ResetOwnershipCommand.CanExecute(null) && !vm.DeepCheckChipCommand.CanExecute(null));
+            !vm.ResetOwnershipCommand.CanExecute(null) && !vm.ReadScannerCommand.CanExecute(null));
         Check("Scanner without WinBio details", vm.SampleCount == "—" && vm.SampleHint == null && vm.BuiltInStorage == "—");
         var unit = new WinBioNative.WINBIO_UNIT_SCHEMA { SensorSubType = 2, Capabilities = 0x46 };
         vm.SetSensorInfo(unit, EnrollmentGuide.Create(9, 4, 2, 1, 1, 1));
@@ -150,26 +161,34 @@ internal static class OverviewTests
         vm.DismissCommand.Execute(null);
 
         var device = new BiometricDeviceInfo { DisplayName = "Another reader", DriverVersion = "1.0" };
-        var reset = ConfirmationDialog.MaintenanceDialog(device, "ResetOwner");
+        var reader = new BiometricDeviceInfo { DisplayName = "Test reader", InstanceId = "instance", DevicePath = "path",
+            SupportsSyna123Ioctls = true, DriverVersion = "1.0" };
+        Check("Counter availability excludes unsupported devices and standard users",
+            MainViewModel.CanReadStorage(reader, true) && !MainViewModel.CanReadStorage(reader, false) &&
+            !MainViewModel.CanReadStorage(device, true) && !MainViewModel.CanReadStorage(null, true));
+        var reset = ConfirmationDialog.MaintenanceDialog(reader, "ResetOwner");
+        Check("Reset shows only the device name", reset.Reader.Text == reader.DisplayName &&
+            reset.ReaderLine.Children[0] is TextBlock icon && icon.Text == "\uE928" && reset.Prompt.Text == T("OwnerPrompt"));
         Check("Reset starts blocked", reset.ResetPanel.Visibility == Visibility.Visible &&
             reset.Decline.IsDefault && !reset.Accept.IsEnabled);
-        foreach (var text in new[] { "reset", "RESET ", "RESET", "" })
+        foreach (var text in new[] { "reset", "Reset", "rEsEt", "RESET ", " RESET", "RESET", "RESE", "" })
         {
             reset.ResetToken.Text = text;
-            Check($"Reset token [{text}]", reset.Accept.IsEnabled == (text == "RESET"));
+            Check($"Reset token [{text}]", reset.Accept.IsEnabled == (text is "RESET" or "reset" or "Reset" or "rEsEt"));
         }
         reset.Close();
         foreach (string action in new[] { "Read", "Clear" })
         {
-            var confirmation = ConfirmationDialog.MaintenanceDialog(device, action);
+            var confirmation = ConfirmationDialog.MaintenanceDialog(reader, action);
             Check($"Separate {action} confirmation", confirmation.Decline.IsDefault &&
                 confirmation.ResetPanel.Visibility == Visibility.Collapsed && confirmation.Accept.IsEnabled &&
-                confirmation.Accept.Content.ToString() == T(action));
+                confirmation.Accept.Content.ToString() == T(action) && confirmation.Reader.Text == reader.DisplayName &&
+                confirmation.Prompt.Text == T(action == "Read" ? "ReadPrompt" : "ErasePrompt"));
             confirmation.Close();
         }
         var restart = ConfirmationDialog.RestartDialog(null);
         Check("No technical service heading", restart.Title == T("RestartService") &&
-            restart.Reader.Visibility == Visibility.Collapsed && restart.Decline.IsDefault);
+            restart.ReaderLine.Visibility == Visibility.Collapsed && restart.Decline.IsDefault);
         restart.Close();
         var sensor = ConfirmationDialog.RestartDialog(device);
         Check("Reader from selected device", sensor.Reader.Text == device.DisplayName);

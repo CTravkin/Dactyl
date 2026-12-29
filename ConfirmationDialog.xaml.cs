@@ -6,16 +6,12 @@ namespace BioKeyReset;
 
 public partial class ConfirmationDialog : Window
 {
-    internal ConfirmationDialog(BiometricDeviceInfo device, string title, string message)
-        : this($"{device.DisplayName}\n{device.InstanceId}\n{T("Driver")} {device.DriverVersion}", title, message)
-    {
-    }
-
-    internal ConfirmationDialog(string subject, string title, string message)
+    internal ConfirmationDialog(BiometricDeviceInfo? device, string title, string message)
     {
         InitializeComponent();
         Title = title;
-        Reader.Text = subject;
+        if (device == null) ReaderLine.Visibility = Visibility.Collapsed;
+        else Reader.Text = device.DisplayName;
         Prompt.Text = message;
     }
 
@@ -31,9 +27,8 @@ public partial class ConfirmationDialog : Window
 
     internal static ConfirmationDialog DeleteDialog(EnrolledFingerItem item, string account, bool replace = false)
     {
-        var dialog = new ConfirmationDialog(string.Empty, T(replace ? "DeleteToReplace" : "DeleteFinger"),
+        var dialog = new ConfirmationDialog(null, T(replace ? "DeleteToReplace" : "DeleteFinger"),
             T(replace ? "ReplaceWarning" : "DeleteWarning"));
-        dialog.Reader.Visibility = Visibility.Collapsed;
         dialog.Account.Content = account;
         dialog.Account.Visibility = Visibility.Visible;
         dialog.PrintCard.DataContext = item;
@@ -46,13 +41,9 @@ public partial class ConfirmationDialog : Window
     internal static ConfirmationDialog RestartDialog(BiometricDeviceInfo? device)
     {
         bool service = device == null;
-        var dialog = new ConfirmationDialog(device?.DisplayName ?? "",
+        var dialog = new ConfirmationDialog(device,
             T(service ? "RestartService" : "SoftTitle"), T(service ? "ServicePrompt" : "RestartPrompt"));
-        if (service)
-        {
-            dialog.Reader.Visibility = Visibility.Collapsed;
-            dialog.Warning.Margin = new Thickness(0);
-        }
+        if (service) dialog.Warning.Margin = new Thickness(0);
         dialog.SetAction("ServiceRestart");
         return dialog;
     }
@@ -61,7 +52,7 @@ public partial class ConfirmationDialog : Window
 
     internal static ConfirmationDialog InstallDialog(BiometricDeviceInfo device, DriverOffer offer)
     {
-        var dialog = new ConfirmationDialog(device.DisplayName, T("InstallDriver"), T("InstallPrompt"));
+        var dialog = new ConfirmationDialog(device, T("InstallDriver"), T("InstallPrompt"));
         dialog.SetAction("Install");
         dialog.Versions.Visibility = Visibility.Visible;
         dialog.CurrentVersion.Text = F("CurrentVersion", device.DriverLabel);
@@ -89,9 +80,9 @@ public partial class ConfirmationDialog : Window
     {
         var (title, prompt) = action switch
         {
-            "Read" => ("ReadStorage", $"{T("ServiceNotice")}\n\n{T("ReadPrompt")}"),
-            "Clear" => ("EraseTitle", $"{T("ErasePrompt")}\n\n{T("ServiceNotice")}\n{T("VendorNotice")}"),
-            "ResetOwner" => ("OwnershipTitle", $"{T("OwnerPrompt")}\n\n{T("OwnershipDetail")}\n\n{T("ServiceNotice")}\n{T("VendorNotice")}"),
+            "Read" => ("ReadStorage", T("ReadPrompt")),
+            "Clear" => ("EraseTitle", T("ErasePrompt")),
+            "ResetOwner" => ("OwnershipTitle", T("OwnerPrompt")),
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
         var dialog = new ConfirmationDialog(device, T(title), prompt);
@@ -108,7 +99,7 @@ public partial class ConfirmationDialog : Window
     internal static bool Maintenance(BiometricDeviceInfo device, string action) =>
         MaintenanceDialog(device, action).Confirm();
 
-    private bool CanConfirm => ResetPanel.Visibility != Visibility.Visible || ResetToken.Text == "RESET";
+    private bool CanConfirm => ResetPanel.Visibility != Visibility.Visible || ResetToken.Text.Equals("RESET", StringComparison.OrdinalIgnoreCase);
     private void OnTokenChanged(object sender, RoutedEventArgs e) => Accept.IsEnabled = CanConfirm;
     private void OnAccept(object sender, RoutedEventArgs e)
     {

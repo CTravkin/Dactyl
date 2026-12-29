@@ -67,17 +67,11 @@ public partial class MainWindow : Window
 
     private void OnSensorPanelVisibility(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is false) SetSensorDetails(false);
-    }
-
-    private void ToggleSensorDetails(object sender, RoutedEventArgs e) =>
-        SetSensorDetails(SensorDetails.Visibility != Visibility.Visible);
-
-    private void SetSensorDetails(bool expanded)
-    {
-        SensorDetails.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        SensorChevron.Content = expanded ? "\uE70D" : "\uE70E";
-        if (expanded) SensorDetails.ScrollToTop();
+        if (e.NewValue is false)
+        {
+            SensorHeader.IsChecked = false;
+            SensorDetails.ScrollToTop();
+        }
     }
 
     private bool IsInView(MainViewModel.Area area)

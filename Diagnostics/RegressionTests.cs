@@ -316,7 +316,7 @@ internal static class RegressionTests
             var item = new EnrolledFingerItem { SubFactor = 6 };
             var confirm = ConfirmationDialog.DeleteDialog(item, identity.Name);
             test($"{theme} deletion account", confirm.Account.Style == account.Style && (string)confirm.Account.Content == identity.Name &&
-                confirm.Account.Visibility == Visibility.Visible && confirm.Reader.Visibility == Visibility.Collapsed &&
+                confirm.Account.Visibility == Visibility.Visible && confirm.ReaderLine.Visibility == Visibility.Collapsed &&
                 confirm.PrintCard.DataContext == item && confirm.Decline.IsDefault && !confirm.Accept.IsDefault);
             confirm.Close();
             test($"{theme} preselected finger", wizard.Picker.SelectedIndex == 2 &&

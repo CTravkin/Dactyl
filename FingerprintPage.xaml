@@ -78,18 +78,19 @@
         </ScrollViewer>
         <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="{StaticResource CardInset}">
             <StackPanel>
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,8" Width="34"
-                            BorderThickness="0" Background="Transparent" Click="ToggleDetails" Margin="8,0,0,0"
-                            AutomationProperties.Name="{DynamicResource Loc.Service}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                            Content="&#xE70E;" x:Name="Chevron"/>
-                    <Button DockPanel.Dock="Right" Command="{Binding ServiceCommand}" Content="{Binding ServiceActionText}"
-                            Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
-                            MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
-                    <Grid Margin="0,0,8,0">
-                        <DockPanel VerticalAlignment="Center">
-                            <TextBlock VerticalAlignment="Center" Text="{DynamicResource Loc.ServiceShort}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}"/>
-                            <Border CornerRadius="10" Padding="9,2" Margin="12,0,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
+                <Grid>
+                    <ToggleButton x:Name="ServiceHeader" Style="{StaticResource DetailsHeader}"
+                                  ToolTip="{Binding ServiceHint}"
+                                  AutomationProperties.Name="{DynamicResource Loc.Service}"/>
+                    <DockPanel Margin="0,0,42,0">
+                        <Button DockPanel.Dock="Right" x:Name="ServiceAction" Command="{Binding ServiceCommand}"
+                                Content="{Binding ServiceActionText}"
+                                Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
+                                MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
+                        <DockPanel Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock Text="{DynamicResource Loc.ServiceShort}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" MaxWidth="230" TextWrapping="Wrap"/>
+                            <Border CornerRadius="10" Padding="9,2" Margin="12,0,0,0" HorizontalAlignment="Left">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
@@ -110,15 +111,10 @@
                                            FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
                             </Border>
                         </DockPanel>
-                        <Button Click="ToggleDetails" ToolTip="{DynamicResource Loc.Service}"
-                                AutomationProperties.Name="{DynamicResource Loc.ServiceShort}" Cursor="Hand">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button"><Border Background="Transparent"/></ControlTemplate>
-                            </Button.Template>
-                        </Button>
-                    </Grid>
-                </DockPanel>
-                <ScrollViewer x:Name="Details" Visibility="Collapsed" MaxHeight="250" VerticalScrollBarVisibility="Auto">
+                    </DockPanel>
+                </Grid>
+                <ScrollViewer x:Name="Details" Visibility="{Binding IsChecked, ElementName=ServiceHeader, Converter={StaticResource BoolToVis}}"
+                              MaxHeight="250" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,8,0,0">
                         <DockPanel Margin="0,2">
                             <TextBlock Width="226" Foreground="{DynamicResource TextSecondaryBrush}" Text="{DynamicResource Loc.Rights}"/>

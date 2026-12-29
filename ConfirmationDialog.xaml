@@ -17,7 +17,10 @@
                     </ContentControl.ContentTemplate>
                 </ContentControl>
                 <local:FingerCard x:Name="PrintCard" Visibility="Collapsed"/>
-                <TextBlock x:Name="Reader" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold" />
+                <DockPanel x:Name="ReaderLine" MinHeight="20">
+                    <TextBlock Text="&#xE928;" Style="{StaticResource SubtitleIcon}"/>
+                    <TextBlock x:Name="Reader" Style="{StaticResource Value}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap"/>
+                </DockPanel>
                 <StackPanel x:Name="Versions" Visibility="Collapsed" Margin="0,12,0,0">
                     <TextBlock x:Name="CurrentVersion" TextWrapping="Wrap" />
                     <TextBlock x:Name="NextVersion" TextWrapping="Wrap" Margin="0,4,0,0" />

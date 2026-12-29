@@ -161,6 +161,32 @@
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                 <Setter Property="Margin" Value="0,2" />
             </Style>
+            <Style x:Key="DetailsHeader" TargetType="ToggleButton">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="MinHeight" Value="56"/>
+                <Setter Property="Margin" Value="-16,-12"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border Background="Transparent" CornerRadius="8" x:Name="Surface">
+                                <TextBlock x:Name="Arrow" Text="&#xE70E;" Style="{StaticResource SystemIcon}" Margin="0,0,27,0"
+                                           HorizontalAlignment="Right" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="AccountLine" TargetType="ContentControl">
                 <Setter Property="Focusable" Value="False"/>
                 <Setter Property="MinHeight" Value="20"/>

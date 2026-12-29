@@ -49,6 +49,7 @@ public sealed partial class MainViewModel
             nameof(Indicator), nameof(SampleCount), nameof(SampleHint) }) OnPropertyChanged(field);
     }
 
+    public string ReadHint => T(CanReadStorage(SelectedDevice, IsAdmin) ? "ReadHint" : "ReadDetails");
     public string LastRead => _readAt?.ToString("HH:mm:ss") ?? "—";
     public string StorageHint => _chip switch
     {

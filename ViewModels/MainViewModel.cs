@@ -185,6 +185,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(UnitLabel));
                 OnPropertyChanged(nameof(FirmwareLabel));
                 OnPropertyChanged(nameof(StorageHint));
+                OnPropertyChanged(nameof(ReadHint));
                 OnPropertyChanged(nameof(SupportsSyna123));
                 RefreshSensorStatus();
                 if (!RestartingSensor || value == null) SetNotice(Area.Sensor, null);
@@ -324,7 +325,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public ICommand ServiceCommand { get; }
     public ICommand RefreshCommand { get; }
-    public ICommand DeepCheckChipCommand { get; }
+    public ICommand ReadScannerCommand { get; }
     public ICommand EraseDatabaseCommand { get; }
     public ICommand RestartSensorCommand { get; }
     public ICommand ResetOwnershipCommand { get; }
@@ -358,7 +359,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
             _ => _touchTest != null || IsIdle && IsResetPage && SelectedDevice?.WinBioUnitId != null);
-        DeepCheckChipCommand = DeviceCommand("ReadStorage", QueryChipCountAsync, () => CanUseVendor);
+        ReadScannerCommand = DeviceCommand("ReadStorage", ReadScannerAsync, () => IsIdle && HasDevice);
         EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
         {
@@ -393,7 +394,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public bool IsIdle => !IsBusy;
     private bool CanUseDevice => IsIdle && IsAdmin && SelectedDevice is { InstanceId.Length: > 0, DevicePath.Length: > 0 };
-    private bool CanUseVendor => CanUseDevice && SupportsSyna123;
+    private bool CanUseVendor => IsIdle && CanReadStorage(SelectedDevice, IsAdmin);
+
+    internal static bool CanReadStorage(BiometricDeviceInfo? device, bool elevated) =>
+        elevated && device is { SupportsSyna123Ioctls: true, InstanceId.Length: > 0, DevicePath.Length: > 0 };
     public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0;
 
     private ICommand DeviceCommand(string titleKey, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
@@ -568,11 +572,26 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task QueryChipCountAsync(BiometricDeviceInfo device)
+    private async Task ReadScannerAsync(BiometricDeviceInfo device)
     {
+        // Standard device and WinBio details do not require the vendor counter.
+        if (!CanReadStorage(device, IsAdmin))
+        {
+            await RefreshAsync();
+            return;
+        }
         if (!ConfirmationDialog.Maintenance(device, "Read")) return;
         ClearChip();
-        var chip = await Task.Run(() => _ioctl.GetAllRecordsCount(device));
+        ChipCountResult chip;
+        try
+        {
+            chip = await Task.Run(() => _ioctl.GetAllRecordsCount(device));
+        }
+        catch (InvalidOperationException ex) when (!ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
+        {
+            // Keep the count unknown, but still rediscover the same device and refresh its sensor data.
+            chip = new ChipCountResult { ErrorMessage = ex.Message };
+        }
         await RefreshAndDisplayCountAsync(device, chip);
     }
 
