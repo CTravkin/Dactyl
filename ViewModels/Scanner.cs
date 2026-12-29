@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
 {
     // WinBio reports these capabilities for the selected unit, independent of vendor IOCTL support.
     [Flags]
-    private enum Capability : uint { Matching = 2, Database = 4, Processing = 8, Encryption = 16, Indicator = 64 }
+    private enum Capability : uint { Matching = 2, Database = 4, Processing = 8, Encryption = 16, Indicator = WbdiSensor.IndicatorCapability }
 
     private Capability? _capabilities;
     private uint _sensorType;
@@ -56,6 +56,39 @@ public sealed partial class MainViewModel
         { ReportedCount: null } => T("CountUnconfirmed"),
         _ => HasDevice && !SupportsSyna123 ? T("ITOnly") : ""
     };
+
+    private WbdiReading? _reading;
+    public string? WbdiVersion => _reading?.Version;
+    public bool HasWbdi => WbdiVersion != null;
+    public bool IndicatorKnown => _reading?.Enabled != null;
+    public bool IndicatorEnabled => _reading?.Enabled == true;
+    public string IndicatorState => IndicatorKnown ? T(IndicatorEnabled ? "IndicatorOn" : "IndicatorOff") : "";
+    public ICommand IndicatorCommand { get; }
+    private bool IndicatorReadFailed => _reading is { Enabled: null } &&
+        (_reading.SupportsIndicator ?? _capabilities?.HasFlag(Capability.Indicator)) == true;
+
+    internal void SetReading(WbdiReading? reading)
+    {
+        _reading = reading;
+        foreach (var field in new[] { nameof(WbdiVersion), nameof(HasWbdi), nameof(IndicatorKnown),
+            nameof(IndicatorEnabled), nameof(IndicatorState) }) OnPropertyChanged(field);
+        if (HasWbdi) LogChange("wbdi", $"WBDI: {WbdiVersion}", LogLevel.Debug);
+        if (IndicatorKnown && _operation != Area.Indicator) Log(LogLevel.Info, $"{T("Indicator")}: {IndicatorState}");
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task ChangeIndicatorAsync(BiometricDeviceInfo device, bool enabled)
+    {
+        var reading = await Task.Run(() =>
+        {
+            var result = _ioctl.SetIndicator(device, enabled);
+            DeviceDiscoveryService.RequirePresent(device);
+            return result;
+        });
+        SetReading(reading);
+        if (reading.Enabled != enabled) ShowWarningKey("IndicatorFailed");
+        else Result(LogLevel.Success, $"{T("Indicator")}: {IndicatorState}");
+    }
 
     public ICommand TouchCommand { get; }
     public string TouchAction => T(_touchTest == null ? "TestButton" : "Cancel");

@@ -289,7 +289,7 @@
             <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
                 <DockPanel Style="{StaticResource PageHeader}">
                     <StackPanel Style="{StaticResource PageActions}">
-                        <Button Style="{StaticResource PrimaryButton}" Visibility="{Binding Features.HasCounter, Converter={StaticResource BoolToVis}}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
+                        <Button x:Name="ReadScannerButton" Style="{StaticResource PrimaryButton}" Visibility="{Binding Features.CanRead, Converter={StaticResource BoolToVis}}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
                                 ToolTip="{DynamicResource Loc.ReadHint}"/>
                         <Button x:Name="MaintenanceRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
@@ -352,9 +352,9 @@
                                     <TextBlock Width="226" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.Encryption}"/>
                                     <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding Encryption}"/>
                                 </DockPanel>
-                                <DockPanel Margin="0,2">
-                                    <TextBlock Width="226" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.Indicator}"/>
-                                    <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding Indicator}"/>
+                                <DockPanel Visibility="{Binding HasWbdi, Converter={StaticResource BoolToVis}}" Margin="0,2">
+                                    <TextBlock Width="226" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.WbdiVersion}"/>
+                                    <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding WbdiVersion}"/>
                                 </DockPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -412,6 +412,37 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </StackPanel>
+                            </Border>
+                            <Border x:Name="IndicatorRow" Style="{StaticResource Card}" Padding="{StaticResource CardInset}"
+                                    Margin="{StaticResource SectionGap}" Visibility="{Binding Features.HasIndicator, Converter={StaticResource BoolToVis}}">
+                                <DockPanel>
+                                    <Grid DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <Button x:Name="IndicatorRead" Content="{DynamicResource Loc.Read}" MinWidth="110"
+                                                ToolTip="{DynamicResource Loc.ReadHint}" Command="{Binding ReadIndicatorCommand}"
+                                                local:ButtonProgress.IsActive="{Binding ReadingIndicator}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IndicatorKnown}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <local:IndicatorSwitch x:Name="LightSwitch" Style="{StaticResource IndicatorStyle}"
+                                            Visibility="{Binding IndicatorKnown, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding IndicatorCommand}" IsChecked="{Binding IndicatorEnabled, Mode=OneWay}"
+                                            Content="{Binding IndicatorState}" ToolTip="{DynamicResource Loc.IndicatorTip}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Indicator}"
+                                            AutomationProperties.HelpText="{DynamicResource Loc.IndicatorTip}"/>
+                                    </Grid>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Loc.Indicator}" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Loc.IndicatorHint}" TextWrapping="Wrap" Margin="{StaticResource DescriptionGap}"
+                                                   FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
                             <Border x:Name="DriverCard" Visibility="{Binding Features.HasDriverData, Converter={StaticResource BoolToVis}}" Style="{StaticResource Card}" Padding="{StaticResource CardInset}" Margin="{StaticResource SectionGap}">
                                 <DockPanel>

@@ -21,12 +21,13 @@ public sealed partial class MainViewModel
     public string EssHint => _hello.Ess.Hint("EssTip") + Environment.NewLine + T("EssSupport") + " — " + EssSupport;
     public string ServiceStartup => _hello.Startup == null ? "—" : T(_hello.Startup);
 
-    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello, Touch, Read, Erase, ResetOwner }
+    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello, Touch, Read, ReadIndicator, Indicator, Erase, ResetOwner }
     internal Func<Area, bool>? InView { get; set; }
     private Area _operation;
     private string? _serviceMessage, _sensorMessage;
     private int _serviceRevision, _sensorRevision, _toastRevision;
     private bool _serviceError, _sensorError;
+    public bool ReadingIndicator => _operation == Area.ReadIndicator;
     public bool ReadingScanner => _operation == Area.Read;
     public bool ErasingDatabase => _operation == Area.Erase;
     public bool ResettingOwner => _operation == Area.ResetOwner;
@@ -141,7 +142,7 @@ public sealed partial class MainViewModel
     private void OperationChanged()
     {
         DriverChanged();
-        foreach (string name in new[] { nameof(ReadingScanner), nameof(ErasingDatabase), nameof(ResettingOwner),
+        foreach (string name in new[] { nameof(ReadingScanner), nameof(ReadingIndicator), nameof(ErasingDatabase), nameof(ResettingOwner),
             nameof(TestingTouch), nameof(Refreshing), nameof(RefreshText),
             nameof(ManagingService), nameof(RestartingSensor) }) OnPropertyChanged(name);
     }
@@ -166,7 +167,7 @@ public sealed partial class MainViewModel
 
     private void OverviewFailure(Area area, Exception ex)
     {
-        if (ex is WinBioFailure && area is Area.Refresh or Area.Sensor or Area.Read) ObserveWinBio(false);
+        if (ex is WinBioFailure && area is Area.Refresh or Area.Sensor or Area.Read or Area.ReadIndicator) ObserveWinBio(false);
         var operation = _operationName ?? T(area == Area.Delete ? "DeleteFinger" : area == Area.Refresh ? "Refresh" : "Error");
         Result(LogLevel.Error, $"{operation}: {Journal.Error(ex)}");
         if (ex.Message == T("ReaderChanged") || ex.Message.StartsWith(T("Disconnected"), StringComparison.Ordinal))
@@ -195,7 +196,8 @@ public sealed partial class MainViewModel
             Feedback(area, key, true);
             return;
         }
-        Toast(ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal) ? "RestoreFailed" : "ActionFailed");
+        Toast(ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal) ? "RestoreFailed" :
+            area == Area.Indicator ? "IndicatorFailed" : "ActionFailed");
     }
 
     private bool _helloError;

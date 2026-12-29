@@ -44,11 +44,21 @@ public sealed class SynapticsIoctlService
             throw new InvalidOperationException(T("ITOnly"));
     }
 
-    public ChipCountResult GetAllRecordsCount(BiometricDeviceInfo device)
+    internal (WbdiReading Sensor, ChipCountResult? Count) ReadScanner(BiometricDeviceInfo device, bool counter)
     {
-        RequireVendorDevice(device);
-        return ExecuteExclusive(device, handle => QueryAllRecordsCountOnHandle(handle, device));
+        if (counter)
+        {
+            RequireVendorDevice(device);
+            if (!SynapticsIoctls.KnownCounter(device.VidPid, device.DriverVersion))
+                throw new InvalidOperationException(T("CountUnconfirmed"));
+        }
+        return ExecuteExclusive(device, handle => (
+            new WbdiSensor(handle, _log).Read(),
+            counter ? QueryAllRecordsCountOnHandle(handle, device) : null));
     }
+
+    internal WbdiReading SetIndicator(BiometricDeviceInfo device, bool enabled) =>
+        ExecuteExclusive(device, handle => new WbdiSensor(handle, _log).SetIndicator(enabled));
 
     private ChipCountResult QueryAllRecordsCountOnHandle(IntPtr handle, BiometricDeviceInfo device)
     {
@@ -123,7 +133,7 @@ public sealed class SynapticsIoctlService
 
     internal unsafe interface IDeviceIo
     {
-        bool Start(IntPtr device, uint code, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request);
+        bool Start(IntPtr device, uint code, byte* input, uint inputSize, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request);
         uint Wait(IntPtr signal, uint timeout);
         void Cancel(IntPtr device, ref NativeOverlapped request);
         bool Complete(IntPtr device, ref NativeOverlapped request, out uint bytes, bool wait);
@@ -131,15 +141,15 @@ public sealed class SynapticsIoctlService
 
     private sealed unsafe class DeviceIo : IDeviceIo
     {
-        public bool Start(IntPtr device, uint code, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request)
-            => Kernel32Native.DeviceIoControl(device, code, null, 0, buffer, size, out bytes, ref request);
+        public bool Start(IntPtr device, uint code, byte* input, uint inputSize, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request)
+            => Kernel32Native.DeviceIoControl(device, code, input, inputSize, buffer, size, out bytes, ref request);
         public uint Wait(IntPtr signal, uint timeout) => Kernel32Native.WaitForSingleObject(signal, timeout);
         public void Cancel(IntPtr device, ref NativeOverlapped request) => Kernel32Native.CancelIoEx(device, ref request);
         public bool Complete(IntPtr device, ref NativeOverlapped request, out uint bytes, bool wait)
             => Kernel32Native.GetOverlappedResult(device, ref request, out bytes, wait);
     }
 
-    internal static unsafe IoctlResult SendIoctl(IntPtr device, uint code, int size, uint timeout, IDeviceIo? io = null)
+    internal static unsafe IoctlResult SendIoctl(IntPtr device, uint code, int size, uint timeout, IDeviceIo? io = null, byte[]? input = null)
     {
         io ??= new DeviceIo();
         var output = new byte[size];
@@ -150,9 +160,10 @@ public sealed class SynapticsIoctlService
         try
         {
             var request = new NativeOverlapped { EventHandle = signal };
+            fixed (byte* payload = input)
             fixed (byte* buffer = output)
             {
-                if (!io.Start(device, code, buffer, (uint)size, out uint bytes, ref request))
+                if (!io.Start(device, code, payload, (uint)(input?.Length ?? 0), buffer, (uint)size, out uint bytes, ref request))
                 {
                     int error = Marshal.GetLastWin32Error();
                     if (error != Kernel32Native.ERROR_IO_PENDING)

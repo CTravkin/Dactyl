@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
         }
         _observedReader = instance;
         foreach (var key in new[] { "reader", "driver", "pnp", "unit", "maker", "model", "kind", "storage",
-                     "processing", "matching", "encryption", "indicator", "guide", "count" })
+                     "processing", "matching", "encryption", "indicator", "wbdi", "guide", "count" })
             _logged.Remove(key);
         if (instance != null) Log(LogLevel.Info, T("LogConnected"));
     }

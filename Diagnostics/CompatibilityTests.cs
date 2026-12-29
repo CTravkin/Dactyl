@@ -20,10 +20,11 @@ internal static class CompatibilityTests
         };
         static FeatureAvailability State(BiometricDeviceInfo? device, bool admin = true, bool listed = true,
             bool disabled = false, bool serviceOff = false, bool oldWindows = false, byte[]? slots = null,
-            ChipCountResult? reply = null, DriverOffer? offer = null) =>
+            ChipCountResult? reply = null, DriverOffer? offer = null, bool indicator = false,
+            WbdiReading? reading = null) =>
             new(device, admin, !oldWindows, true, serviceOff, disabled, listed,
                 (slots ?? []).Select(slot => new EnrolledFingerItem { UnitId = 3, IsCurrentUser = true, SubFactor = slot }),
-                true, reply, offer);
+                true, reply, offer, indicator: indicator, reading: reading);
         static string? Reason(FeatureAvailability f, string key) => f.Rows.Single(row => row.Name == T(key)).Reason;
         void Apply(FeatureAvailability f)
         {
@@ -81,7 +82,32 @@ internal static class CompatibilityTests
         Check("standard reader hides only vendor controls", vm.IsFingersPage &&
             window.MaintenanceActions.Visibility == Visibility.Collapsed && window.MemoryCount.Visibility == Visibility.Collapsed &&
             window.MemoryCard.Visibility == Visibility.Visible);
+        Check("no indicator without capability", !basic.HasIndicator && basic.CanRead);
+        var light = State(generic, indicator: true);
+        Apply(light);
+        Check("WBDI independent of vendor protocol", light.HasIndicator && !light.Direct && !light.HasCounter &&
+            window.ReadScannerButton.Visibility == Visibility.Visible && window.IndicatorRow.Visibility == Visibility.Visible &&
+            window.IndicatorRead.Visibility == Visibility.Visible && window.LightSwitch.Visibility == Visibility.Collapsed);
+        Check("WBDI unavailable without rights", State(generic, admin: false, indicator: true) is
+            { CanRead: false, HasIndicator: false });
+        Check("no WBDI without sensor", !State(generic, disabled: true, indicator: true).HasIndicator);
+        Check("WBDI capability takes precedence", !State(generic, indicator: true,
+            reading: new("1.0", false)).HasIndicator);
+        Check("WBDI retry on invalid GET", Reason(State(generic, indicator: true,
+            reading: new("1.0", true)), "Indicator") == "IndicatorReadFailed");
+        foreach (bool enabled in new[] { false, true })
+        {
+            vm.SetReading(new("1.0", true, enabled));
+            Apply(light);
+            Check($"WBDI switch {enabled}", window.IndicatorRead.Visibility == Visibility.Collapsed &&
+                window.LightSwitch.Visibility == Visibility.Visible && window.LightSwitch.IsChecked == enabled &&
+                (string)window.LightSwitch.Content == T(enabled ? "IndicatorOn" : "IndicatorOff") &&
+                (string)window.LightSwitch.ToolTip == T("IndicatorTip") && vm.WbdiVersion == "1.0");
+        }
+        vm.SetReading(null);
         Apply(State(Reader("pnp", null)));
+        Check("WBDI state cleared", window.IndicatorRow.Visibility == Visibility.Collapsed && !vm.HasWbdi &&
+            !vm.IndicatorKnown && !vm.IndicatorCommand.CanExecute(null));
         Check("PnP-only fallback", vm.IsOverviewPage && window.FingersNav.Visibility == Visibility.Collapsed &&
             window.HelloCount.Visibility == Visibility.Collapsed && window.MemoryCard.Visibility == Visibility.Collapsed &&
             window.DriverCard.Visibility == Visibility.Visible && window.ResetNav.Visibility == Visibility.Visible);

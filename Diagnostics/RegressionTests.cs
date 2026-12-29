@@ -102,6 +102,7 @@ internal static class RegressionTests
             MainViewModel.EraseOutcome(Counter(0)).Contains(T("EraseUnconfirmed")) &&
             MainViewModel.EraseOutcome(Counter(4)) == F("Remaining", 4));
         DriverUpdateTests.Run(Test);
+        WbdiTests.Run(Test);
 
         foreach (uint wait in new[] { Kernel32Native.WAIT_TIMEOUT, uint.MaxValue, Kernel32Native.WAIT_OBJECT_0 })
         {
@@ -388,7 +389,7 @@ internal static class RegressionTests
         public bool Cancelled { get; private set; }
         public bool Finished { get; private set; }
 
-        public bool Start(IntPtr device, uint code, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request)
+        public bool Start(IntPtr device, uint code, byte* input, uint inputSize, byte* buffer, uint size, out uint bytes, ref NativeOverlapped request)
         {
             _buffer = buffer;
             bytes = 0;

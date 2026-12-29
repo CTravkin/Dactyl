@@ -31,6 +31,8 @@ public sealed class FeatureAvailability
     public bool CanRestart => Restart == null;
     public bool CanService => Service == null;
     public bool Direct => Vendor == null;
+    public bool CanRead { get; }
+    public bool HasIndicator { get; }
     public bool HasCounter { get; }
     public bool CanRecognize { get; }
     public bool CanInstall { get; }
@@ -47,7 +49,7 @@ public sealed class FeatureAvailability
     internal FeatureAvailability(BiometricDeviceInfo? reader, bool admin, bool restartSupported, bool serviceReady,
         bool serviceDisabled, bool biometricsDisabled, bool listKnown, IEnumerable<EnrolledFingerItem> items,
         bool samples, ChipCountResult? chip, DriverOffer? offer, string? deviceProblem = null,
-        string? model = null, string? maker = null, uint kind = 0)
+        string? model = null, string? maker = null, uint kind = 0, bool indicator = false, WbdiReading? reading = null)
     {
         static bool Present(string? value) => !string.IsNullOrWhiteSpace(value) && value != "—";
         HasScanner = reader != null;
@@ -78,6 +80,10 @@ public sealed class FeatureAvailability
         string? replacement = existing ?? (slots.Any(slot => slot is >= 1 and <= 10) ? null : "NoNamedFinger");
         Vendor = missing ?? (!IsVendor(reader) ? "FeatureUnsupported" : target ?? deviceProblem ?? rights);
         HasCounter = Direct && SynapticsIoctls.KnownCounter(reader!.VidPid, reader.DriverVersion);
+        CanRead = HasCounter || HasSensor && target == null && admin;
+        string? light = Touch ?? target ?? rights ?? ((reading?.SupportsIndicator ?? indicator) ? null : "FeatureUnsupported");
+        HasIndicator = light == null;
+        if (HasIndicator && reading is { Enabled: null }) light = "IndicatorReadFailed";
         string? counter = Vendor ?? (!HasCounter ? "CountUnconfirmed" :
             chip is { Success: false } ? "ReadFailed" : chip is { ReportedCount: null } ? "CountUnconfirmed" : null);
         string? install = Search ?? rights ?? (offer == null ? "NeedsOffer" :
@@ -87,7 +93,7 @@ public sealed class FeatureAvailability
             new(T("ManageService"), Service),
             new(T("ListPrints"), Account), new(T("EnrollmentTitle"), Account),
             new(T("LogRecognition"), existing), new(T("DeleteFinger"), existing), new(T("ReplaceTitle"), replacement),
-            new(T("TestTitle"), Touch), new(T("SoftTitle"), Restart),
+            new(T("TestTitle"), Touch), new(T("Indicator"), light), new(T("SoftTitle"), Restart),
             new(T("DriverSearch"), Search), new(T("InstallDriver"), install),
             new(T("StorageCount"), counter), new(T("EraseTitle"), Vendor), new(T("OwnershipTitle"), Vendor)
         ];
@@ -111,7 +117,8 @@ public sealed partial class MainViewModel
     {
         PublishFeatures(new(SelectedDevice, IsAdmin, SensorDevice.RestartSupported, HasServiceAction,
             ServiceDisabled, BiometricsDisabled, _enrollmentsKnown, EnrolledFingers,
-            _guide.Total > 0, _chip, Offer, DeviceProblem, ReaderModel, SensorMaker, _sensorType));
+            _guide.Total > 0, _chip, Offer, DeviceProblem, ReaderModel, SensorMaker, _sensorType,
+            _capabilities?.HasFlag(Capability.Indicator) == true, _reading));
     }
 
     internal void PublishFeatures(FeatureAvailability features)

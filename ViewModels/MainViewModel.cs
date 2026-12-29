@@ -324,6 +324,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ICommand ServiceCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand ReadScannerCommand { get; }
+    public ICommand ReadIndicatorCommand { get; }
     public ICommand EraseDatabaseCommand { get; }
     public ICommand RestartSensorCommand { get; }
     public ICommand ResetOwnershipCommand { get; }
@@ -358,7 +359,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
             _ => _touchTest != null || IsIdle && IsResetPage && Features.CanTouch);
-        ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => CanUseVendor && Features.HasCounter);
+        ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => CanUseDevice && Features.CanRead);
+        ReadIndicatorCommand = DeviceCommand(Area.ReadIndicator, ReadScannerAsync,
+            () => CanUseDevice && Features.HasIndicator && !IndicatorKnown);
+        IndicatorCommand = new RelayCommand(async _ =>
+        {
+            if (SelectedDevice is { } device && _reading?.Enabled is bool current)
+                await RunAsync(() => ChangeIndicatorAsync(device, !current), Area.Indicator);
+        }, _ => CanUseDevice && IsResetPage && Features.HasIndicator && IndicatorKnown);
         EraseDatabaseCommand = DeviceCommand(Area.Erase, EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
         {
@@ -412,7 +420,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (SelectedDevice is not { } device) return;
             string action = area switch
             {
-                Area.Read => "Read",
+                Area.Read or Area.ReadIndicator => "Read",
                 Area.Erase => "Clear",
                 Area.ResetOwner => "ResetOwner",
                 _ => throw new ArgumentOutOfRangeException(nameof(area))
@@ -443,7 +451,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _operationStart = System.Diagnostics.Stopwatch.GetTimestamp();
             string? key = area switch
             {
-                Area.Sensor => "SoftTitle", Area.Touch => "TestTitle", Area.Read => "ReadStorage",
+                Area.Sensor => "SoftTitle", Area.Touch => "TestTitle", Area.Read or Area.ReadIndicator => "ReadStorage", Area.Indicator => "Indicator",
                 Area.Erase => "EraseTitle", Area.ResetOwner => "OwnershipTitle", Area.Driver => "InstallDriver",
                 _ => null
             };
@@ -452,8 +460,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ClearEnrollments();
-            ClearChip();
+            if (area == Area.Indicator) SetReading(null);
+            else
+            {
+                ClearEnrollments();
+                ClearChip();
+            }
             OverviewFailure(area, ex);
         }
         finally
@@ -490,6 +502,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void ClearChip()
     {
+        SetReading(null);
         _chip = null;
         ChipCountText = "—";
         ChipCountDetail = T("Unread");
@@ -611,19 +624,33 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private async Task ReadScannerAsync(BiometricDeviceInfo device)
     {
         ClearChip();
-        ChipCountResult chip;
+        bool counter = Features.HasCounter;
+        WbdiReading reading;
+        ChipCountResult? chip;
         try
         {
-            chip = await Task.Run(() => _ioctl.GetAllRecordsCount(device));
+            (reading, chip) = await Task.Run(() => _ioctl.ReadScanner(device, counter));
         }
         catch (InvalidOperationException ex) when (!ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
         {
-            // Keep the count unknown, but still rediscover the same device and refresh its sensor data.
-            chip = new ChipCountResult { ErrorMessage = Journal.Error(ex) };
+            Log(LogLevel.Warning, Journal.Error(ex));
+            reading = new();
+            chip = counter ? new ChipCountResult { ErrorMessage = Journal.Error(ex) } : null;
         }
-        await RefreshAndDisplayCountAsync(device, chip);
-        Result(!chip.Success ? LogLevel.Error : chip.ReportedCount.HasValue ? LogLevel.Success : LogLevel.Warning,
-            chip.Success ? chip.Summary : $"{T("ReadFailed")}: {chip.ErrorMessage}");
+
+        var readAt = DateTime.Now;
+        await RefreshAfterOperationAsync();
+        if (SelectedDevice is not { } current || !DeviceDiscoveryService.SameReader(device, current)) return;
+        SetReading(reading);
+        if (chip != null)
+        {
+            UpdateChipDisplay(chip, readAt);
+            Result(!chip.Success ? LogLevel.Error : chip.ReportedCount.HasValue ? LogLevel.Success : LogLevel.Warning,
+                chip.Success ? chip.Summary : $"{T("ReadFailed")}: {chip.ErrorMessage}");
+        }
+        if (IndicatorReadFailed) ShowWarningKey("IndicatorReadFailed");
+        else if (reading.Version == null && chip == null) ShowWarningKey("ReadFailed");
+        else if (chip == null) Result(LogLevel.Success, T("LogRefreshed"));
     }
 
     private async Task RefreshAndDisplayCountAsync(BiometricDeviceInfo device, ChipCountResult chip)
