@@ -78,9 +78,11 @@ public partial class HandMap : UserControl
                 button.Content = new Border
                 {
                     CornerRadius = new CornerRadius(11),
-                    Child = new TextBlock
+                    Child = new Path
                     {
-                        Style = (Style)FindResource("SystemIcon"), Text = "\uE710", Foreground = Brushes.White
+                        Data = (Geometry)FindResource("TipPlus"), Stroke = Brushes.White, StrokeThickness = 1.6,
+                        Width = 12, Height = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
                     }
                 };
                 UpdatePoint(slot);

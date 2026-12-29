@@ -199,6 +199,32 @@ internal static class RegressionTests
         test("No action during transition", Run(AdvApi32Native.SERVICE_START_PENDING) == T("ServiceBusy") && calls == "");
     }
 
+    private static bool CenteredTipPlus(double width)
+    {
+        var hands = new HandMap();
+        hands.Populate([], picking: true);
+        foreach (var palm in new[] { hands.LeftPalm, hands.RightPalm })
+        {
+            var tips = palm.Children.OfType<System.Windows.Controls.Button>().ToArray();
+            if (tips.Length != 5) return false;
+            for (int i = 0; i < tips.Length; i++)
+            {
+                hands.Select((byte)((palm == hands.LeftPalm ? 6 : 1) + i));
+                hands.InvalidateMeasure();
+                hands.Measure(new Size(width, double.PositiveInfinity));
+                hands.Arrange(new Rect(0, 0, width, hands.DesiredSize.Height));
+                hands.UpdateLayout();
+                if (tips[i].Content is not System.Windows.Controls.Border { Child: System.Windows.Shapes.Path plus } circle ||
+                    plus.Visibility != Visibility.Visible || circle.ActualWidth <= 0 || plus.ActualWidth <= 0) return false;
+                var bounds = plus.Data.Bounds;
+                var center = plus.TranslatePoint(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), hands);
+                var target = circle.TranslatePoint(new Point(circle.ActualWidth / 2, circle.ActualHeight / 2), hands);
+                if ((center - target).Length > 0.01) return false;
+            }
+        }
+        return true;
+    }
+
     private static void TestWindow(Action<string, bool> test)
     {
         var app = Application.Current;
@@ -206,6 +232,8 @@ internal static class RegressionTests
         foreach (var theme in new[] { AppThemeMode.Light, AppThemeMode.Dark })
         {
             ThemeService.ApplyTheme(theme);
+            test($"{theme} centered fingertip markers on page", CenteredTipPlus(452));
+            test($"{theme} centered fingertip markers in wizard", CenteredTipPlus(404));
             AppSettings? saved = null;
             var window = new MainWindow(new AppSettings { Theme = theme, Language = "en" },
                 settings => saved = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
