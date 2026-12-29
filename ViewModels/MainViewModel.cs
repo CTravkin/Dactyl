@@ -185,6 +185,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(HasDevice));
                 OnPropertyChanged(nameof(ReaderName));
                 OnPropertyChanged(nameof(SupportsSyna123));
+                RefreshSensorStatus();
                 if (!RestartingSensor || value == null) SetNotice(Area.Sensor, null);
                 CommandManager.InvalidateRequerySuggested();
             }
@@ -354,7 +355,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ICommand RefreshCommand { get; }
     public ICommand DeepCheckChipCommand { get; }
     public ICommand EraseDatabaseCommand { get; }
-    public ICommand SoftResetCommand { get; }
+    public ICommand RestartSensorCommand { get; }
     public ICommand ResetOwnershipCommand { get; }
     public ICommand DeleteFingerCommand { get; }
     public ICommand EnrollCommand { get; }
@@ -386,10 +387,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         DeepCheckChipCommand = DeviceCommand("ReadStorage", QueryChipCountAsync, () => CanUseVendor);
         EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
-        SoftResetCommand = new RelayCommand(async _ =>
+        RestartSensorCommand = new RelayCommand(async _ =>
         {
             if (SelectedDevice is { } device && ConfirmationDialog.Restart(device))
-                await RunAsync(T("SoftTitle"), () => SoftResetAsync(device), area: Area.Sensor);
+                await RunAsync(T("SoftTitle"), () => RestartSensorAsync(device), area: Area.Sensor);
         }, _ => CanUseDevice);
         ResetOwnershipCommand = DeviceCommand("Ownership", ResetOwnershipAsync, () => CanRunOwnershipReset);
         DeleteFingerCommand = new RelayCommand(async p =>
@@ -460,6 +461,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             // WinBio kann WbioSrvc bei Bedarf starten. Erst danach den Status anzeigen.
             RefreshServiceStatus();
+            RefreshSensorStatus();
             SetBusy(false, string.Empty);
             _operation = Area.General;
             OperationChanged();
@@ -614,11 +616,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (SelectedDevice is not null) UpdateChipDisplay(verification);
     }
 
-    private async Task SoftResetAsync(BiometricDeviceInfo device)
+    private async Task RestartSensorAsync(BiometricDeviceInfo device)
     {
         SetNotice(Area.Sensor, "SoftTitle");
-        await Task.Run(() => _ioctl.SoftResetSensor(device));
-        await RefreshAfterOperationAsync();
+        ClearEnrollments();
+        ClearChip();
+        await Task.Run(() => SensorDevice.RestartAsync(device, _discovery, _winBio));
+        await RefreshAsync();
+        if (SelectedDevice is null) return;
+        if (_sensorStatus != "Running" || !_enrollmentsKnown)
+        {
+            Feedback(Area.Sensor, "SensorTimeout", true);
+            return;
+        }
         Feedback(Area.Sensor, "Restarted");
     }
 

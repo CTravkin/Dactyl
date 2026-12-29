@@ -74,9 +74,24 @@ internal static class RegressionTests
                 SynapticsIoctls.DescribeCountResponse(Pair(2, 0x80098003), 8, version).Contains("UNKNOWN_ID") &&
                 SynapticsIoctls.DescribeCountResponse([0, 0], 8, version).Contains("Invalid response length"));
         }
-        Test("WINBIO_BLANK_PAYLOAD", SynapticsIoctls.ResetError(Pair(8, 0), 8) is null &&
-            SynapticsIoctls.ResetError(Pair(8, 0x80098003), 8) is not null &&
-            SynapticsIoctls.ResetError(Pair(4, 0), 8) is not null && SynapticsIoctls.ResetError([], 0) is not null);
+        const string instance = @"USB\VID_047D&PID_8054\sample";
+        var restart = SensorDevice.RestartCommand(instance);
+        Test("PnP restarts only the selected instance", restart.ArgumentList.SequenceEqual(["/restart-device", instance]) &&
+            restart.FileName == System.IO.Path.Combine(Environment.SystemDirectory, "pnputil.exe") &&
+            !restart.UseShellExecute && restart.CreateNoWindow);
+        foreach (string invalid in new[] { "", "*", "/deviceid", "/reboot" })
+        {
+            bool rejected = false;
+            try { SensorDevice.RestartCommand(invalid); }
+            catch (InvalidOperationException) { rejected = true; }
+            Test("Reject invalid PnP target " + invalid, rejected);
+        }
+        Test("PnP status flags", SensorDevice.StatusKey(8, 0) == "Running" &&
+            SensorDevice.StatusKey(8, 22) == "Running" && SensorDevice.StatusKey(0, 0) == "NotReady" &&
+            SensorDevice.StatusKey(0x408, 22) == "SensorDisabled" && SensorDevice.StatusKey(0x408, 10) == "Error" &&
+            SensorDevice.StatusKey(0x108, 0) == "SensorReboot" && SensorDevice.Status("") == "Unknown");
+        Test("PnP restart result", SensorDevice.RestartError(0) == null && SensorDevice.RestartError(3010) == "SensorReboot" &&
+            SensorDevice.RestartError(5) == "Denied" && SensorDevice.RestartError(1) == "SensorFailed");
         Test("Observed storage 4-5-4", new[] { 4, 5, 4 }.All(count => Counter(count).ReportedCount == count));
         Test("Storage other driver", Counter(4, "6.0.25.1123").ReportedCount == null);
         Test("Storage other model", Counter(4, model: "VID_06CB&PID_00D6").ReportedCount == null);

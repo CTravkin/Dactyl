@@ -61,18 +61,6 @@ public sealed class SynapticsIoctlService
         return result;
     }
 
-    public void SoftResetSensor(BiometricDeviceInfo device)
-    {
-        ExecuteExclusive(device, handle =>
-        {
-            var res = SendIoctl(handle, SynapticsIoctls.IOCTL_BIOMETRIC_RESET, 8, 15000);
-            RequireTransport(res);
-            if (SynapticsIoctls.ResetError(res.OutputBytes, res.BytesReturned) is string error)
-                throw new InvalidOperationException(error);
-            return true;
-        });
-    }
-
     public ChipCountResult EraseDatabase(BiometricDeviceInfo device)
     {
         RequireVendorDevice(device);

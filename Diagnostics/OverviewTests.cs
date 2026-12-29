@@ -65,6 +65,9 @@ internal static class OverviewTests
         CheckScrolling(window, vm, Check);
         vm.IsOverviewPage = true;
         Bind();
+        Check("Sensor status badge", window.SensorMessage.Text == T("Unknown") &&
+            window.SensorButton.Command == vm.RestartSensorCommand &&
+            window.SensorMessage.Parent is Border badge && badge.Margin.Top == 8);
         Check("No reader card without a device", window.ScannerPanel.Visibility == Visibility.Collapsed);
         window.HelloCard.Command.Execute(window.HelloCard.CommandParameter);
         Check("Hello navigation", vm.IsFingersPage);

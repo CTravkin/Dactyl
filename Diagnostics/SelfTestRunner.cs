@@ -26,9 +26,6 @@ public static class SelfTestRunner
         Check("WINBIO_IDENTITY size", idSize == 76, $"{idSize} bytes (expected 76)");
 
         // 2. Exakte CTL_CODEs gegen CTL_CODE()-Formel
-        Check("IOCTL_BIOMETRIC_RESET",
-            SynapticsIoctls.IOCTL_BIOMETRIC_RESET == SynapticsIoctls.CtlCode(0x44, 0x002, 0, 0),
-            $"0x{SynapticsIoctls.IOCTL_BIOMETRIC_RESET:X8}");
         Check("IOCTL_SYNA_ERASE_DATABASE",
             SynapticsIoctls.IOCTL_SYNA_ERASE_DATABASE == SynapticsIoctls.CtlCode(0x44, 0x80A, 0, 0),
             $"0x{SynapticsIoctls.IOCTL_SYNA_ERASE_DATABASE:X8}");

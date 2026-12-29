@@ -248,22 +248,29 @@
                                 <Grid>
                                     <DockPanel Margin="{StaticResource CardInset}">
                                         <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
-                                                Content="{DynamicResource Loc.SoftReset}" Command="{Binding SoftResetCommand}" Margin="12,0,0,0"/>
+                                                Content="{DynamicResource Loc.SoftReset}" Command="{Binding RestartSensorCommand}" Margin="12,0,0,0"/>
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
-                                            <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" Margin="{StaticResource DescriptionGap}"
-                                                       FontSize="{DynamicResource CaptionSize}" AutomationProperties.LiveSetting="Polite">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                            <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{DynamicResource Loc.SensorStatusTip}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                                                         <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SensorRunning}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}"/>
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessTextBrush}"/>
+                                                            </DataTrigger>
                                                             <DataTrigger Binding="{Binding SensorError}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}"/>
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
+                                                </Border.Style>
+                                                <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
+                                                           FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                                            </Border>
                                         </StackPanel>
                                     </DockPanel>
                                     <ProgressBar Style="{StaticResource Line}" Visibility="{Binding RestartingSensor, Converter={StaticResource BoolToVis}}"/>

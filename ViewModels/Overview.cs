@@ -34,10 +34,19 @@ public sealed partial class MainViewModel
     public bool RestartingSensor => _operation == Area.Sensor;
     public bool ServiceRunning => _serviceMessage == null && _serviceState == AdvApi32Native.SERVICE_RUNNING;
     public bool ServiceError => _serviceError;
-    public bool SensorError => _sensorError;
+    private string _sensorStatus = "Unknown";
+    public bool SensorError => _sensorMessage != null ? _sensorError : _sensorStatus is not ("Running" or "Unknown");
+    public bool SensorRunning => _sensorMessage == "Restarted" || _sensorMessage == null && _sensorStatus == "Running";
+    internal void RefreshSensorStatus()
+    {
+        var status = SelectedDevice == null ? "Unknown" : SensorDevice.Status(SelectedDevice.InstanceId);
+        if (_sensorStatus == status) return;
+        _sensorStatus = status;
+        if (!RestartingSensor) SetNotice(Area.Sensor, null);
+    }
     public string ServiceText => _serviceMessage == null ? WbioStatusText : T(_serviceMessage);
     public string? ServiceHint => _serviceMessage == null && _serviceState == 0 ? T("UnknownState") : null;
-    public string SensorText => T(_sensorMessage ?? "SoftDetail");
+    public string SensorText => T(_sensorMessage ?? _sensorStatus);
     public ICommand DismissCommand { get; private set; } = null!;
     public bool ToastWarning { get; private set; }
 
@@ -87,6 +96,7 @@ public sealed partial class MainViewModel
         _sensorMessage = key;
         _sensorError = error;
         OnPropertyChanged(nameof(SensorText));
+        OnPropertyChanged(nameof(SensorRunning));
         OnPropertyChanged(nameof(SensorError));
         return ++_sensorRevision;
     }
@@ -139,7 +149,7 @@ public sealed partial class MainViewModel
         if (area == Area.Service || area == Area.Sensor)
         {
             string[] reasons = ["RestoreFailed", "ServiceChanged", "ServiceBusy", "StartTimeout", "StopTimeout",
-                "Denied", "InUse", "NotReady", "Unsupported", "BadReset", "OpenDevice"];
+                "Denied", "InUse", "NotReady", "Unsupported", "SensorTimeout", "SensorReboot", "OpenDevice"];
             string key = reasons.FirstOrDefault(k => ex.Message.Contains(T(k), StringComparison.Ordinal))
                 ?? (area == Area.Sensor ? "SensorFailed" : _serviceMessage == "RestartService" ? "RestartFailed" : "ServiceFailed");
             Feedback(area, key, true);

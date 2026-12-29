@@ -32,7 +32,10 @@ public partial class MainWindow : Window
         void UpdateStatus()
         {
             if (_vm.IsIdle && (_vm.IsOverviewPage || _vm.IsFingersPage) && WindowState != WindowState.Minimized)
+            {
                 _vm.RefreshServiceStatus();
+                if (_vm.IsOverviewPage) _vm.RefreshSensorStatus();
+            }
         }
         statusTimer.Tick += (_, _) => UpdateStatus();
         Activated += (_, _) =>

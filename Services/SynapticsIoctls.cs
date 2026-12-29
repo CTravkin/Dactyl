@@ -17,7 +17,6 @@ public static class SynapticsIoctls
 
     // Standard-WBDI
     public const uint IOCTL_BIOMETRIC_GET_ATTRIBUTES = 0x00440004; // fn=0x001 -> OnGetAttributes
-    public const uint IOCTL_BIOMETRIC_RESET = 0x00440008;          // fn=0x002 -> OnReset (Out: 8 B)
 
     // Synaptics kensington-123 Vendor-IOCTLs
     public const uint IOCTL_SYNA_ERASE_DATABASE = 0x00442028;             // fn=0x80A -> OnEraseDatabase (In: NULL/0, Out: NULL/0)
@@ -125,14 +124,5 @@ public static class SynapticsIoctls
                 return $"{F("PossibleError", offset)}: {WinBioNative.FormatHResult(value)}";
         }
         return F("UnknownFormat", driverVersion);
-    }
-
-    public static string? ResetError(byte[] bytes, uint length)
-    {
-        // WINBIO_BLANK_PAYLOAD: DWORD PayloadSize, HRESULT WinBioHresult
-        if (length != STANDARD_RESPONSE_SIZE || bytes.Length != length || BitConverter.ToUInt32(bytes) != length)
-            return T("BadReset");
-        int hr = BitConverter.ToInt32(bytes, 4);
-        return hr == WinBioNative.S_OK ? null : WinBioNative.FormatHResult(hr);
     }
 }
