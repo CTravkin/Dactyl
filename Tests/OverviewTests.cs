@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Dactyl.Models;
 using Dactyl.Native;
@@ -53,6 +54,21 @@ internal static class OverviewTests
             System.Windows.Automation.AutomationProperties.GetName(window.RefreshButton) == vm.RefreshText);
         Check("Default window size", window.Width == 900 && window.Height == 600);
         CheckContrast(window, Check);
+        using (var iconStream = Application.GetResourceStream(new Uri("Dactyl.ico", UriKind.Relative)).Stream)
+        {
+            var frames = BitmapDecoder.Create(iconStream,
+                BitmapCreateOptions.PreservePixelFormat,
+                BitmapCacheOption.OnLoad).Frames;
+            Check("App icon matches sidebar logo at every size", window.LogoTile.Fill is SolidColorBrush fill &&
+                frames.Select(f => f.PixelWidth).Order().SequenceEqual(new[] { 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 80, 96, 128, 256 }) &&
+                frames.All(frame =>
+                {
+                    var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                    var pixel = new byte[4];
+                    bitmap.CopyPixels(new Int32Rect(frame.PixelWidth / 2, frame.PixelHeight / 16, 1, 1), pixel, 4, 0);
+                    return frame.PixelWidth == frame.PixelHeight && Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]) == fill.Color;
+                }));
+        }
         var content = (FrameworkElement)window.Content;
         foreach (var width in new[] { 764, 1324 })
         {
