@@ -16,7 +16,39 @@
         </DockPanel>
         <local:HandMap x:Name="Hands" MaxWidth="404"/>
         <ComboBox x:Name="Picker" Style="{StaticResource Picker}" SelectionChanged="OnPick"
-                  AutomationProperties.Name="{DynamicResource Loc.PickFinger}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                  AutomationProperties.Name="{DynamicResource Loc.PickFinger}" Foreground="{DynamicResource TextPrimaryBrush}"
+                  TextSearch.TextPath="Content" MaxDropDownHeight="420">
+            <ComboBox.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" Margin="10,8,10,4" FontWeight="SemiBold"
+                                       FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Name}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ComboBox.GroupStyle>
+            <ComboBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock x:Name="Label" Text="{Binding Label}" AutomationProperties.Name="{Binding AccessibleName}"/>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Taken}" Value="True">
+                            <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource FingerWarningBrush}"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
         <ProgressBar x:Name="Meter" Height="3" BorderThickness="0" Margin="0,8,0,6" Visibility="Hidden"
                      Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource SurfaceAltBrush}"/>
         <TextBlock x:Name="Hint" MinHeight="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"

@@ -15,6 +15,7 @@ public partial class HandMap : UserControl
     private static readonly Point[] Tips = [new(17.5528, 101.9097), new(63.5104, 42.5936), new(101.0000, 22.0000), new(137.2260, 32.3635), new(170.2868, 62.3459)];
     private readonly Dictionary<byte, Button> _tips = [];
     private byte _selection;
+    private bool _picking;
 
     internal event Action<byte>? Chosen;
 
@@ -58,15 +59,15 @@ public partial class HandMap : UserControl
 
     internal void Populate(IEnumerable<EnrolledFingerItem> records, bool picking)
     {
+        _picking = picking;
         var occupied = records.Select(i => i.SubFactor).ToHashSet();
         foreach (var (slot, button) in _tips)
         {
             bool taken = occupied.Contains(slot);
             var name = WinBioNative.GetSubFactorName(slot);
-            button.ToolTip = taken ? $"{name} · {T("WinBioCode")} 0x{slot:X2}" : name;
+            button.ToolTip = taken ? $"{name}\n{T("WinBioCode")} 0x{slot:X2}" : name;
             ToolTipService.SetShowOnDisabled(button, true);
             AutomationProperties.SetName(button, (string)button.ToolTip);
-            button.IsEnabled = !picking || !taken;
             if (taken)
             {
                 var print = new FingerprintGlyph { Width = 21.2, Height = 21.2 };
@@ -85,16 +86,25 @@ public partial class HandMap : UserControl
                         VerticalAlignment = VerticalAlignment.Center
                     }
                 };
-                UpdatePoint(slot);
             }
+            UpdatePoint(slot);
         }
     }
 
     private void UpdatePoint(byte slot)
     {
         var button = _tips[slot];
-        if (button.Content is not Border point) return;
         bool show = _selection == slot || (button.IsEnabled && IsEnabled && (button.IsMouseOver || button.IsKeyboardFocused));
+        if (button.Content is FingerprintGlyph print)
+        {
+            if (_picking && IsEnabled)
+            {
+                print.Lines.SetResourceReference(Shape.StrokeProperty, show ? "FingerWarningBrush" : "TextSecondaryBrush");
+                print.Disc.SetResourceReference(Shape.FillProperty, show ? "WarningBgBrush" : "SurfaceBrush");
+            }
+            return;
+        }
+        if (button.Content is not Border point) return;
         point.Width = point.Height = show ? 21.2 : 6;
         point.SetResourceReference(Border.BackgroundProperty, show ? "AccentBrush" : "TextSecondaryBrush");
         point.Child.Visibility = show ? Visibility.Visible : Visibility.Collapsed;

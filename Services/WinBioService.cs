@@ -24,7 +24,7 @@ public sealed partial class WinBioService
             out IntPtr countPtr);
 
         if (hr != WinBioNative.S_OK)
-            throw new InvalidOperationException($"WinBioEnumBiometricUnits: {WinBioNative.FormatHResult(hr)}");
+            throw new WinBioFailure("WinBioEnumBiometricUnits", hr);
 
         try
         {
@@ -100,7 +100,7 @@ public sealed partial class WinBioService
     private void RequireUnit(BiometricDeviceInfo device)
     {
         if (device.WinBioUnitId is not > 0 || MatchUnit(device.InstanceId, EnumUnits())?.UnitId != device.WinBioUnitId)
-            throw new InvalidOperationException(T("ReaderChanged"));
+            throw new EnrollmentFailure("ReaderChanged");
     }
 
     internal static string CurrentSid
@@ -108,7 +108,7 @@ public sealed partial class WinBioService
         get
         {
             using var user = WindowsIdentity.GetCurrent();
-            return user.User?.Value ?? throw new InvalidOperationException(T("SidMissing"));
+            return user.User?.Value ?? throw new EnrollmentFailure("SidMissing");
         }
     }
 
@@ -126,7 +126,7 @@ public sealed partial class WinBioService
             WinBioNative.WINBIO_POOL_SYSTEM, WinBioNative.WINBIO_FLAG_DEFAULT,
             IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out uint session);
         if (hr != WinBioNative.S_OK)
-            throw new InvalidOperationException($"WinBioOpenSession: {WinBioNative.FormatHResult(hr)}");
+            throw new WinBioFailure("WinBioOpenSession", hr);
         return session;
     }
 
@@ -152,7 +152,7 @@ public sealed partial class WinBioService
         if (hr is WinBioNative.WINBIO_E_UNKNOWN_ID or WinBioNative.WINBIO_E_DATABASE_NO_RESULTS)
             return [];
         if (hr != WinBioNative.S_OK)
-            throw new InvalidOperationException($"WinBioEnumEnrollments: {WinBioNative.FormatHResult(hr)}");
+            throw new WinBioFailure("WinBioEnumEnrollments", hr);
 
         try
         {
@@ -186,14 +186,14 @@ public sealed partial class WinBioService
             string sid = CurrentSid;
             if (device.WinBioUnitId != item.UnitId || item.AccountSid != sid || !item.IsCurrentUser ||
                 !HasSlot(ReadEnrollments(session, device, sid), item.UnitId, item.SubFactor, sid))
-                throw new InvalidOperationException(T("SlotChanged"));
+                throw new EnrollmentFailure("SlotChanged");
 
             if (!delete) return;
             var identity = IdentityFor(sid);
             RequireUnit(device);
             int hr = WinBioNative.WinBioDeleteTemplate(session, item.UnitId, ref identity, item.SubFactor);
             if (hr != WinBioNative.S_OK)
-                throw new InvalidOperationException($"WinBioDeleteTemplate: {WinBioNative.FormatHResult(hr)}");
+                throw new WinBioFailure("WinBioDeleteTemplate", hr);
         }
         finally
         {

@@ -29,15 +29,16 @@ public partial class ConfirmationDialog : Window
 
     internal static bool DeletePrint(EnrolledFingerItem item, string account) => DeleteDialog(item, account).Confirm();
 
-    internal static ConfirmationDialog DeleteDialog(EnrolledFingerItem item, string account)
+    internal static ConfirmationDialog DeleteDialog(EnrolledFingerItem item, string account, bool replace = false)
     {
-        var dialog = new ConfirmationDialog(string.Empty, T("DeleteFinger"), T("DeleteWarning"));
+        var dialog = new ConfirmationDialog(string.Empty, T(replace ? "DeleteToReplace" : "DeleteFinger"),
+            T(replace ? "ReplaceWarning" : "DeleteWarning"));
         dialog.Reader.Visibility = Visibility.Collapsed;
         dialog.Account.Content = account;
         dialog.Account.Visibility = Visibility.Visible;
         dialog.PrintCard.DataContext = item;
         dialog.PrintCard.Visibility = Visibility.Visible;
-        dialog.SetAction("Delete");
+        dialog.SetAction(replace ? "Replace" : "Delete");
         dialog.Accept.Style = (Style)dialog.FindResource("DangerButton");
         return dialog;
     }

@@ -44,6 +44,7 @@
     <SolidColorBrush x:Key="SuccessBgBrush" Color="{StaticResource SuccessBgColor}" />
     <SolidColorBrush x:Key="SuccessTextBrush" Color="{StaticResource SuccessTextColor}" />
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
+    <SolidColorBrush x:Key="FingerWarningBrush" Color="{StaticResource WarningColor}" />
     <SolidColorBrush x:Key="WarningBgBrush" Color="{StaticResource WarningBgColor}" />
     <SolidColorBrush x:Key="WarningTextBrush" Color="{StaticResource WarningTextColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />

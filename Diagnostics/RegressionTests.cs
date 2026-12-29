@@ -122,6 +122,8 @@ internal static class RegressionTests
         Test("Open + restore failure", bothErrors);
         TestServiceActions(Test);
         LocalizationTests.Run(Test);
+        Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        EnrollmentTests.Run(Test);
         TestWindow(Test);
     }
 
@@ -165,7 +167,7 @@ internal static class RegressionTests
         steps.Clear();
         try { WinBioService.Collect(() => WinBioNative.WINBIO_E_DUPLICATE_ENROLLMENT, () => null,
             steps, Task.CompletedTask, default); }
-        catch (InvalidOperationException ex) when (ex.Message == T("DuplicatePrint"))
+        catch (WinBioFailure ex) when (EnrollmentDialog.FailureText(ex) == T("SlotChanged"))
         {
             test("Duplicate stops before review", steps.Count == 0);
             return;
@@ -227,8 +229,6 @@ internal static class RegressionTests
 
     private static void TestWindow(Action<string, bool> test)
     {
-        var app = Application.Current;
-        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         foreach (var theme in new[] { AppThemeMode.Light, AppThemeMode.Dark })
         {
             ThemeService.ApplyTheme(theme);
@@ -271,8 +271,8 @@ internal static class RegressionTests
             test($"{theme} hand preference", saved?.ShowHands == true && new MainViewModel(saved).ShowHands);
             window.Fingers.ListView.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
             test($"{theme} list selection", vm.ShowList && !vm.ShowHands && saved?.ShowHands == false);
-            var wizard = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName,
-                [new() { SubFactor = 6 }, new() { SubFactor = 0xF5 }], 2);
+            var wizard = new EnrollmentDialog(new WinBioService((_, _) => { }), new() { WinBioUnitId = 1 }, vm.AccountName,
+                [new() { SubFactor = 6, UnitId = 1, AccountSid = WinBioService.CurrentSid, IsCurrentUser = true }, new() { SubFactor = 0xF5 }], 2);
             test($"{theme} enrollment account", wizard.Account.Style == account.Style && (string)wizard.Account.Content == identity.Name);
             var item = new EnrolledFingerItem { SubFactor = 6 };
             var confirm = ConfirmationDialog.DeleteDialog(item, identity.Name);
@@ -281,10 +281,18 @@ internal static class RegressionTests
                 confirm.PrintCard.DataContext == item && confirm.Decline.IsDefault && !confirm.Accept.IsDefault);
             confirm.Close();
             test($"{theme} preselected finger", wizard.Picker.SelectedIndex == 2 &&
-                !((UIElement)wizard.Picker.Items[6]).IsEnabled && !wizard.Started &&
+                wizard.Picker.Items.Groups?.Count == 3 && !wizard.Started &&
                 wizard.Hint.Text == F("StartPrintHint", T("BeginCapture")) && wizard.StageLabel.Text == T("PickFinger"));
+            wizard.Picker.SelectedIndex = 6;
+            test($"{theme} replacement requires confirmation", (string)wizard.Primary.Content == T("Replace") &&
+                wizard.Hint.Text == T("ReplaceHint") && !wizard.Started);
+            var replace = ConfirmationDialog.DeleteDialog(item, identity.Name, replace: true);
+            test($"{theme} replacement warning", replace.Title == T("DeleteToReplace") &&
+                replace.PrintCard.DataContext == item && replace.Prompt.Text == T("ReplaceWarning") &&
+                replace.Decline.IsDefault && !replace.Accept.IsDefault && (string)replace.Accept.Content == T("Replace"));
+            replace.Close();
             wizard.Picker.SelectedIndex = 0;
-            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == T("ChoosePrintHint") &&
+            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == F("ChoosePrintHint", T("BeginCapture")) &&
                 wizard.Title == T("EnrollmentTitle") && wizard.Touches.Visibility == Visibility.Collapsed);
             wizard.Close();
             var numbered = Enumerable.Range(0xF5, 10).Select(i => new EnrolledFingerItem { SubFactor = (byte)i }).ToArray();

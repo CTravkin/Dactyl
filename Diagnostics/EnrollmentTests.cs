@@ -1,0 +1,106 @@
+using System.Windows.Threading;
+using BioKeyReset.Models;
+using BioKeyReset.Native;
+using BioKeyReset.Services;
+
+namespace BioKeyReset.Diagnostics;
+
+// The wizard never accesses a real reader in these tests.
+internal static class EnrollmentTests
+{
+    private sealed class Reader(EnrolledFingerItem current) : IEnrollmentService
+    {
+        public bool StillOccupied;
+        public bool RejectDelete;
+        public int Deletes, Scans, Saves, Failures;
+
+        public void CheckFinger(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete)
+        {
+            if (!delete || item != current || RejectDelete) throw new EnrollmentFailure("SlotChanged");
+            Deletes++;
+        }
+
+        public List<EnrolledFingerItem> EnumCurrentUserEnrollments(BiometricDeviceInfo device) =>
+            StillOccupied ? [current] : [];
+
+        public List<EnrolledFingerItem> Enroll(BiometricDeviceInfo device, byte slot, string sid,
+            IProgress<EnrollmentProgress> progress, Task approval, CancellationToken token)
+        {
+            if (slot != current.SubFactor || sid != current.AccountSid) throw new Exception("Wrong target");
+            if (Interlocked.Increment(ref Scans) == 1)
+            {
+                token.WaitHandle.WaitOne(TimeSpan.FromSeconds(4));
+                token.ThrowIfCancellationRequested();
+                throw new TimeoutException();
+            }
+            progress.Report(new(3, "CaptureComplete", true, 100));
+            approval.WaitAsync(TimeSpan.FromSeconds(4), token).GetAwaiter().GetResult();
+            Saves++;
+            return [current];
+        }
+
+        public void LogFailure(Exception error) => Failures++;
+    }
+
+    internal static void Run(Action<string, bool> test)
+    {
+        test("Localized unknown enrollment failure", EnrollmentDialog.FailureText(new Exception("raw")) == T("EnrollmentError"));
+        test("Localized duplicate", EnrollmentDialog.FailureText(new WinBioFailure("capture",
+            WinBioNative.WINBIO_E_DUPLICATE_TEMPLATE)) == T("DuplicatePrint"));
+        var device = new BiometricDeviceInfo { WinBioUnitId = 1 };
+        var finger = new EnrolledFingerItem { UnitId = 1, IsCurrentUser = true, AccountSid = WinBioService.CurrentSid, SubFactor = 6 };
+        foreach (bool replace in new[] { false, true })
+        {
+            var reader = new Reader(finger);
+            var dialog = new EnrollmentDialog(reader, device, "Test", replace ? [finger] : [], 6);
+            int confirmations = 0;
+            if (replace)
+            {
+                var canceled = dialog.RunPrimaryAsync(_ => false);
+                test("Declining leaves the reader untouched", canceled.IsCompletedSuccessfully && !dialog.Started &&
+                    reader.Deletes == 0 && reader.Scans == 0);
+            }
+            var first = dialog.RunPrimaryAsync(item => { confirmations++; return item == finger; });
+            Wait(() => Volatile.Read(ref reader.Scans) == 1);
+            dialog.Interrupt();
+            Wait(() => first.IsCompleted);
+            test($"Interrupted scan stays open (replace={replace})", first.IsCompletedSuccessfully &&
+                (string)dialog.Primary.Content == T("Retry") &&
+                dialog.Hint.Text == T(replace ? "ReplaceInterrupted" : "RetryHint") && reader.Saves == 0);
+            var retry = dialog.RunPrimaryAsync(_ => throw new Exception("Unexpected confirmation"));
+            Wait(() => dialog.StageLabel.Text == T("CaptureComplete") || retry.IsCompleted);
+            if (retry.IsCompleted) throw new InvalidOperationException($"Unexpected scan result {dialog.Hint.Text} {reader.Scans} {replace}", retry.Exception ?? first.Exception);
+            test("Review before saving", reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
+            dialog.RunPrimaryAsync(_ => false).GetAwaiter().GetResult();
+            Wait(() => retry.IsCompleted);
+            test($"Retry scans same slot without deleting again (replace={replace})", retry.IsCompletedSuccessfully &&
+                confirmations == (replace ? 1 : 0) && reader.Deletes == confirmations && reader.Scans == 2 &&
+                reader.Saves == 1 && reader.Failures == 0 && dialog.Hint.Text ==
+                (replace ? T("ReplaceDone") : F("EnrollmentDone", finger.FingerName)));
+            dialog.Close();
+        }
+        foreach (bool stale in new[] { true, false })
+        {
+            var reader = new Reader(finger) { StillOccupied = true, RejectDelete = stale };
+            var dialog = new EnrollmentDialog(reader, device, "Test", [finger], 6);
+            var result = dialog.RunPrimaryAsync(_ => true);
+            Wait(() => result.IsCompleted);
+            test($"No capture on failed deletion check (stale={stale})", result.IsCompletedSuccessfully &&
+                reader.Deletes == (stale ? 0 : 1) && reader.Scans == 0 && reader.Failures == 1 &&
+                dialog.Hint.Text == T(stale ? "SlotChanged" : "RemovalUnconfirmed") &&
+                (string)dialog.Primary.Content == T("Close"));
+            dialog.Close();
+        }
+    }
+
+    private static void Wait(Func<bool> ready)
+    {
+        var deadline = Environment.TickCount64 + 5000;
+        while (!ready())
+        {
+            if (Environment.TickCount64 > deadline) throw new TimeoutException("Enrollment test");
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            Thread.Sleep(1);
+        }
+    }
+}
