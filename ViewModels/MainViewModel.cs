@@ -45,7 +45,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private CancellationTokenSource? _identifyCts;
 
-    private string _activePage = "Overview";
+    private string _activePage;
     private AppThemeMode _themeMode = AppThemeMode.System;
     private bool _enrollmentsKnown;
 
@@ -143,7 +143,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsLightTheme));
                 OnPropertyChanged(nameof(IsDarkTheme));
                 OnPropertyChanged(nameof(IsSystemTheme));
-                OnPropertyChanged(nameof(CurrentThemeLabel));
             }
         }
     }
@@ -152,12 +151,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool IsDarkTheme { get => ThemeMode == AppThemeMode.Dark; set { if (value) ThemeMode = AppThemeMode.Dark; } }
     public bool IsSystemTheme { get => ThemeMode == AppThemeMode.System; set { if (value) ThemeMode = AppThemeMode.System; } }
 
-    public string CurrentThemeLabel => ThemeMode switch
+    public string HomePage
     {
-        AppThemeMode.Light => T("Light"),
-        AppThemeMode.Dark => T("Dark"),
-        _ => $"{T("System")} ({(ThemeService.IsSystemLightTheme() ? T("Light") : T("Dark"))})"
-    };
+        get => _settings.HomePage;
+        set
+        {
+            if (value == null || value == _settings.HomePage) return;
+            _settings.HomePage = value;
+            SaveSettings();
+            OnPropertyChanged();
+        }
+    }
 
     public string AppVersion { get; } = ResolveAppVersion();
 
@@ -337,6 +341,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _save = save ?? ThemeService.SaveSettings;
         _onThemeChanged = onThemeChanged;
         _themeMode = _settings.Theme;
+        _activePage = _settings.HomePage;
 
         _expiry.Tick += (_, _) => ClearMatch(RecognitionHint);
         _winBio = new WinBioService(Log);

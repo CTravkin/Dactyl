@@ -57,7 +57,7 @@
         <!-- Left Fluent Sidebar -->
         <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
-            <Grid Margin="12,16">
+            <Grid Margin="12,16,12,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -92,10 +92,10 @@
                                  IsChecked="{Binding IsLogPage, Mode=TwoWay}" Content="{DynamicResource Loc.Log}" />
                 </StackPanel>
 
-                <!-- Bottom Settings & Status -->
+                <!-- Settings -->
                 <StackPanel Grid.Row="2">
                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,0,4,12" />
-                    <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav"
+                    <RadioButton x:Name="SettingsNav" Margin="0" Style="{StaticResource NavItemButton}" GroupName="Nav"
                                  IsChecked="{Binding IsSettingsPage, Mode=TwoWay}" Content="{DynamicResource Loc.Settings}" />
                 </StackPanel>
             </Grid>
@@ -513,23 +513,21 @@
 
             <!-- PAGE: SETTINGS -->
             <DockPanel Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
-                <DockPanel Style="{StaticResource PageHeader}">
-                    <Button x:Name="SettingsRefresh" DockPanel.Dock="Right" Style="{StaticResource CompactRefresh}" Margin="12,0,0,0"/>
-                    <TextBlock x:Name="SettingsTitle" Text="{DynamicResource Loc.Settings}" Style="{StaticResource PageHeading}"/>
-                </DockPanel>
+                <TextBlock x:Name="SettingsTitle" DockPanel.Dock="Top" Text="{DynamicResource Loc.Settings}"
+                           Style="{StaticResource PageHeading}" Margin="{StaticResource SectionGap}"/>
                 <ScrollViewer x:Name="SettingsScroll" Style="{StaticResource PageScroll}">
                     <StackPanel>
                         <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
-                            <StackPanel>
+                            <StackPanel Grid.IsSharedSizeScope="True">
                                 <Grid Margin="{StaticResource CardInset}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SettingControl" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="LanguageLabel" Text="{DynamicResource Loc.Language}"
                                                FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <ComboBox x:Name="LanguagePicker" Style="{StaticResource Picker}" Grid.Column="1" Width="198"
+                                    <ComboBox x:Name="LanguagePicker" Style="{StaticResource Picker}" Grid.Column="1" MinWidth="198"
                                               AutomationProperties.LabeledBy="{Binding ElementName=LanguageLabel}"
                                               IsEnabled="{Binding IsIdle}" SelectedValuePath="Tag"
                                               SelectedValue="{Binding Language, Mode=TwoWay}"
@@ -544,53 +542,65 @@
                                     </ComboBox>
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}" />
-                                <!-- Theme Switcher -->
                                 <Grid Margin="{StaticResource CardInset}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SettingControl" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Theme}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}">
-                                            <Run Text="{Binding CurrentThemeLabel, Mode=OneWay}" FontWeight="SemiBold" />
-                                        </TextBlock>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
-                                                     IsChecked="{Binding IsLightTheme, Mode=TwoWay}"
-                                                     Content="{DynamicResource Loc.Light}" Margin="0,0,8,0" />
-                                        <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
-                                                     IsChecked="{Binding IsDarkTheme, Mode=TwoWay}"
-                                                     Content="{DynamicResource Loc.Dark}" Margin="0,0,8,0" />
-                                        <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
-                                                     IsChecked="{Binding IsSystemTheme, Mode=TwoWay}"
-                                                     Content="{DynamicResource Loc.System}" />
+                                    <TextBlock x:Name="ThemeLabel" Text="{DynamicResource Loc.Theme}"
+                                               FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <StackPanel x:Name="ThemeSwitcher" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                AutomationProperties.LabeledBy="{Binding ElementName=ThemeLabel}"
+                                                UseLayoutRounding="True" KeyboardNavigation.DirectionalNavigation="Cycle">
+                                        <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
+                                                     IsChecked="{Binding IsLightTheme, Mode=TwoWay}" Content="{DynamicResource Loc.Light}" />
+                                        <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
+                                                     IsChecked="{Binding IsDarkTheme, Mode=TwoWay}" Content="{DynamicResource Loc.Dark}" />
+                                        <RadioButton Style="{StaticResource ViewOption}" GroupName="Theme"
+                                                     IsChecked="{Binding IsSystemTheme, Mode=TwoWay}" Content="{DynamicResource Loc.System}" />
                                     </StackPanel>
                                 </Grid>
-
                                 <Border Height="1" Background="{DynamicResource DividerBrush}" />
-
-                                <!-- Device Whitelist -->
                                 <Grid Margin="{StaticResource CardInset}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SettingControl" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,16,0">
-                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DirectModels}"
-                                                   FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
-                                    </StackPanel>
-                                    <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
-                                            Background="{DynamicResource SuccessBgBrush}">
-                                        <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource SuccessTextBrush}" />
-                                    </Border>
+                                    <TextBlock x:Name="HomePageLabel" Text="{DynamicResource Loc.HomePage}"
+                                               FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <ComboBox x:Name="HomePagePicker" Style="{StaticResource Picker}" Grid.Column="1" MinWidth="198"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=HomePageLabel}"
+                                              SelectedValuePath="Tag" SelectedValue="{Binding HomePage, Mode=TwoWay}"
+                                              Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource BodySize}">
+                                        <ComboBoxItem Tag="Overview" Content="{DynamicResource Loc.Overview}" />
+                                        <ComboBoxItem Tag="Fingers" Content="{DynamicResource Loc.Fingerprints}" />
+                                        <ComboBoxItem Tag="Reset" Content="{DynamicResource Loc.Maintenance}" />
+                                        <ComboBoxItem Tag="Log" Content="{DynamicResource Loc.Log}" />
+                                    </ComboBox>
                                 </Grid>
                             </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="{StaticResource SectionGap}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DirectModels}"
+                                               FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
+                                </StackPanel>
+                                <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
+                                        Background="{DynamicResource SuccessBgBrush}">
+                                    <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SuccessTextBrush}" />
+                                </Border>
+                            </Grid>
                         </Border>
 
                         <!-- About Card -->

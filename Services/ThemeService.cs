@@ -16,6 +16,13 @@ public enum AppThemeMode
 
 public sealed class AppSettings
 {
+    private string _homePage = "Overview";
+    public string HomePage
+    {
+        get => _homePage;
+        set => _homePage = value is "Fingers" or "Reset" or "Log" ? value : "Overview";
+    }
+
     public bool ShowHands { get; set; }
     public string Language { get; set; } = Strings.Auto;
     public AppThemeMode Theme { get; set; } = AppThemeMode.System;

@@ -32,8 +32,7 @@ internal static class OverviewTests
                 ("Overview", window.OverviewTitle, window.RefreshButton),
                 ("Fingers", window.Fingers.PageTitle, window.Fingers.FingerRefresh),
                 ("Reset", window.MaintenanceTitle, window.MaintenanceRefresh),
-                ("Log", window.LogTitle, window.LogRefresh),
-                ("Settings", window.SettingsTitle, window.SettingsRefresh)
+                ("Log", window.LogTitle, window.LogRefresh)
             })
             {
                 vm.ActivePage = page;
@@ -68,6 +67,17 @@ internal static class OverviewTests
                 }
                 Check($"{page} heading at width {width} ({actual}, {title.ActualHeight})", title.ActualHeight >= 32 && (actual - origin).Length < 0.1);
             }
+            vm.IsSettingsPage = true;
+            Bind();
+            content.Measure(size);
+            content.Arrange(new Rect(size));
+            content.UpdateLayout();
+            Check($"Settings heading at width {width}", (window.SettingsTitle.TranslatePoint(new Point(), content) - origin).Length < 0.1 &&
+                window.SettingsTitle.Parent is DockPanel header && header.Children.Count == 2 && header.Children[1] == window.SettingsScroll);
+            var nav = window.SettingsNav;
+            Check($"Settings navigation inset at width {width}", nav.TranslatePoint(new Point(0, nav.ActualHeight), content) == new Point(12, size.Height - 12));
+            Check($"Aligned settings at width {width}", window.LanguagePicker.ActualWidth == window.HomePagePicker.ActualWidth &&
+                window.HomePagePicker.ActualWidth >= 198 && window.HomePagePicker.ActualWidth >= window.ThemeSwitcher.ActualWidth);
         }
         Check("Overview identifies only this computer", window.ComputerSubtitle.Text == Environment.MachineName);
         Check("Scanner subtitle reflects missing device", window.ReaderSubtitle.Text == T("NoReader"));

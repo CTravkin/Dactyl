@@ -14,7 +14,9 @@ internal static class LocalizationTests
     internal static void Run(Action<string, bool> test)
     {
         var legacy = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":2}")!;
-        test("Legacy settings", legacy.Language == Auto && legacy.Theme == AppThemeMode.Dark);
+        test("Legacy settings", legacy.Language == Auto && legacy.Theme == AppThemeMode.Dark && legacy.HomePage == "Overview");
+        test("Invalid home page falls back to overview", new[] { "Settings", "Other", "", null }
+            .All(page => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(new { HomePage = page }))!.HomePage == "Overview"));
         test("Explicit language", Resolve("de", new("es-ES")) == "de" && Resolve("invalid", new("ru-RU")) == "ru");
         foreach (var (locale, code) in new Dictionary<string, string>
         {
@@ -53,6 +55,9 @@ internal static class LocalizationTests
         window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
         test($"{theme} no implicit storage read", vm.ChipCountText == "—" && vm.LastRead == "—" && vm.StorageHint == "");
         var picker = window.LanguagePicker;
+        var home = window.HomePagePicker;
+        test($"{theme} home page choices", (string)home.SelectedValue == "Overview" &&
+            home.Items.Cast<ComboBoxItem>().Select(i => (string)i.Tag).SequenceEqual(new[] { "Overview", "Fingers", "Reset", "Log" }));
         test($"{theme} initial selection", (string)picker.SelectedValue == "en" && saved() == null);
         test($"{theme} choices", picker.Items.Cast<ComboBoxItem>().Select(i => (string)i.Tag)
             .SequenceEqual(Languages.Prepend(Auto)));
@@ -65,6 +70,9 @@ internal static class LocalizationTests
             picker.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, choice);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             var expected = Read(Resolve(choice, CultureInfo.CurrentUICulture));
+            test($"{theme} {choice} home page labels", window.HomePageLabel.Text == expected["HomePage"] &&
+                home.Items.Cast<ComboBoxItem>().Select(i => (string)i.Content).SequenceEqual(
+                    new[] { expected["Overview"], expected["Fingerprints"], expected["Maintenance"], expected["Log"] }));
             test($"{theme} {choice} settings", vm.Language == choice && saved()?.Language == choice &&
                 saved()?.Theme == theme && window.LanguageLabel.Text == expected["Language"] &&
                 (string)((ComboBoxItem)picker.Items[0]).Content == expected["Automatic"]);
@@ -80,5 +88,23 @@ internal static class LocalizationTests
             dialog.Close();
         }
         vm.EnrolledFingers.Clear();
+        var themes = window.ThemeSwitcher.Children.OfType<RadioButton>().ToArray();
+        test($"{theme} shared view selector", themes.Length == 3 && themes.All(button => button.Style == window.Fingers.ListView.Style));
+        foreach (var mode in Enum.GetValues<AppThemeMode>().Where(mode => mode != theme).Append(theme))
+        {
+            themes.Single(button => (string)button.Content == T(mode.ToString()))
+                .SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            test($"{theme} select {mode} theme", vm.ThemeMode == mode && saved()?.Theme == mode &&
+                themes.Count(button => button.IsChecked == true) == 1);
+        }
+        foreach (var page in new[] { "Fingers", "Reset", "Log", "Overview" })
+        {
+            home.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, page);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            var restored = new MainViewModel(saved()!, save: _ => { });
+            test($"{theme} saved home page {page}", vm.IsSettingsPage && saved()?.HomePage == page &&
+                restored.ActivePage == page && restored.ThemeMode == theme && restored.Language == "en");
+        }
     }
 }
