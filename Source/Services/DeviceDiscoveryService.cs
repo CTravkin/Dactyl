@@ -125,9 +125,11 @@ public sealed class DeviceDiscoveryService
                     string mfg = GetRegistryPropertyString(hDevInfo, ref devInfoData, SetupApiNative.SPDRP_MFG);
 
                     string drvVer = GetDevicePropertyString(hDevInfo, ref devInfoData, SetupApiNative.DEVPKEY_Device_DriverVersion);
-                    string drvProv = GetDevicePropertyString(hDevInfo, ref devInfoData, SetupApiNative.DEVPKEY_Device_DriverProvider);
+                    string drvProv = OptionalProperty(() => GetDevicePropertyString(hDevInfo, ref devInfoData,
+                        SetupApiNative.DEVPKEY_Device_DriverProvider), "");
                     string drvInf = GetDevicePropertyString(hDevInfo, ref devInfoData, SetupApiNative.DEVPKEY_Device_DriverInfPath);
-                    string drvDesc = GetDevicePropertyString(hDevInfo, ref devInfoData, SetupApiNative.DEVPKEY_Device_DriverDesc);
+                    string drvDesc = OptionalProperty(() => GetDevicePropertyString(hDevInfo, ref devInfoData,
+                        SetupApiNative.DEVPKEY_Device_DriverDesc), "");
 
                     string modelFamily = SynapticsIoctls.ClassifyModel(instanceId, out bool supports123, out string note);
                     string vidPid = GetVidPid(instanceId);
@@ -144,7 +146,7 @@ public sealed class DeviceDiscoveryService
                         VidPid = vidPid,
                         Manufacturer = FirstNonEmpty(mfg, drvProv, "—"),
                         DriverProvider = FirstNonEmpty(drvProv, "—"),
-                        DriverDate = GetDriverDate(hDevInfo, ref devInfoData),
+                        DriverDate = OptionalProperty(() => GetDriverDate(hDevInfo, ref devInfoData), null),
                         DriverVersion = FirstNonEmpty(drvVer, "—"),
                         DriverInf = FirstNonEmpty(drvInf, "—"),
                         SupportsSyna123Ioctls = supports123,
@@ -168,6 +170,14 @@ public sealed class DeviceDiscoveryService
             .OrderByDescending(d => d.SupportsSyna123Ioctls)
             .ThenBy(d => d.DisplayName)
             .ToList();
+    }
+
+    // Missing presentation fields must not invalidate another reader's identity.
+    // Identity, driver version, INF and hardware ID errors still fail closed.
+    internal static T OptionalProperty<T>(Func<T> read, T fallback)
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is Win32Exception or DecoderFallbackException) { return fallback; }
     }
 
     internal static string GetVidPid(string instanceId)

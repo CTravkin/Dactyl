@@ -266,9 +266,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
+        // An outstanding identify/locate request can keep SCM in STOP_PENDING.
+        // Drain it before the service stops and obtain a fresh snapshot on return.
+        if (state == AdvApi32Native.SERVICE_STOP_PENDING)
+        {
+            _waitingForService = true;
+            CancelScan(_touchTest);
+            SyncRecognition();
+        }
         // Reattach after service recovery even when the PnP set did not change.
-        if (IsIdle && HasDevice && state == AdvApi32Native.SERVICE_RUNNING &&
-            (!_enrollmentsKnown || (IsFingersPage && _focused && !IsIdentifying)))
+        if ((IsIdle || TestingTouch) && HasDevice && state == AdvApi32Native.SERVICE_RUNNING &&
+            (_waitingForService || !_enrollmentsKnown || (IsFingersPage && _focused && !IsIdentifying)))
             _refreshPending = true;
         if (IsIdle) UpdateFeatures();
         if (!ManagingService) SetNotice(Area.Service, null);
@@ -618,6 +626,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         LogSensor(device);
         foreach (var item in items.OrderBy(i => i.SubFactor)) EnrolledFingers.Add(item);
         _enrollmentsKnown = true;
+        _waitingForService = false;
         OnPropertyChanged(nameof(CanEnroll));
         WindowsHelloCountText = items.Count.ToString();
         LogChange("count", Journal.HelloCount(items.Count));
@@ -707,12 +716,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private async Task RestartSensorAsync(BiometricDeviceInfo device)
     {
         SetNotice(Area.Sensor, "SoftTitle");
+        bool hadList = _enrollmentsKnown;
         ClearEnrollments();
         ClearChip();
         await Task.Run(() => SensorDevice.RestartAsync(device, _discovery, _winBio));
         await RefreshAfterOperationAsync();
         if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
-        if (!RestartVerified(_sensorStatus, device.WinBioUnitId.HasValue, SelectedDevice.WinBioUnitId))
+        if (!RestartVerified(_sensorStatus, device.WinBioUnitId.HasValue, SelectedDevice.WinBioUnitId,
+            hadList, _enrollmentsKnown))
         {
             Feedback(Area.Sensor, "SensorTimeout", true);
             return;
@@ -720,8 +731,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Feedback(Area.Sensor, "Restarted");
     }
 
-    internal static bool RestartVerified(string status, bool hadUnit, uint? currentUnit) =>
-        status == "Running" && (!hadUnit || currentUnit is > 0);
+    internal static bool RestartVerified(string status, bool hadUnit, uint? currentUnit, bool hadList, bool listKnown) =>
+        status == "Running" && (!hadUnit || currentUnit is > 0) && (!hadList || listKnown);
 
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
     {

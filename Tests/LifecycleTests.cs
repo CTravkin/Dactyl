@@ -14,6 +14,7 @@ internal static class LifecycleTests
     internal static void Run(Action<string, bool> test)
     {
         TestRecognition(test);
+        TestServiceTransition(test);
         TestMaintenance(test);
         TestNativeReplies(test);
         TestSettings(test);
@@ -101,6 +102,26 @@ internal static class LifecycleTests
         }
     }
 
+    private static void TestServiceTransition(Action<string, bool> test)
+    {
+        var vm = new MainViewModel(new AppSettings { HomePage = "Fingers" }, save: _ => { });
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
+        vm.EnrolledFingers.Add(new() { UnitId = 1, SubFactor = 2 });
+        CancellationToken active = default;
+        var pending = new TaskCompletionSource<IdentificationResult>();
+        var watch = vm.RunIdentificationAsync(token => { active = token; return pending.Task; });
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_STOP_PENDING, T("Stopping"));
+        test("Pending service stop cancels capture before SCM completion", active.IsCancellationRequested &&
+            vm.IdentifyStatusText == T("Paused") && vm.IsIdentifying);
+        pending.SetResult(new(1, 2));
+        PumpUntil(() => watch.IsCompleted);
+        test("Drained capture cannot overwrite service pause", watch.IsCompletedSuccessfully &&
+            !vm.IsIdentifying && vm.Highlight == 0 && vm.IdentifyStatusText == T("Paused"));
+        test("Probe distinguishes no readers from missing service status",
+            SelfTestRunner.ProbeResult([], (true, AdvApi32Native.SERVICE_STOPPED, T("Stopped"))).ok &&
+            !SelfTestRunner.ProbeResult([], (false, 0, "OpenService (5)")).ok);
+    }
+
     private static void TestMaintenance(Action<string, bool> test)
     {
         string gate = $"Local\\Dactyl.Test.{Guid.NewGuid():N}";
@@ -111,6 +132,26 @@ internal static class LifecycleTests
         }).GetAwaiter().GetResult(), gate);
         test("Concurrent maintenance cannot overlap a service transition",
             blocked && WbioServiceController.Exclusive(() => true, gate));
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var restart = SensorDevice.RunRestartAsync(_ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(4));
+            return 0;
+        }, TimeSpan.FromMilliseconds(400), gate);
+        PumpUntil(() => entered.IsSet && restart.IsCompleted);
+        bool held = false;
+        try { WbioServiceController.Exclusive(() => true, gate); }
+        catch (InvalidOperationException e) { held = e.Message == T("InUse"); }
+        finally { release.Set(); }
+        test("PnP timeout keeps maintenance locked until worker exit", held &&
+            restart.Exception?.GetBaseException() is TimeoutException);
+        PumpUntil(() =>
+        {
+            try { return WbioServiceController.Exclusive(() => true, gate); }
+            catch (InvalidOperationException) { return false; }
+        });
         bool before = false;
         try { SynapticsIoctlService.ExecuteMaintenance<int>(_ => throw new IOException(), _ => 0); }
         catch (IOException) { before = true; }
@@ -163,9 +204,11 @@ internal static class LifecycleTests
             WinBioService.RemovalVerified([target, other], [other], target) &&
             WinBioService.RemovalVerified([target], [], target));
         test("Restart requires previously available WinBio unit",
-            !MainViewModel.RestartVerified("Running", true, null) &&
-            !MainViewModel.RestartVerified("NotReady", true, 7) && MainViewModel.RestartVerified("Running", true, 7) &&
-            MainViewModel.RestartVerified("Running", false, null));
+            !MainViewModel.RestartVerified("Running", true, null, false, false) &&
+            !MainViewModel.RestartVerified("Running", true, 7, true, false) &&
+            !MainViewModel.RestartVerified("NotReady", true, 7, true, true) &&
+            MainViewModel.RestartVerified("Running", true, 7, true, true) &&
+            MainViewModel.RestartVerified("Running", false, null, false, false));
     }
 
     private static void TestNativeReplies(Action<string, bool> test)

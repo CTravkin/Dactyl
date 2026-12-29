@@ -35,6 +35,7 @@ internal sealed class DriverUpdateService
     private readonly Func<string, object> _create;
     private readonly Action<BiometricDeviceInfo> _check;
     private readonly Func<BiometricDeviceInfo, HashSet<string>> _otherIds;
+    private readonly string _maintenanceGate;
 
     private sealed record Candidate(DriverOffer Offer, object Update, string[] TargetIds);
 
@@ -43,11 +44,13 @@ internal sealed class DriverUpdateService
         DeviceDiscoveryService.RequireDriverReaderPresent, DeviceDiscoveryService.OtherPresentDeviceIds) { }
 
     internal DriverUpdateService(Func<string, object> create, Action<BiometricDeviceInfo> check,
-        Func<BiometricDeviceInfo, HashSet<string>> otherIds)
+        Func<BiometricDeviceInfo, HashSet<string>> otherIds,
+        string maintenanceGate = WbioServiceController.MaintenanceGate)
     {
         _create = create;
         _check = check;
         _otherIds = otherIds;
+        _maintenanceGate = maintenanceGate;
     }
 
     internal static bool CanSearch(BiometricDeviceInfo device) => device.HardwareIds.Any(id => Matches(device, id));
@@ -105,16 +108,30 @@ internal sealed class DriverUpdateService
         dynamic updates = result.Updates;
         for (int i = 0; i < (int)updates.Count; ++i)
         {
-            dynamic update = updates[i];
-            if ((int)update.Type != 2 || (bool)update.IsInstalled || (bool)update.IsHidden) continue;
+            try { AddCandidate((object)updates[i]); }
+            catch (Exception ex) when (selected == null && ex is COMException or InvalidCastException
+                or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+            {
+                // A broken catalog entry cannot invalidate unrelated offers.
+                // The exact pre-install check deliberately propagates errors.
+                partial = true;
+                warning ??= ex.HResult;
+            }
+        }
+        return (items, partial, warning, code == SucceededWithErrors);
+
+        void AddCandidate(object value)
+        {
+            dynamic update = value;
+            if ((int)update.Type != 2 || (bool)update.IsInstalled || (bool)update.IsHidden) return;
             dynamic identity = update.Identity;
             if (!Guid.TryParse((string?)identity.UpdateID, out var updateId) || (int)identity.RevisionNumber <= 0)
             {
                 partial = true;
-                continue;
+                return;
             }
             int revision = identity.RevisionNumber;
-            if (selected != null && (updateId != Guid.Parse(selected.Id) || revision != selected.Revision)) continue;
+            if (selected != null && (updateId != Guid.Parse(selected.Id) || revision != selected.Revision)) return;
 
             string[] ids = GetTargetIds((object)update);
             string? match = ids.FirstOrDefault(id => Matches(device, id));
@@ -122,7 +139,7 @@ internal sealed class DriverUpdateService
             if (!hasApplicableIds || (int)update.BundledUpdates.Count != 0)
             {
                 if (match != null || ids.Length == 0 || ids.Any(id => IsReportedId(device, id))) partial = true;
-                continue;
+                return;
             }
 
             bool needsTerms = !update.EulaAccepted;
@@ -144,7 +161,6 @@ internal sealed class DriverUpdateService
             };
             items.Add(new(offer, (object)update, ids));
         }
-        return (items, partial, warning, code == SucceededWithErrors);
     }
 
     private static bool IsReportedId(BiometricDeviceInfo device, string id) =>
@@ -210,18 +226,21 @@ internal sealed class DriverUpdateService
             if (!update.IsDownloaded) throw new InvalidOperationException(T("DownloadFailed"));
         }
 
-        progress?.Invoke("InstallDriver");
-        candidate = RequireOffer(sessionObject, device, selected);
-        update = candidate.Update;
-        if (!update.EulaAccepted) throw new InvalidOperationException(T("TermsMissing"));
-        if (!update.IsDownloaded) throw new InvalidOperationException(T("DownloadFailed"));
-        installer.Updates = SingleUpdate(candidate.Update);
-        installer.AllowSourcePrompts = false;
-        RequireInstallerReady((object)installer);
-        RequireUniqueTarget(device, candidate);
-        dynamic result = installer.Install();
-        RequireSuccess((object)result, "InstallFailed");
-        return (bool)result.RebootRequired;
+        return WbioServiceController.Exclusive(() =>
+        {
+            progress?.Invoke("InstallDriver");
+            candidate = RequireOffer(sessionObject, device, selected);
+            update = candidate.Update;
+            if (!update.EulaAccepted) throw new InvalidOperationException(T("TermsMissing"));
+            if (!update.IsDownloaded) throw new InvalidOperationException(T("DownloadFailed"));
+            installer.Updates = SingleUpdate(candidate.Update);
+            installer.AllowSourcePrompts = false;
+            RequireInstallerReady((object)installer);
+            RequireUniqueTarget(device, candidate);
+            dynamic result = installer.Install();
+            RequireSuccess((object)result, "InstallFailed");
+            return (bool)result.RebootRequired;
+        }, _maintenanceGate);
     }
 
     private static Candidate RequireOffer(object session, BiometricDeviceInfo device, DriverOffer selected)

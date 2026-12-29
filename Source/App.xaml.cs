@@ -31,8 +31,9 @@ public partial class App : Application
             Strings.Apply(ThemeService.LoadSettings().Language);
             try
             {
-                Console.WriteLine(SelfTestRunner.RunReadOnlyProbe());
-                Shutdown(0);
+                var (ok, report) = SelfTestRunner.RunReadOnlyProbe();
+                Console.WriteLine(report);
+                Shutdown(ok ? 0 : 1);
             }
             catch (Exception ex)
             {

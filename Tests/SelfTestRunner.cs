@@ -76,21 +76,26 @@ public static class SelfTestRunner
     /// <summary>
     /// Rein lesender Check (keine Reset-/Löschbefehle!).
     /// </summary>
-    public static string RunReadOnlyProbe()
+    public static (bool ok, string report) RunReadOnlyProbe()
     {
-        var sb = new StringBuilder();
         var discovery = new DeviceDiscoveryService();
         var readers = discovery.EnumerateReaders();
+        return ProbeResult(readers, new WbioServiceController().GetStatus());
+    }
+
+    internal static (bool ok, string report) ProbeResult(IReadOnlyList<BiometricDeviceInfo> readers,
+        (bool ok, uint state, string text) service)
+    {
+        var sb = new StringBuilder();
         sb.AppendLine(F("ProbeCount", readers.Count));
         foreach (var r in readers)
         {
             sb.AppendLine($"  - {r.DiagnosticSummary}");
         }
 
-        var wbio = new WbioServiceController();
-        var (ok, _, text) = wbio.GetStatus();
+        var (ok, _, text) = service;
         sb.AppendLine($"WbioSrvc: {(ok ? text : T("Error") + ": " + text)}");
 
-        return sb.ToString();
+        return (ok, sb.ToString());
     }
 }

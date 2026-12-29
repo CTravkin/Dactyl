@@ -72,14 +72,17 @@ internal static class SensorDevice
         if (!RestartSupported)
             throw new InvalidOperationException(T("SensorFailed"));
 
-        DeviceDiscoveryService.RequirePresent(device);
-        using var process = Process.Start(RestartCommand(device.InstanceId))
-            ?? throw new InvalidOperationException(T("SensorFailed"));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try { await process.WaitForExitAsync(timeout.Token); }
-        catch (OperationCanceledException) { throw new TimeoutException(T("SensorTimeout")); }
-        if (RestartError(process.ExitCode) is string error)
-            throw new InvalidOperationException($"PnPUtil ({process.ExitCode}) {T(error)}");
+        int exitCode = await RunRestartAsync(token =>
+        {
+            DeviceDiscoveryService.RequirePresent(device);
+            token.ThrowIfCancellationRequested();
+            using var process = Process.Start(RestartCommand(device.InstanceId))
+                ?? throw new InvalidOperationException(T("SensorFailed"));
+            process.WaitForExit();
+            return process.ExitCode;
+        }, TimeSpan.FromSeconds(30));
+        if (RestartError(exitCode) is string error)
+            throw new InvalidOperationException($"PnPUtil ({exitCode}) {T(error)}");
 
         // PnP can finish before the biometric interface and its new WinBio unit are visible.
         var elapsed = Stopwatch.StartNew();
@@ -97,5 +100,21 @@ internal static class SensorDevice
             catch (WinBioFailure) { /* The service can still be attaching the sensor. */ }
         } while (elapsed.Elapsed < TimeSpan.FromSeconds(10));
         // Refresh the actual device and WinBio state before reporting the result.
+    }
+
+    internal static async Task<int> RunRestartAsync(Func<CancellationToken, int> restart, TimeSpan timeout,
+        string gate = WbioServiceController.MaintenanceGate)
+    {
+        // WaitForExit must outlive the UI deadline. Releasing the mutex while
+        // PnPUtil is still working would allow overlapping driver operations.
+        using var deadline = new CancellationTokenSource(timeout);
+        var token = deadline.Token;
+        var worker = Task.Run(() => WbioServiceController.Exclusive(() => restart(token), gate), token);
+        try { return await worker.WaitAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            _ = worker.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            throw new TimeoutException(T("SensorTimeout"));
+        }
     }
 }

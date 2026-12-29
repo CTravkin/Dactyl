@@ -206,7 +206,8 @@ public sealed partial class MainViewModel
             {
                 failed = true;
                 Log(LogLevel.Error, Journal.Error(ex));
-                string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged", "AmbiguousTarget"];
+                string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged",
+                    "AmbiguousTarget", "InUse", "ServiceChanged"];
                 key = reasons.FirstOrDefault(k => ex.Message.StartsWith(T(k), StringComparison.Ordinal)) ?? "InstallFailed";
             }
             await RefreshAfterOperationAsync(driverChanged: !failed);

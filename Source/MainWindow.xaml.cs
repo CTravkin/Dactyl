@@ -32,6 +32,7 @@ public partial class MainWindow : Window
         var statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         void UpdateStatus()
         {
+            if (_vm.TestingTouch) _vm.RefreshServiceStatus();
             if (_vm.IsIdle)
             {
                 _vm.RefreshServiceStatus();

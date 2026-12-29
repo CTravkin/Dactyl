@@ -71,7 +71,8 @@ public sealed class WbioServiceController
 
     // WbioSrvc is shared across processes and logon sessions. Keep ownership
     // on this worker thread through the entire stop, operation and restore.
-    internal static T Exclusive<T>(Func<T> action, string name = @"Global\Dactyl.WbioSrvc")
+    internal const string MaintenanceGate = @"Global\Dactyl.WbioSrvc";
+    internal static T Exclusive<T>(Func<T> action, string name = MaintenanceGate)
     {
         using var gate = new Mutex(false, name);
         try

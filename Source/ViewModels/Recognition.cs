@@ -40,10 +40,12 @@ public sealed partial class MainViewModel
     }
 
     internal bool HasEmptyEnrollmentList => CanEnroll && EnrolledFingers.Count == 0;
-    private bool ShouldListen => IsFingersPage && IsIdle && _focused && CanEnroll && Features.CanRecognize && EnrolledFingers.Count > 0;
+    private bool _waitingForService;
+    private bool ShouldListen => IsFingersPage && IsIdle && _focused && !_waitingForService && CanEnroll &&
+        Features.CanRecognize && EnrolledFingers.Count > 0;
 
     private string RecognitionHint => HasEmptyEnrollmentList ? T("NoneEnrolled") :
-        IsBusy || !_focused ? T("Paused") :
+        IsBusy || !_focused || _waitingForService ? T("Paused") :
         !HasDevice ? T("NoReader") :
         !CanEnroll ? T("ListUnavailable") : !Features.CanRecognize ? T("UnknownSlot") : T("Touch");
 
@@ -57,6 +59,14 @@ public sealed partial class MainViewModel
 
     private void SyncRecognition()
     {
+        if (_waitingForService && IsIdle && IsFingersPage && _focused && !IsIdentifying &&
+            _serviceState == AdvApi32Native.SERVICE_STOPPED && HasDevice && !ServiceDisabled)
+        {
+            // A new foreground request may start an idle service on demand.
+            // Periodic status polling alone must not start it.
+            _ = RefreshAllAsync();
+            return;
+        }
         if (!ShouldListen)
         {
             CancelScan(_identifyCts);

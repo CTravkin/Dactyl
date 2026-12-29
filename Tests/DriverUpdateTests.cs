@@ -136,6 +136,10 @@ internal static class DriverUpdateTests
         }
         test("PnP parses exact Unicode multi-string entries", Parse($"{Hardware}\0{Compatible}\0\0").SequenceEqual([Hardware, Compatible]) &&
             Parse("\0").Length == 0);
+        test("Optional display metadata fails independently",
+            DeviceDiscoveryService.OptionalProperty(() => throw new Win32Exception(5), "") == "" &&
+            DeviceDiscoveryService.OptionalProperty(() => throw new DecoderFallbackException(), "unknown") == "unknown" &&
+            DeviceDiscoveryService.OptionalProperty(() => "valid", "") == "valid");
         test("PnP rejects malformed multi-string IDs", Invalid(Encoding.Unicode.GetBytes(Hardware + "\0")) &&
             Invalid(Encoding.Unicode.GetBytes(Hardware + "\0\0" + Compatible + "\0\0")) && Invalid([65]) &&
             Invalid([0x00, 0xD8, 0x00, 0x00, 0x00, 0x00]));
@@ -155,6 +159,16 @@ internal static class DriverUpdateTests
         var session = new Session();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var service = CreateService(session, otherIds: _ => seen);
+        session.ReturnedUpdates = [new() { BrokenEntries = true }, session.Candidate];
+        var recovered = service.Search(reader);
+        test("Unreadable driver entry yields a partial search and preserves other offers",
+            recovered is { StatusKey: "PartialOffers", Offers.Length: 1, Warning: TlsError });
+        session.ReturnedUpdates = [new() { BrokenEntries = true }];
+        bool rejected = false;
+        try { service.Install(reader, recovered.Offers.Single()); }
+        catch (COMException ex) { rejected = ex.HResult == TlsError; }
+        test("Unreadable exact offer stops before terms and download", rejected &&
+            !session.Candidate.EulaAccepted && session.Downloads == 0 && session.Installs == 0);
         session.ReturnedUpdates = [new() { DriverHardwareID = Compatible }];
         test("Generic match does not become an installable offer or complete absence",
             service.Search(reader) is { StatusKey: "PartialEmpty", Retryable: false });
@@ -232,6 +246,14 @@ internal static class DriverUpdateTests
         test("Accepted terms remain bound through successful download and exact recheck",
             freshService.Install(reader, withTerms) && fresh.Candidate.EulaAccepted && fresh.Searches == 3 &&
             fresh.Downloads == 1 && fresh.Installs == 1);
+        var conflict = new Session();
+        string gate = $"Local\\Dactyl.Test.{Guid.NewGuid():N}";
+        var guarded = CreateService(conflict, gate: gate);
+        var matching = guarded.Search(reader).Offers.Single();
+        bool denied = WbioServiceController.Exclusive(() => Task.Run(() =>
+            Rejects(guarded, reader, matching, "InUse")).GetAwaiter().GetResult(), gate);
+        test("A concurrent maintenance operation prevents the final driver install",
+            denied && conflict.Installs == 0);
     }
 
     private static bool Rejects(DriverUpdateService service, BiometricDeviceInfo reader, DriverOffer offer, string reason)
@@ -241,12 +263,13 @@ internal static class DriverUpdateTests
     }
 
     private static DriverUpdateService CreateService(Session session, Action<BiometricDeviceInfo>? check = null,
-        Func<BiometricDeviceInfo, HashSet<string>>? otherIds = null) => new(name => name switch
+        Func<BiometricDeviceInfo, HashSet<string>>? otherIds = null, string? gate = null) => new(name => name switch
     {
         "Microsoft.Update.Session" => session,
         "Microsoft.Update.UpdateColl" => new List<Update>(),
         _ => throw new InvalidOperationException()
-    }, check ?? (_ => { }), otherIds ?? (_ => new(StringComparer.OrdinalIgnoreCase)));
+    }, check ?? (_ => { }), otherIds ?? (_ => new(StringComparer.OrdinalIgnoreCase)),
+        gate ?? $"Local\\Dactyl.Test.{Guid.NewGuid():N}");
 
     // Simulate the WUA automation interfaces without any live update operation.
     internal sealed record Entry(string DriverHardwareID);
@@ -255,7 +278,9 @@ internal static class DriverUpdateTests
     {
         public string DriverHardwareID { get; init; } = Hardware;
         public string[]? TargetIds { get; set; }
-        public List<Entry> WindowsDriverUpdateEntries => (TargetIds ?? [DriverHardwareID]).Select(id => new Entry(id)).ToList();
+        public bool BrokenEntries { get; init; }
+        public List<Entry> WindowsDriverUpdateEntries => BrokenEntries ? throw new COMException("read", TlsError) :
+            (TargetIds ?? [DriverHardwareID]).Select(id => new Entry(id)).ToList();
         public List<Update> BundledUpdates { get; init; } = [];
         public string Title => "Reader - Biometric - 6.0.25.1123";
         public DateTime DriverVerDate => new(2024, 11, 25);
