@@ -45,14 +45,14 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Calculate & update version in BioKeyReset.csproj
+      - name: Calculate & update version in Source/Dactyl.csproj
         id: calc
         env:
           CUSTOM_VERSION: ${{ inputs.custom_version }}
           BUMP: ${{ inputs.bump }}
         shell: pwsh
         run: |
-          $csprojPath = "BioKeyReset.csproj"
+          $csprojPath = "Source/Dactyl.csproj"
           $content = Get-Content -Path $csprojPath -Raw
           if ($content -notmatch '<Version>(\d+\.\d+\.\d+)</Version>') {
             throw "Konnte <Version> in $csprojPath nicht finden."
@@ -100,9 +100,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add BioKeyReset.csproj
+          git add Source/Dactyl.csproj
           git commit -m "$DISPLAY_VERSION Prepare release"
-          git tag -a "$TAG" -m "BioKey Reset $DISPLAY_VERSION"
+          git tag -a "$TAG" -m "Dactyl $DISPLAY_VERSION"
           git push --atomic origin main "refs/tags/$TAG"
           echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -127,7 +127,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.bump-version.outputs.new_tag }}
         run: |
-          $project = [xml](Get-Content BioKeyReset.csproj -Raw)
+          $project = [xml](Get-Content Source/Dactyl.csproj -Raw)
           $version = $project.Project.PropertyGroup.Version
           $build = $project.Project.PropertyGroup.BuildNumber
           if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -or $build -cnotmatch '^[1-9][0-9]*\z') {
@@ -150,11 +150,11 @@ jobs:
 
       - name: Build (Release x64)
         run: >
-          dotnet build BioKeyReset.csproj
+          dotnet build Source/Dactyl.csproj
           -c Release -p:Platform=x64 --nologo
 
       - name: Run self-tests
-        run: dotnet bin/x64/Release/net8.0-windows/BioKeyReset.dll --self-test
+        run: dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
 
       - name: Stage build output
         shell: pwsh
@@ -162,10 +162,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $files = @(
             "LICENSE",
-            "bin/x64/Release/net8.0-windows/BioKeyReset.exe",
-            "bin/x64/Release/net8.0-windows/BioKeyReset.dll",
-            "bin/x64/Release/net8.0-windows/BioKeyReset.runtimeconfig.json",
-            "bin/x64/Release/net8.0-windows/BioKeyReset.deps.json"
+            "NOTICE",
+            "Source/bin/x64/Release/net8.0-windows/Dactyl.exe",
+            "Source/bin/x64/Release/net8.0-windows/Dactyl.dll",
+            "Source/bin/x64/Release/net8.0-windows/Dactyl.runtimeconfig.json",
+            "Source/bin/x64/Release/net8.0-windows/Dactyl.deps.json"
           )
           Copy-Item -Path $files -Destination dist
 
@@ -173,7 +174,7 @@ jobs:
         id: upload-unsigned-artifact
         uses: actions/upload-artifact@v6
         with:
-          name: BioKeyReset-${{ steps.ver.outputs.tag }}-win-x64-unsigned
+          name: Dactyl-${{ steps.ver.outputs.tag }}-win-x64-unsigned
           path: dist/
 
       - name: Package release ZIP and SHA256SUMS
@@ -183,7 +184,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:PACKAGE_TAG
-          $zipName = "BioKeyReset-$tag-win-x64.zip"
+          $zipName = "Dactyl-$tag-win-x64.zip"
           Compress-Archive -Path "dist/*" -DestinationPath $zipName -Force
           $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash.ToLower()
           "$hash  $zipName" | Out-File -FilePath "SHA256SUMS.txt" -Encoding ascii
@@ -195,7 +196,7 @@ jobs:
           name: release-files
           if-no-files-found: error
           path: |
-            BioKeyReset-${{ steps.ver.outputs.tag }}-win-x64.zip
+            Dactyl-${{ steps.ver.outputs.tag }}-win-x64.zip
             SHA256SUMS.txt
 
   publish:
@@ -214,9 +215,9 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          name: BioKey Reset ${{ needs.build.outputs.tag }}
+          name: Dactyl ${{ needs.build.outputs.tag }}
           fail_on_unmatched_files: true
           files: |
-            BioKeyReset-${{ needs.build.outputs.tag }}-win-x64.zip
+            Dactyl-${{ needs.build.outputs.tag }}-win-x64.zip
             SHA256SUMS.txt
           generate_release_notes: true

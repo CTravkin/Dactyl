@@ -1,0 +1,101 @@
+<Window x:Class="Dactyl.ConfirmationDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:Dactyl"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="470" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI" FontSize="{DynamicResource BodySize}" FocusManager.FocusedElement="{Binding ElementName=Decline}">
+    <StackPanel Margin="{StaticResource DialogInset}">
+        <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <ContentControl x:Name="Account" Style="{StaticResource AccountLine}" Visibility="Collapsed" Margin="0,0,0,12">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" Style="{StaticResource Value}" Margin="0" TextWrapping="Wrap"/>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+                <local:FingerCard x:Name="PrintCard" Visibility="Collapsed"/>
+                <DockPanel x:Name="ReaderLine" MinHeight="20">
+                    <TextBlock Text="&#xE928;" Style="{StaticResource SubtitleIcon}"/>
+                    <TextBlock x:Name="Reader" Style="{StaticResource Value}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap"/>
+                </DockPanel>
+                <StackPanel x:Name="Versions" Visibility="Collapsed" Margin="0,12,0,0">
+                    <TextBlock x:Name="CurrentVersion" TextWrapping="Wrap" />
+                    <TextBlock x:Name="NextVersion" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="Package" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+                <Border x:Name="Warning" Background="{DynamicResource WarningBgBrush}" CornerRadius="6" Padding="12" Margin="0,16,0,0">
+                    <TextBlock x:Name="Prompt" TextWrapping="Wrap" Foreground="{DynamicResource WarningTextBrush}" />
+                </Border>
+                <StackPanel x:Name="ResetPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource Loc.TypeReset}" TextWrapping="Wrap"/>
+                    <TextBox x:Name="ResetToken" Margin="0,8,0,0" TextChanged="OnTokenChanged"
+                             AutomationProperties.Name="{DynamicResource Loc.TypeReset}" MinHeight="32"
+                             VerticalContentAlignment="Center" Padding="10,0,4,0"
+                             FocusVisualStyle="{x:Null}" SnapsToDevicePixels="True">
+                        <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                                <Grid>
+                                    <Border x:Name="Surface" CornerRadius="4" Background="{DynamicResource SurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
+                                    <Border x:Name="Stroke" CornerRadius="4" IsHitTestVisible="False"
+                                            BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0,0,0,1"/>
+                                    <DockPanel Margin="1">
+                                        <Button DockPanel.Dock="Right" x:Name="ClearToken" Width="24" Height="24" Margin="0,0,3,0"
+                                                VerticalAlignment="Center" Focusable="False" Cursor="Hand" Click="ClearResetToken"
+                                                ToolTip="{DynamicResource Loc.Clear}" AutomationProperties.Name="{DynamicResource Loc.Clear}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Target" CornerRadius="4" Background="Transparent">
+                                                        <TextBlock Text="&#xE894;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Target" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                                      VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden"
+                                                      VerticalScrollBarVisibility="Disabled"/>
+                                    </DockPanel>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter TargetName="Surface" Property="Background" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                        <Setter TargetName="Stroke" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter TargetName="Stroke" Property="BorderThickness" Value="0,0,0,2"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="False">
+                                        <Setter TargetName="ClearToken" Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter TargetName="ClearToken" Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
+                </StackPanel>
+                <StackPanel x:Name="Agreement" Margin="0,12,0,0" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource Loc.AcceptTerms}" TextWrapping="Wrap" />
+                    <TextBox x:Name="Terms" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" MaxHeight="156" AcceptsReturn="True" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="Decline" Style="{StaticResource PrimaryButton}" MinWidth="96" Margin="0,0,8,0"
+                    Content="{DynamicResource Loc.No}" IsCancel="True" IsDefault="True" />
+            <Button x:Name="Accept" Style="{StaticResource SecondaryButton}" MinWidth="96"
+                    Content="{DynamicResource Loc.Yes}" Click="OnAccept" />
+        </StackPanel>
+    </StackPanel>
+</Window>
