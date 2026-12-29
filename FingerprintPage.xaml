@@ -57,7 +57,7 @@
             </StackPanel>
         </DockPanel>
         <DockPanel Grid.Row="1" MinHeight="34" Margin="0,8,0,12">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"
+            <StackPanel x:Name="ViewSwitcher" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"
                         UseLayoutRounding="True" KeyboardNavigation.DirectionalNavigation="Cycle">
                 <RadioButton x:Name="ListView" Style="{StaticResource ViewOption}" Content="{DynamicResource Loc.ListView}"
                              IsChecked="{Binding ShowList}"/>
@@ -73,8 +73,6 @@
                 <Border x:Name="Drawing" Style="{StaticResource Card}" Padding="0">
                     <local:HandMap x:Name="Hands" IsEnabled="{Binding IsIdle}"/>
                 </Border>
-                <TextBlock x:Name="Empty" Text="{DynamicResource Loc.NoneEnrolled}" Margin="0,6"
-                           TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <StackPanel x:Name="Cards"/>
             </StackPanel>
         </ScrollViewer>

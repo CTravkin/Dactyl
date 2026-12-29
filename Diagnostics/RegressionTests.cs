@@ -318,6 +318,11 @@ internal static class RegressionTests
             var failed = vm.RunAsync("Test", () => throw new InvalidOperationException("open"), area: MainViewModel.Area.Refresh);
             test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.ToastText == T("ActionFailed") && vm.Logs.Any(entry => entry.Message.Contains("open")) &&
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
+            bool called = false;
+            var empty = vm.RunIdentificationAsync(_ => { called = true; return Task.FromResult(new IdentificationResult()); });
+            test($"{theme} no identification without fingerprints", empty.IsCompletedSuccessfully && !called &&
+                !vm.IsIdentifying && vm.IdentifyStatusText != T("Touch"));
+            vm.EnrolledFingers.Add(new() { UnitId = 1, SubFactor = 2 });
             var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
             test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText == T("ScanError"));
             test($"{theme} refresh stays outside the fingerprint list after a scan error", window.Fingers.FingerRefresh.Command == vm.RefreshCommand &&

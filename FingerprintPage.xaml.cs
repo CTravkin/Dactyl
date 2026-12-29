@@ -65,8 +65,8 @@ public partial class FingerprintPage : UserControl
     private void Render()
     {
         if (_vm == null) return;
-        Empty.Visibility = _vm.CanEnroll && _vm.EnrolledFingers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        bool hands = _vm.ShowHands && _vm.CanEnroll;
+        ViewSwitcher.Visibility = _vm.HasEmptyEnrollmentList ? Visibility.Collapsed : Visibility.Visible;
+        bool hands = _vm.HasEmptyEnrollmentList || (_vm.ShowHands && _vm.CanEnroll);
         Drawing.Visibility = hands ? Visibility.Visible : Visibility.Collapsed;
         if (hands) Hands.Populate(_vm.EnrolledFingers, false);
         Cards.Children.Clear();

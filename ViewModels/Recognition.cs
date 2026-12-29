@@ -32,7 +32,13 @@ public sealed partial class MainViewModel
         SyncRecognition();
     }
 
-    private bool ShouldListen => IsFingersPage && IsIdle && _focused && CanEnroll;
+    internal bool HasEmptyEnrollmentList => CanEnroll && EnrolledFingers.Count == 0;
+    private bool ShouldListen => IsFingersPage && IsIdle && _focused && CanEnroll && EnrolledFingers.Count > 0;
+
+    private string RecognitionHint => HasEmptyEnrollmentList ? T("NoneEnrolled") :
+        IsBusy || !_focused ? T("Paused") :
+        !HasDevice ? T("NoReader") :
+        !CanEnroll ? T("ListUnavailable") : T("Touch");
 
     private void ClearMatch(string status)
     {
@@ -47,7 +53,7 @@ public sealed partial class MainViewModel
         if (!ShouldListen)
         {
             _identifyCts?.Cancel();
-            ClearMatch(IsBusy || !_focused ? T("Paused") : !HasDevice ? T("NoReader") : EmptyListText);
+            ClearMatch(RecognitionHint);
             return;
         }
         if (IsIdentifying || SelectedDevice is not { } device) return;
@@ -58,6 +64,11 @@ public sealed partial class MainViewModel
     internal async Task RunIdentificationAsync(Func<CancellationToken, Task<IdentificationResult>> identify)
     {
         if (!IsIdle || IsIdentifying) return;
+        if (EnrolledFingers.Count == 0)
+        {
+            ClearMatch(RecognitionHint);
+            return;
+        }
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
         IsIdentifying = true;

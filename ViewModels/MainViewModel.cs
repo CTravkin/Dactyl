@@ -109,7 +109,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SaveSettings();
             RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
-            else if (IsFingersPage && IsIdentifying) IdentifyStatusText = T("Touch");
+            else if (IsFingersPage && (IsIdentifying || !ShouldListen)) IdentifyStatusText = RecognitionHint;
             if (_toastMessage != null) ToastText = _toastMessage();
             if (_chip != null) UpdateChipDisplay(_chip, logError: false);
             else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
@@ -370,7 +370,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _onThemeChanged = onThemeChanged;
         _themeMode = _settings.Theme;
 
-        _expiry.Tick += (_, _) => ClearMatch(T("Touch"));
+        _expiry.Tick += (_, _) => ClearMatch(RecognitionHint);
         _winBio = new WinBioService(Log);
         _ioctl = new SynapticsIoctlService(_wbioController, Log);
 
@@ -420,9 +420,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool CanUseDevice => IsIdle && IsAdmin && SelectedDevice is { InstanceId.Length: > 0, DevicePath.Length: > 0 };
     private bool CanUseVendor => CanUseDevice && SupportsSyna123;
     public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0;
-    public string EmptyListText => _enrollmentsKnown
-        ? T("NoneEnrolled")
-        : T("ListUnavailable");
 
     private ICommand DeviceCommand(string titleKey, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
         => new RelayCommand(async _ =>
@@ -483,7 +480,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _lastScan = null;
         OnPropertyChanged(nameof(CanEnroll));
         IdentifyStatusText = string.Empty;
-        OnPropertyChanged(nameof(EmptyListText));
     }
 
     private void ClearChip()
@@ -564,7 +560,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _enrollmentsKnown = true;
         OnPropertyChanged(nameof(CanEnroll));
         WindowsHelloCountText = items.Count.ToString();
-        OnPropertyChanged(nameof(EmptyListText));
         Log(LogLevel.Info, F("HelloCount", items.Count));
     }
 
