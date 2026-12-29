@@ -38,7 +38,7 @@
                         <TextBox.Template>
                             <ControlTemplate TargetType="TextBox">
                                 <Grid>
-                                    <Border x:Name="Surface" CornerRadius="4" Background="{DynamicResource SurfaceBrush}"
+                                    <Border x:Name="Surface" CornerRadius="4" Background="{DynamicResource ControlBrush}"
                                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
                                     <Border x:Name="Stroke" CornerRadius="4" IsHitTestVisible="False"
                                             BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0,0,0,1"/>
@@ -66,7 +66,7 @@
                                 </Grid>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
                                     </Trigger>
                                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                         <Setter TargetName="Surface" Property="Background" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"/>

@@ -76,16 +76,14 @@ public partial class HandMap : UserControl
             }
             else
             {
-                button.Content = new Border
+                var plus = new Path
                 {
-                    CornerRadius = new CornerRadius(11),
-                    Child = new Path
-                    {
-                        Data = (Geometry)FindResource("TipPlus"), Stroke = Brushes.White, StrokeThickness = 1.6,
-                        Width = 12, Height = 12, HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    }
+                    Data = (Geometry)FindResource("TipPlus"), StrokeThickness = 1.6,
+                    Width = 12, Height = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
                 };
+                plus.SetResourceReference(Shape.StrokeProperty, "AccentTextBrush");
+                button.Content = new Border { CornerRadius = new CornerRadius(11), Child = plus };
             }
             UpdatePoint(slot);
         }

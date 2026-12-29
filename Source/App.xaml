@@ -133,7 +133,7 @@
                 </Style.Triggers>
             </Style>
             <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-                <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource ControlBrush}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
@@ -141,13 +141,13 @@
                 <Setter Property="Padding" Value="13,6"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
             <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
                 <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
                         <Setter Property="Background" Value="{DynamicResource DangerHoverBrush}"/>
@@ -182,7 +182,7 @@
                     </Track.DecreaseRepeatButton>
                     <Track.Thumb>
                         <!-- Only the centered line is painted. The full thumb width accepts dragging. -->
-                        <Thumb x:Name="Grip" Background="{DynamicResource TextSecondaryBrush}">
+                        <Thumb x:Name="Grip" Background="{DynamicResource ControlStrongBrush}">
                             <Thumb.Template>
                                 <ControlTemplate TargetType="Thumb">
                                     <Border Background="Transparent">
@@ -199,10 +199,10 @@
                 </Track>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="Grip" Property="Background" Value="{DynamicResource TextPrimaryBrush}"/>
+                        <Setter TargetName="Grip" Property="Background" Value="{DynamicResource TextSecondaryBrush}"/>
                     </Trigger>
                     <Trigger SourceName="Grip" Property="IsDragging" Value="True">
-                        <Setter TargetName="Grip" Property="Background" Value="{DynamicResource TextPrimaryBrush}"/>
+                        <Setter TargetName="Grip" Property="Background" Value="{DynamicResource TextSecondaryBrush}"/>
                     </Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -382,10 +382,10 @@
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
                                             <Border x:Name="Frame" CornerRadius="6" BorderThickness="1" Height="32"
-                                                    BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource SurfaceAltBrush}" />
+                                                    BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource ControlBrush}" />
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ControlHoverBrush}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>

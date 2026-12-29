@@ -2,55 +2,55 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Fluent Dark Palette -->
-    <Color x:Key="BgColor">#12151C</Color>
-    <Color x:Key="SidebarColor">#181C24</Color>
-    <Color x:Key="SurfaceColor">#1A1F28</Color>
-    <Color x:Key="SurfaceAltColor">#232A36</Color>
-    <Color x:Key="HoverColor">#202631</Color>
-    <Color x:Key="BorderColor">#29303E</Color>
-    <Color x:Key="DividerColor">#262C38</Color>
-    <Color x:Key="TextPrimaryColor">#E6ECF5</Color>
-    <Color x:Key="TextSecondaryColor">#8D99AE</Color>
-    <Color x:Key="AccentColor">#3B82F6</Color>
-    <Color x:Key="AccentHoverColor">#2563EB</Color>
-    <Color x:Key="AccentTextColor">#FFFFFF</Color>
-    <Color x:Key="SuccessColor">#22C55E</Color>
-    <Color x:Key="SuccessBgColor">#122B22</Color>
-    <Color x:Key="SuccessTextColor">#4ADE80</Color>
-    <Color x:Key="WarningColor">#F59E0B</Color>
-    <Color x:Key="WarningBgColor">#2A1D0D</Color>
-    <Color x:Key="WarningTextColor">#FDE68A</Color>
-    <Color x:Key="DangerColor">#DC2626</Color>
-    <Color x:Key="DangerHoverColor">#B91C1C</Color>
-    <Color x:Key="DangerBgColor">#231417</Color>
-    <Color x:Key="DangerBorderColor">#7F1D1D</Color>
-    <Color x:Key="DangerTextColor">#FCA5A5</Color>
-    <Color x:Key="ConsoleBgColor">#0B0F15</Color>
+    <!-- WPF Fluent solid backgrounds and card fill precomposed over the base for opaque popups. -->
+    <Color x:Key="BgColor">#202020</Color>
+    <Color x:Key="SidebarColor">#1C1C1C</Color>
+    <Color x:Key="SurfaceColor">#2B2B2B</Color>
+    <Color x:Key="SurfaceAltColor">#393939</Color>
+    <Color x:Key="HoverColor">#0FFFFFFF</Color>
+    <Color x:Key="BorderColor">#12FFFFFF</Color>
+    <Color x:Key="DividerColor">#15FFFFFF</Color>
+    <Color x:Key="TextPrimaryColor">#FFFFFF</Color>
+    <Color x:Key="TextSecondaryColor">#C5FFFFFF</Color>
+    <Color x:Key="AccentColor">#60CDFF</Color>
+    <Color x:Key="AccentTextColor">#000000</Color>
+    <Color x:Key="SuccessColor">#6CCB5F</Color>
+    <Color x:Key="SuccessBgColor">#393D1B</Color>
+    <Color x:Key="WarningColor">#FFB900</Color>
+    <Color x:Key="WarningBgColor">#433519</Color>
+    <Color x:Key="DangerColor">#FF99A4</Color>
+    <Color x:Key="DangerBgColor">#442726</Color>
+    <Color x:Key="DangerBorderColor">#40FF99A4</Color>
+    <Color x:Key="ConsoleBgColor">#1C1C1C</Color>
 
     <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}" />
     <SolidColorBrush x:Key="SidebarBrush" Color="{StaticResource SidebarColor}" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
     <SolidColorBrush x:Key="SurfaceAltBrush" Color="{StaticResource SurfaceAltColor}" />
     <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+    <SolidColorBrush x:Key="ControlStrongBrush" Color="#8BFFFFFF" />
+    <SolidColorBrush x:Key="ControlBrush" Color="#0FFFFFFF" />
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="#15FFFFFF" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#19000000" />
     <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
     <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentColor}" Opacity="0.9" />
     <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}" />
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="SuccessBgBrush" Color="{StaticResource SuccessBgColor}" />
-    <SolidColorBrush x:Key="SuccessTextBrush" Color="{StaticResource SuccessTextColor}" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
     <SolidColorBrush x:Key="FingerWarningBrush" Color="{StaticResource WarningColor}" />
     <SolidColorBrush x:Key="WarningBgBrush" Color="{StaticResource WarningBgColor}" />
-    <SolidColorBrush x:Key="WarningTextBrush" Color="{StaticResource WarningTextColor}" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="{StaticResource WarningColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-    <SolidColorBrush x:Key="DangerHoverBrush" Color="{StaticResource DangerHoverColor}" />
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="{StaticResource DangerColor}" Opacity="0.9" />
     <SolidColorBrush x:Key="DangerBgBrush" Color="{StaticResource DangerBgColor}" />
     <SolidColorBrush x:Key="DangerBorderBrush" Color="{StaticResource DangerBorderColor}" />
-    <SolidColorBrush x:Key="DangerTextBrush" Color="{StaticResource DangerTextColor}" />
+    <SolidColorBrush x:Key="DangerTextBrush" Color="{StaticResource DangerColor}" />
     <SolidColorBrush x:Key="ConsoleBgBrush" Color="{StaticResource ConsoleBgColor}" />
 
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
@@ -58,7 +58,7 @@
     <!-- Card Style -->
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="{DynamicResource CardInset}" />
@@ -93,7 +93,7 @@
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="bg" Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                            <Setter TargetName="bg" Property="Background" Value="{DynamicResource HoverBrush}" />
                             <Setter TargetName="indicator" Property="Visibility" Value="Visible" />
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             <Setter Property="FontWeight" Value="SemiBold" />

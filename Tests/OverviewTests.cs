@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Dactyl.Models;
 using Dactyl.Native;
@@ -11,6 +12,35 @@ namespace Dactyl.Diagnostics;
 
 internal static class OverviewTests
 {
+    private static void CheckContrast(MainWindow window, Action<string, bool> check)
+    {
+        Color Read(string name)
+        {
+            var brush = (SolidColorBrush)window.FindResource(name + "Brush");
+            var color = brush.Color;
+            color.A = (byte)Math.Round(color.A * brush.Opacity);
+            return color;
+        }
+        static double Luminance(Color c) => 0.2126 * c.ScR + 0.7152 * c.ScG + 0.0722 * c.ScB;
+        static Color Over(Color paint, Color background)
+        {
+            byte Blend(byte front, byte back) => (byte)((front * paint.A + back * (255 - paint.A) + 127) / 255);
+            return Color.FromRgb(Blend(paint.R, background.R), Blend(paint.G, background.G), Blend(paint.B, background.B));
+        }
+
+        foreach (var (text, fill) in new[] {
+            ("TextPrimary", "Bg"), ("TextSecondary", "Surface"), ("TextSecondary", "Sidebar"),
+            ("AccentText", "Accent"), ("AccentText", "AccentHover"), ("AccentText", "Danger"),
+            ("AccentText", "DangerHover"), ("SuccessText", "SuccessBg"), ("WarningText", "WarningBg"),
+            ("DangerText", "DangerBg") })
+        {
+            var background = Over(Read(fill), Read("Surface"));
+            double bg = Luminance(background), fg = Luminance(Over(Read(text), background));
+            double ratio = (Math.Max(fg, bg) + 0.05) / (Math.Min(fg, bg) + 0.05);
+            check($"{text} on {fill} contrast {ratio:F2}", ratio >= 4.5);
+        }
+    }
+
     internal static void Run(MainWindow window, MainViewModel vm, Action<string, bool> test)
     {
         void Bind() => window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
@@ -22,6 +52,7 @@ internal static class OverviewTests
             window.RefreshIcon.FontFamily.Source.Contains("Segoe Fluent Icons") &&
             System.Windows.Automation.AutomationProperties.GetName(window.RefreshButton) == vm.RefreshText);
         Check("Default window size", window.Width == 900 && window.Height == 600);
+        CheckContrast(window, Check);
         var content = (FrameworkElement)window.Content;
         foreach (var width in new[] { 764, 1324 })
         {
@@ -74,6 +105,10 @@ internal static class OverviewTests
             content.UpdateLayout();
             Check($"Settings heading at width {width}", (window.SettingsTitle.TranslatePoint(new Point(), content) - origin).Length < 0.1 &&
                 window.SettingsTitle.Parent is DockPanel header && header.Children.Count == 2 && header.Children[1] == window.SettingsScroll);
+            var logo = window.AppLogo;
+            var titleCenter = window.AppTitle.TranslatePoint(new Point(0, window.AppTitle.ActualHeight / 2), logo);
+            Check($"Dactyl aligned with logo at width {width}", window.AppTitle.FontSize == 20 &&
+                Math.Abs(titleCenter.Y - logo.ActualHeight / 2) <= 0.5 && titleCenter.X > logo.ActualWidth);
             var card = window.AboutCard;
             var titleBottom = window.AboutTitle.TranslatePoint(new Point(0, window.AboutTitle.ActualHeight), card);
             var version = window.AboutVersion.TranslatePoint(new Point(), card);
