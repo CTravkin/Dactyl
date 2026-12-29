@@ -67,9 +67,8 @@
         <Grid Grid.Column="1" Margin="24,16" MaxWidth="800">
 
             <!-- PAGE: OVERVIEW -->
-            <ScrollViewer x:Name="OverviewScroll" Visibility="{Binding IsOverviewPage, Converter={StaticResource BoolToVis}}"
-                          Style="{StaticResource PageScroll}">
-                <ScrollViewer.Resources>
+            <DockPanel Visibility="{Binding IsOverviewPage, Converter={StaticResource BoolToVis}}">
+                <DockPanel.Resources>
                     <sys:Double x:Key="OverviewActionWidth">120</sys:Double>
                     <Style x:Key="NavigateCard" TargetType="Button">
                         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -98,252 +97,254 @@
                         <Setter Property="VerticalAlignment" Value="Bottom"/>
                         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                     </Style>
-                </ScrollViewer.Resources>
-                <StackPanel>
-                    <Grid Margin="{StaticResource SectionGap}">
-                        <TextBlock x:Name="OverviewTitle" Text="{DynamicResource Loc.Overview}" Style="{StaticResource PageHeading}"/>
-                        <Grid HorizontalAlignment="Right">
-                            <Button x:Name="RefreshButton" Command="{Binding RefreshCommand}" AutomationProperties.Name="{Binding RefreshText}"
-                                    Style="{StaticResource PrimaryButton}" MinWidth="108">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="RefreshIcon" Style="{StaticResource ActionIcon}" Text="&#xE72C;"/>
-                                    <TextBlock Text="{Binding RefreshText}"/>
-                                </StackPanel>
-                            </Button>
-                            <ProgressBar Style="{StaticResource Line}" Visibility="{Binding Refreshing, Converter={StaticResource BoolToVis}}" />
-                        </Grid>
+                </DockPanel.Resources>
+                <Grid DockPanel.Dock="Top" Margin="{StaticResource SectionGap}">
+                    <TextBlock x:Name="OverviewTitle" Text="{DynamicResource Loc.Overview}" Style="{StaticResource PageHeading}"/>
+                    <Grid HorizontalAlignment="Right">
+                        <Button x:Name="RefreshButton" Command="{Binding RefreshCommand}" AutomationProperties.Name="{Binding RefreshText}"
+                                Style="{StaticResource PrimaryButton}" MinWidth="108">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="RefreshIcon" Style="{StaticResource ActionIcon}" Text="&#xE72C;"/>
+                                <TextBlock Text="{Binding RefreshText}"/>
+                            </StackPanel>
+                        </Button>
+                        <ProgressBar Style="{StaticResource Line}" Visibility="{Binding Refreshing, Converter={StaticResource BoolToVis}}" />
                     </Grid>
-                    <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
-                        <StackPanel>
-                            <Button x:Name="HelloCard" Style="{StaticResource NavigateCard}" Command="{Binding NavigateCommand}"
-                                    CommandParameter="Fingers" AutomationProperties.Name="{DynamicResource Loc.Fingerprints}">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8" MinHeight="20">
-                                        <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        <TextBlock Text="Windows Hello" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}"/>
-                                    </DockPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="150"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <TextBlock Grid.Row="0" x:Name="AccountCaption" Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}" ToolTip="{DynamicResource Loc.AccountTip}"/>
-                                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Value}" x:Name="AccountLabel" Text="{Binding AccountName}" ToolTip="{DynamicResource Loc.AccountTip}"/>
-                                        <TextBlock Grid.Row="1" Style="{StaticResource Field}" Text="{DynamicResource Loc.Rights}"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Rights}"/>
-                                        <TextBlock Grid.Row="2" Style="{StaticResource Field}" Text="{DynamicResource Loc.Build}" ToolTip="{Binding WindowsEdition}"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Build}" ToolTip="{Binding WindowsEdition}"/>
-                                        <TextBlock Grid.Row="3" Style="{StaticResource Field}" Text="{DynamicResource Loc.Biometrics}" ToolTip="{Binding BiometricsHint}"/>
-                                        <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Biometrics}" ToolTip="{Binding BiometricsHint}"/>
-                                        <TextBlock Grid.Row="4" Style="{StaticResource Field}" Text="{DynamicResource Loc.Logon}" ToolTip="{Binding LogonHint}"/>
-                                        <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Logon}" ToolTip="{Binding LogonHint}"/>
-                                        <TextBlock Grid.Row="5" Style="{StaticResource Field}" Text="ESS" ToolTip="{Binding EssHint}"/>
-                                        <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Ess}" ToolTip="{Binding EssHint}"/>
-                                        <StackPanel Grid.RowSpan="6" Grid.Column="2" VerticalAlignment="Center"
-                                                    Width="{StaticResource OverviewActionWidth}" ToolTip="{DynamicResource Loc.CountTip}" x:Name="HelloCount">
-                                            <TextBlock Text="{DynamicResource Loc.Count}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding WindowsHelloCountText}" FontSize="38" FontWeight="SemiBold" TextAlignment="Center"/>
-                                            <TextBlock Visibility="{Binding HelloError, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource WarningTextBrush}"
-                                                       TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.ListFailed}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </Button>
-                            <Border Height="1" Background="{DynamicResource DividerBrush}"/>
-                            <Grid>
-                                <DockPanel Margin="{StaticResource CardInset}">
-                                    <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
-                                            Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
-                                            Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" Style="{StaticResource SecondaryButton}"/>
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
-                                        <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
-                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ServiceRunning}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}"/>
-                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessTextBrush}"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding ServiceError}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource WarningBgBrush}"/>
-                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock x:Name="ServiceBadge" Text="{Binding ServiceText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
-                                                       FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-                                        </Border>
-                                    </StackPanel>
-                                </DockPanel>
-                                <ProgressBar Style="{StaticResource Line}" Visibility="{Binding ManagingService, Converter={StaticResource BoolToVis}}"/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="ScannerPanel" Style="{StaticResource Card}" Padding="0" Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
-                            <Grid>
-                                <Button x:Name="ReaderCard" Style="{StaticResource NavigateCard}" Command="{Binding NavigateCommand}"
-                                        CommandParameter="Reset" AutomationProperties.Name="{DynamicResource Loc.Maintenance}">
+                </Grid>
+                <ScrollViewer x:Name="OverviewScroll" Style="{StaticResource PageScroll}">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
+                            <StackPanel>
+                                <Button x:Name="HelloCard" Style="{StaticResource NavigateCard}" Command="{Binding NavigateCommand}"
+                                        CommandParameter="Fingers" AutomationProperties.Name="{DynamicResource Loc.Fingerprints}">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,8" MinHeight="20">
                                             <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            <TextBlock x:Name="DeviceHeading" Text="{Binding ReaderName}" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Windows Hello" FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}"/>
                                         </DockPanel>
-                                        <Grid Margin="0,0,204,0">
+                                        <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="150"/>
                                                 <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
-                                            <TextBlock Grid.Row="0" Style="{StaticResource Field}" Text="{DynamicResource Loc.Model}"/>
-                                            <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding ReaderModel}"/>
-                                            <TextBlock Grid.Row="1" Style="{StaticResource Field}" Text="{DynamicResource Loc.DriverVersion}"/>
-                                            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.DriverLabel}"/>
-                                            <TextBlock Grid.Row="2" Style="{StaticResource Field}" Text="{DynamicResource Loc.DeviceId}"/>
-                                            <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.VidPid}"/>
-                                            <TextBlock Grid.Row="3" Style="{StaticResource Field}" Text="{DynamicResource Loc.InstanceId}"/>
-                                            <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.InstanceLabel}" ToolTip="{Binding SelectedDevice.InstanceId}"/>
+                                            <TextBlock Grid.Row="0" x:Name="AccountCaption" Style="{StaticResource Field}" Text="{DynamicResource Loc.Account}" ToolTip="{DynamicResource Loc.AccountTip}"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Value}" x:Name="AccountLabel" Text="{Binding AccountName}" ToolTip="{DynamicResource Loc.AccountTip}"/>
+                                            <TextBlock Grid.Row="1" Style="{StaticResource Field}" Text="{DynamicResource Loc.Rights}"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Rights}"/>
+                                            <TextBlock Grid.Row="2" Style="{StaticResource Field}" Text="{DynamicResource Loc.Build}" ToolTip="{Binding WindowsEdition}"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Build}" ToolTip="{Binding WindowsEdition}"/>
+                                            <TextBlock Grid.Row="3" Style="{StaticResource Field}" Text="{DynamicResource Loc.Biometrics}" ToolTip="{Binding BiometricsHint}"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Biometrics}" ToolTip="{Binding BiometricsHint}"/>
+                                            <TextBlock Grid.Row="4" Style="{StaticResource Field}" Text="{DynamicResource Loc.Logon}" ToolTip="{Binding LogonHint}"/>
+                                            <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Logon}" ToolTip="{Binding LogonHint}"/>
+                                            <TextBlock Grid.Row="5" Style="{StaticResource Field}" Text="ESS" ToolTip="{Binding EssHint}"/>
+                                            <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding Ess}" ToolTip="{Binding EssHint}"/>
+                                            <StackPanel Grid.RowSpan="6" Grid.Column="2" VerticalAlignment="Center"
+                                                        Width="{StaticResource OverviewActionWidth}" ToolTip="{DynamicResource Loc.CountTip}" x:Name="HelloCount">
+                                                <TextBlock Text="{DynamicResource Loc.Count}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding WindowsHelloCountText}" FontSize="38" FontWeight="SemiBold" TextAlignment="Center"/>
+                                                <TextBlock Visibility="{Binding HelloError, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource WarningTextBrush}"
+                                                           TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.ListFailed}"/>
+                                            </StackPanel>
                                         </Grid>
                                     </StackPanel>
                                 </Button>
-                                <StackPanel x:Name="DriverPanel" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,16,12" Width="192">
-                                    <Grid>
-                                        <Button x:Name="CheckDriversButton" Command="{Binding CheckDriversCommand}" Style="{StaticResource SecondaryButton}"
-                                                Visibility="{Binding CanShowCheck, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{Binding DriverAction}"/>
-                                        </Button>
-                                        <Button x:Name="InstallButton" Style="{StaticResource PrimaryButton}" Command="{Binding InstallDriverCommand}"
-                                                Visibility="{Binding CanShowInstall, Converter={StaticResource BoolToVis}}" CommandParameter="{Binding Offer}">
-                                            <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.InstallUpdate}"/>
-                                        </Button>
-                                        <ProgressBar Style="{StaticResource Line}" Visibility="{Binding DriverWorking, Converter={StaticResource BoolToVis}}"/>
-                                    </Grid>
-                                    <ComboBox ItemsSource="{Binding DriverOffers}" SelectedItem="{Binding Offer}" DisplayMemberPath="Description"
-                                              Visibility="{Binding MultipleOffers, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0" />
-                                    <TextBlock x:Name="DriverResult" Text="{Binding DriverStatus}" ToolTip="{Binding Offer.Description}"
-                                               FontSize="{DynamicResource CaptionSize}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
-                                </StackPanel>
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource DividerBrush}"/>
-                            <Grid>
-                                <DockPanel Margin="{StaticResource CardInset}">
-                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
-                                            Content="{DynamicResource Loc.SoftReset}" Command="{Binding SoftResetCommand}" Margin="12,0,0,0"/>
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" Margin="{StaticResource DescriptionGap}"
-                                                   FontSize="{DynamicResource CaptionSize}" AutomationProperties.LiveSetting="Polite">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SensorError}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}"/>
+                                <Grid>
+                                    <DockPanel Margin="{StaticResource CardInset}">
+                                        <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                Visibility="{Binding HasServiceAction, Converter={StaticResource BoolToVis}}"
+                                                Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" Style="{StaticResource SecondaryButton}"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
+                                            <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ServiceRunning}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}"/>
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessTextBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ServiceError}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}"/>
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock x:Name="ServiceBadge" Text="{Binding ServiceText}" TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}"
+                                                           FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ProgressBar Style="{StaticResource Line}" Visibility="{Binding ManagingService, Converter={StaticResource BoolToVis}}"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="ScannerPanel" Style="{StaticResource Card}" Padding="0" Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <Grid>
+                                    <Button x:Name="ReaderCard" Style="{StaticResource NavigateCard}" Command="{Binding NavigateCommand}"
+                                            CommandParameter="Reset" AutomationProperties.Name="{DynamicResource Loc.Maintenance}">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8" MinHeight="20">
+                                                <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource SystemIcon}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="DeviceHeading" Text="{Binding ReaderName}" TextWrapping="Wrap" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"/>
+                                            </DockPanel>
+                                            <Grid Margin="0,0,204,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="150"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Grid.Row="0" Style="{StaticResource Field}" Text="{DynamicResource Loc.Model}"/>
+                                                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding ReaderModel}"/>
+                                                <TextBlock Grid.Row="1" Style="{StaticResource Field}" Text="{DynamicResource Loc.DriverVersion}"/>
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.DriverLabel}"/>
+                                                <TextBlock Grid.Row="2" Style="{StaticResource Field}" Text="{DynamicResource Loc.DeviceId}"/>
+                                                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.VidPid}"/>
+                                                <TextBlock Grid.Row="3" Style="{StaticResource Field}" Text="{DynamicResource Loc.InstanceId}"/>
+                                                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Value}" Text="{Binding SelectedDevice.InstanceLabel}" ToolTip="{Binding SelectedDevice.InstanceId}"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Button>
+                                    <StackPanel x:Name="DriverPanel" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,16,12" Width="192">
+                                        <Grid>
+                                            <Button x:Name="CheckDriversButton" Command="{Binding CheckDriversCommand}" Style="{StaticResource SecondaryButton}"
+                                                    Visibility="{Binding CanShowCheck, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{Binding DriverAction}"/>
+                                            </Button>
+                                            <Button x:Name="InstallButton" Style="{StaticResource PrimaryButton}" Command="{Binding InstallDriverCommand}"
+                                                    Visibility="{Binding CanShowInstall, Converter={StaticResource BoolToVis}}" CommandParameter="{Binding Offer}">
+                                                <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.InstallUpdate}"/>
+                                            </Button>
+                                            <ProgressBar Style="{StaticResource Line}" Visibility="{Binding DriverWorking, Converter={StaticResource BoolToVis}}"/>
+                                        </Grid>
+                                        <ComboBox ItemsSource="{Binding DriverOffers}" SelectedItem="{Binding Offer}" DisplayMemberPath="Description"
+                                                  Visibility="{Binding MultipleOffers, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0" />
+                                        <TextBlock x:Name="DriverResult" Text="{Binding DriverStatus}" ToolTip="{Binding Offer.Description}"
+                                                   FontSize="{DynamicResource CaptionSize}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                                     </StackPanel>
-                                </DockPanel>
-                                <ProgressBar Style="{StaticResource Line}" Visibility="{Binding RestartingSensor, Converter={StaticResource BoolToVis}}"/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}"/>
+                                <Grid>
+                                    <DockPanel Margin="{StaticResource CardInset}">
+                                        <Button DockPanel.Dock="Right" x:Name="SensorButton" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                                                Content="{DynamicResource Loc.SoftReset}" Command="{Binding SoftResetCommand}" Margin="12,0,0,0"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="SensorMessage" Text="{Binding SensorText}" TextWrapping="Wrap" Margin="{StaticResource DescriptionGap}"
+                                                       FontSize="{DynamicResource CaptionSize}" AutomationProperties.LiveSetting="Polite">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SensorError}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ProgressBar Style="{StaticResource Line}" Visibility="{Binding RestartingSensor, Converter={StaticResource BoolToVis}}"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
 
             <!-- PAGE: FINGERPRINTS -->
             <local:FingerprintPage x:Name="Fingers" Visibility="{Binding IsFingersPage, Converter={StaticResource BoolToVis}}"/>
 
             <!-- PAGE: RESET & MAINTENANCE -->
-            <ScrollViewer Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}"
-                          Style="{StaticResource PageScroll}">
-                <StackPanel>
-                    <TextBlock x:Name="MaintenanceTitle" Text="{DynamicResource Loc.Maintenance}" Style="{StaticResource PageHeading}"/>
-                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.ServiceNotice}"
-                               FontSize="{DynamicResource BodySize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,12" />
+            <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
+                <TextBlock DockPanel.Dock="Top" x:Name="MaintenanceTitle" Text="{DynamicResource Loc.Maintenance}" Style="{StaticResource PageHeading}"/>
+                <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="{DynamicResource Loc.ServiceNotice}"
+                           FontSize="{DynamicResource BodySize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,12" />
+                <ScrollViewer x:Name="MaintenanceScroll" Style="{StaticResource PageScroll}">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
+                            <StackPanel>
+                                <Grid Margin="{StaticResource CardInset}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Storage}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding ChipCountText}" FontWeight="SemiBold" FontSize="24" Foreground="{Binding ChipCountBrush}"/>
+                                        <TextBlock Text="{Binding ChipCountDetail}"
+                                                   TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Read}"
+                                            Style="{StaticResource SecondaryButton}" Command="{Binding DeepCheckChipCommand}" />
+                                </Grid>
 
-                    <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
-                        <StackPanel>
-                            <Grid Margin="{StaticResource CardInset}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Storage}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="{Binding ChipCountText}" FontWeight="SemiBold" FontSize="24" Foreground="{Binding ChipCountBrush}"/>
-                                    <TextBlock Text="{Binding ChipCountDetail}"
-                                               TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Read}"
-                                        Style="{StaticResource SecondaryButton}" Command="{Binding DeepCheckChipCommand}" />
-                            </Grid>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}"/>
 
-                            <Border Height="1" Background="{DynamicResource DividerBrush}"/>
+                                <Grid Margin="{StaticResource CardInset}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.EraseTitle}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.EraseDetail}"
+                                                   TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Erase}"
+                                            Style="{StaticResource DangerButton}" Command="{Binding EraseDatabaseCommand}" />
+                                </Grid>
 
-                            <Grid Margin="{StaticResource CardInset}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.EraseTitle}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="{DynamicResource Loc.EraseDetail}"
-                                               TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource Loc.Erase}"
-                                        Style="{StaticResource DangerButton}" Command="{Binding EraseDatabaseCommand}" />
-                            </Grid>
+                            </StackPanel>
+                        </Border>
 
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Expert Section -->
-                    <Border Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="{StaticResource CardInset}">
-                        <StackPanel>
-                            <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.OwnershipTitle}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource DangerTextBrush}" />
-                            <TextBlock Text="{DynamicResource Loc.OwnershipDetail}"
-                                       TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource DangerTextBrush}" Margin="0,4,0,12" />
-                            <CheckBox IsChecked="{Binding IsExpertConfirmed}" Margin="{StaticResource SectionGap}">
-                                <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Acknowledge}" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </CheckBox>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.TypeReset}" VerticalAlignment="Center"
-                                           FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource DangerTextBrush}" Margin="0,0,12,0" />
-                                <TextBox Grid.Column="1" Width="110" Height="32" VerticalContentAlignment="Center" Text="{Binding ExpertConfirmText, UpdateSourceTrigger=PropertyChanged}"
-                                         FontFamily="Consolas" Margin="0,0,12,0" />
-                                <Button Grid.Column="2" VerticalAlignment="Center" Content="{DynamicResource Loc.Ownership}" Style="{StaticResource DangerButton}"
-                                        Command="{Binding ResetOwnershipCommand}" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                        <!-- Expert Section -->
+                        <Border Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="{StaticResource CardInset}">
+                            <StackPanel>
+                                <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.OwnershipTitle}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DangerTextBrush}" />
+                                <TextBlock Text="{DynamicResource Loc.OwnershipDetail}"
+                                           TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource DangerTextBrush}" Margin="0,4,0,12" />
+                                <CheckBox IsChecked="{Binding IsExpertConfirmed}" Margin="{StaticResource SectionGap}">
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Acknowledge}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </CheckBox>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.TypeReset}" VerticalAlignment="Center"
+                                               FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource DangerTextBrush}" Margin="0,0,12,0" />
+                                    <TextBox Grid.Column="1" Width="110" Height="32" VerticalContentAlignment="Center" Text="{Binding ExpertConfirmText, UpdateSourceTrigger=PropertyChanged}"
+                                             FontFamily="Consolas" Margin="0,0,12,0" />
+                                    <Button Grid.Column="2" VerticalAlignment="Center" Content="{DynamicResource Loc.Ownership}" Style="{StaticResource DangerButton}"
+                                            Command="{Binding ResetOwnershipCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
 
             <!-- PAGE: DIAGNOSTIC LOG -->
             <Grid Visibility="{Binding IsLogPage, Converter={StaticResource BoolToVis}}">
@@ -371,14 +372,22 @@
                 </Grid>
 
                 <Border Grid.Row="1" Background="{DynamicResource ConsoleBgBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10,2,10">
                     <ListBox x:Name="LogList" ItemsSource="{Binding Logs}" Background="Transparent"
                              BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}"
                              FontFamily="Consolas" FontSize="{DynamicResource CaptionSize}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                             HorizontalContentAlignment="Stretch" VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <ScrollViewer x:Name="PART_ScrollViewer" Style="{StaticResource PageScroll}" Margin="0"
+                                              CanContentScroll="True" Focusable="False">
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ListBox.Template>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding Formatted}" TextWrapping="NoWrap" Padding="0,1" />
+                                <TextBlock Text="{Binding Formatted}" TextWrapping="Wrap" Padding="0,1" />
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -386,109 +395,109 @@
             </Grid>
 
             <!-- PAGE: SETTINGS -->
-            <ScrollViewer Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}"
-                          Style="{StaticResource PageScroll}">
-                <StackPanel>
-                    <TextBlock x:Name="SettingsTitle" Text="{DynamicResource Loc.Settings}" Style="{StaticResource PageHeading}" Margin="{StaticResource SectionGap}"/>
-
-                    <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
-                        <StackPanel>
-                            <Grid Margin="{StaticResource CardInset}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="LanguageLabel" Text="{DynamicResource Loc.Language}"
-                                           FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <ComboBox x:Name="LanguagePicker" Style="{StaticResource Picker}" Grid.Column="1" Width="198"
-                                          AutomationProperties.LabeledBy="{Binding ElementName=LanguageLabel}"
-                                          IsEnabled="{Binding IsIdle}" SelectedValuePath="Tag"
-                                          SelectedValue="{Binding Language, Mode=TwoWay}"
-                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource BodySize}">
-                                    <ComboBoxItem Tag="auto" Content="{DynamicResource Loc.Automatic}" />
-                                    <ComboBoxItem Tag="en" Content="English" />
-                                    <ComboBoxItem Tag="ru" Content="Русский" />
-                                    <ComboBoxItem Tag="es" Content="Español" />
-                                    <ComboBoxItem Tag="de" Content="Deutsch" />
-                                    <ComboBoxItem Tag="pt" Content="Português" />
-                                    <ComboBoxItem Tag="zh-Hans" Content="简体中文" />
-                                </ComboBox>
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource DividerBrush}" />
-                            <!-- Theme Switcher -->
-                            <Grid Margin="{StaticResource CardInset}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Theme}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+            <DockPanel Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
+                <TextBlock DockPanel.Dock="Top" x:Name="SettingsTitle" Text="{DynamicResource Loc.Settings}" Style="{StaticResource PageHeading}" Margin="{StaticResource SectionGap}"/>
+                <ScrollViewer x:Name="SettingsScroll" Style="{StaticResource PageScroll}">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
+                            <StackPanel>
+                                <Grid Margin="{StaticResource CardInset}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="LanguageLabel" Text="{DynamicResource Loc.Language}"
+                                               FontWeight="SemiBold" FontSize="{DynamicResource SectionSize}" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}">
-                                        <Run Text="{Binding CurrentThemeLabel, Mode=OneWay}" FontWeight="SemiBold" />
-                                    </TextBlock>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
-                                                 IsChecked="{Binding IsLightTheme, Mode=TwoWay}"
-                                                 Content="{DynamicResource Loc.Light}" Margin="0,0,8,0" />
-                                    <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
-                                                 IsChecked="{Binding IsDarkTheme, Mode=TwoWay}"
-                                                 Content="{DynamicResource Loc.Dark}" Margin="0,0,8,0" />
-                                    <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
-                                                 IsChecked="{Binding IsSystemTheme, Mode=TwoWay}"
-                                                 Content="{DynamicResource Loc.System}" />
-                                </StackPanel>
-                            </Grid>
+                                    <ComboBox x:Name="LanguagePicker" Style="{StaticResource Picker}" Grid.Column="1" Width="198"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=LanguageLabel}"
+                                              IsEnabled="{Binding IsIdle}" SelectedValuePath="Tag"
+                                              SelectedValue="{Binding Language, Mode=TwoWay}"
+                                              Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource BodySize}">
+                                        <ComboBoxItem Tag="auto" Content="{DynamicResource Loc.Automatic}" />
+                                        <ComboBoxItem Tag="en" Content="English" />
+                                        <ComboBoxItem Tag="ru" Content="Русский" />
+                                        <ComboBoxItem Tag="es" Content="Español" />
+                                        <ComboBoxItem Tag="de" Content="Deutsch" />
+                                        <ComboBoxItem Tag="pt" Content="Português" />
+                                        <ComboBoxItem Tag="zh-Hans" Content="简体中文" />
+                                    </ComboBox>
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                <!-- Theme Switcher -->
+                                <Grid Margin="{StaticResource CardInset}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Theme}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}">
+                                            <Run Text="{Binding CurrentThemeLabel, Mode=OneWay}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
+                                                     IsChecked="{Binding IsLightTheme, Mode=TwoWay}"
+                                                     Content="{DynamicResource Loc.Light}" Margin="0,0,8,0" />
+                                        <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
+                                                     IsChecked="{Binding IsDarkTheme, Mode=TwoWay}"
+                                                     Content="{DynamicResource Loc.Dark}" Margin="0,0,8,0" />
+                                        <RadioButton Style="{StaticResource ThemeToggleButton}" GroupName="Theme"
+                                                     IsChecked="{Binding IsSystemTheme, Mode=TwoWay}"
+                                                     Content="{DynamicResource Loc.System}" />
+                                    </StackPanel>
+                                </Grid>
 
-                            <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
 
-                            <!-- Device Whitelist -->
-                            <Grid Margin="{StaticResource CardInset}">
+                                <!-- Device Whitelist -->
+                                <Grid Margin="{StaticResource CardInset}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DirectModels}"
+                                                   FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
+                                            Background="{DynamicResource SuccessBgBrush}">
+                                        <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SuccessTextBrush}" />
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- About Card -->
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DeviceFilter}" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
+                                <StackPanel>
+                                    <TextBlock Text="BioKey Reset" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.DirectModels}"
+                                    <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Runtime}"
                                                FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
                                 </StackPanel>
-                                <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
-                                        Background="{DynamicResource SuccessBgBrush}">
-                                    <TextBlock Text="047D:8054 · 06CB:00D6" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource SuccessTextBrush}" />
+                                <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="6" Padding="10,4"
+                                        Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                                    <TextBlock FontFamily="Consolas" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}">
+                                        <Run Text="{Binding AppVersion, Mode=OneWay}" />
+                                    </TextBlock>
                                 </Border>
                             </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- About Card -->
-                    <Border Style="{StaticResource Card}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="BioKey Reset" FontSize="{DynamicResource SectionSize}" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock TextWrapping="Wrap" Text="{DynamicResource Loc.Runtime}"
-                                           FontSize="{DynamicResource CaptionSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="{StaticResource DescriptionGap}" />
-                            </StackPanel>
-                            <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="6" Padding="10,4"
-                                    Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                <TextBlock FontFamily="Consolas" FontSize="{DynamicResource CaptionSize}" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}">
-                                    <Run Text="{Binding AppVersion, Mode=OneWay}" />
-                                </TextBlock>
-                            </Border>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
 
         </Grid>
         <Grid Grid.Column="1">

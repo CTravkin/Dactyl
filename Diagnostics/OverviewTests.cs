@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using BioKeyReset.Models;
 using BioKeyReset.Native;
@@ -40,6 +42,7 @@ internal static class OverviewTests
                 Check($"{page} heading at width {width} ({actual}, {title.ActualHeight})", title.ActualHeight >= 32 && (actual - origin).Length < 0.1);
             }
         }
+        CheckScrolling(window, vm, Check);
         vm.IsOverviewPage = true;
         Bind();
         Check("No reader card without a device", window.ScannerPanel.Visibility == Visibility.Collapsed);
@@ -105,5 +108,62 @@ internal static class OverviewTests
         var accepted = ConfirmationDialog.InstallDialog(device, offer with { Terms = "" });
         Check("No agreement when already accepted", accepted.Agreement.Visibility == Visibility.Collapsed);
         accepted.Close();
+    }
+
+    private static void CheckScrolling(MainWindow window, MainViewModel vm, Action<string, bool> check)
+    {
+        var content = (FrameworkElement)window.Content;
+        void Layout()
+        {
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            content.InvalidateMeasure();
+            var size = new Size(764, 300);
+            content.Measure(size);
+            content.Arrange(new Rect(size));
+            content.UpdateLayout();
+        }
+
+        // Force overflow even for short pages and locales without changing the window minimum.
+        foreach (var (page, title, viewport) in new[]
+        {
+            ("Overview", window.OverviewTitle, window.OverviewScroll),
+            ("Fingers", window.Fingers.PageTitle, window.Fingers.Viewport),
+            ("Reset", window.MaintenanceTitle, window.MaintenanceScroll),
+            ("Settings", window.SettingsTitle, window.SettingsScroll)
+        })
+        {
+            vm.ActivePage = page;
+            var panel = (FrameworkElement)viewport.Content;
+            var previous = panel.MinHeight;
+            panel.MinHeight = 600;
+            Layout();
+            var y = title.TranslatePoint(new Point(), content).Y;
+            viewport.ScrollToBottom();
+            Layout();
+            check($"{page} scrolls below fixed heading", viewport.VerticalOffset > 0 &&
+                title.TranslatePoint(new Point(), content).Y == y &&
+                viewport.TranslatePoint(new Point(), content).Y >= y + title.ActualHeight &&
+                (page != "Overview" || window.RefreshButton.TranslatePoint(new Point(), content).Y == y));
+            panel.MinHeight = previous;
+            viewport.ScrollToTop();
+            Layout();
+        }
+
+        vm.ActivePage = "Log";
+        var entry = new LogEntry { Message = new string('A', 2000) };
+        vm.Logs.Add(entry);
+        Layout();
+        var list = window.LogList;
+        var log = (ScrollViewer)list.Template.FindName("PART_ScrollViewer", list);
+        var bar = (ScrollBar)log.Template.FindName("PART_VerticalScrollBar", log);
+        var top = window.LogTitle.TranslatePoint(new Point(), content).Y;
+        log.ScrollToBottom();
+        Layout();
+        check("Log wraps unbroken text and scrolls inside the list", log.CanContentScroll &&
+            log.VerticalOffset > 0 && log.ScrollableWidth == 0 && log.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
+            window.LogTitle.TranslatePoint(new Point(), content).Y == top && log.ActualHeight <= list.ActualHeight);
+        check("Log uses the shared vertical scrollbar", bar.Template == window.FindResource("VerticalBar") &&
+            bar.Visibility == Visibility.Visible && bar.ActualWidth == 16);
+        vm.Logs.Remove(entry);
     }
 }
