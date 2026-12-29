@@ -201,6 +201,8 @@ public partial class EnrollmentDialog : Window
     private async Task<bool> RemovePrevious(EnrolledFingerItem target)
     {
         Started = true;
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        _service.LogEvent(LogLevel.Info, T("DeleteToReplace"));
         ShowStage(Stage.Removing, T("RemovingHint"));
         bool sent = false;
         try
@@ -215,12 +217,14 @@ public partial class EnrollmentDialog : Window
             _items = remaining;
             _replacement = null;
             _removed = true;
+            _service.LogEvent(LogLevel.Success, Journal.Timed(T("PreviousRemoved"), start));
             PopulatePicker(_slot);
             return true;
         }
         catch (Exception ex)
         {
             _service.LogFailure(ex);
+            _service.LogEvent(LogLevel.Error, Journal.Timed(T(sent ? "RemovalUnconfirmed" : "RemovalFailed"), start));
             ShowStage(Stage.Failed, sent ? T("RemovalUnconfirmed") :
                 ex is EnrollmentFailure failure ? failure.Message : T("RemovalFailed"));
             return false;
@@ -230,22 +234,46 @@ public partial class EnrollmentDialog : Window
     private void ShowInterruption() =>
         ShowStage(Stage.Interrupted, T(_removed ? "ReplaceInterrupted" : "RetryHint"));
 
+    // Count reports on the capture thread even if the UI has already canceled pending progress callbacks.
+    private sealed class CaptureStats(IProgress<EnrollmentProgress> ui) : IProgress<EnrollmentProgress>
+    {
+        private int _accepted, _rejected;
+        private int? _expected;
+
+        public void Report(EnrollmentProgress step)
+        {
+            _expected ??= step.Expected;
+            _accepted = step.Accepted;
+            if (step.Hint == "BadCapture") _rejected++;
+            ui.Report(step);
+        }
+
+        public string Summary => (_expected is int n ? $"{T("SampleCount")} {n} · " : "") +
+            F("LogSamples", _accepted, _rejected);
+    }
+
     private async Task Scan()
     {
         Started = true;
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        _service.LogEvent(LogLevel.Info, T(_removed ? "ReplaceTitle" : "EnrollmentTitle"));
+        string result = "OperationCanceled";
+        var level = LogLevel.Info;
         ShowStage(Stage.Capturing, T("Touch"));
         Secondary.Focus();
         using var capture = new CancellationTokenSource();
         _capture = capture;
         var approval = _approval = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var progress = new Progress<EnrollmentProgress>(step =>
+        var progress = new CaptureStats(new Progress<EnrollmentProgress>(step =>
         {
             if (_capture != capture || capture.IsCancellationRequested || _stage != Stage.Capturing) return;
             ShowProgress(step);
-        });
+        }));
         try
         {
             _items = await Task.Run(() => _service.Enroll(_device, _slot, _sid, progress, approval.Task, capture.Token), capture.Token);
+            level = LogLevel.Success;
+            result = _removed ? "ReplaceDone" : "LogAdded";
             ShowResult();
         }
         catch (OperationCanceledException) when (capture.IsCancellationRequested) { }
@@ -254,11 +282,15 @@ public partial class EnrollmentDialog : Window
             ex.Status is WinBioNative.WINBIO_E_CAPTURE_ABORTED or WinBioNative.WINBIO_E_CANCELED)
         {
             _service.LogFailure(ex);
+            result = "CaptureAborted";
+            level = LogLevel.Warning;
             ShowInterruption();
         }
         catch (Exception ex)
         {
             _service.LogFailure(ex);
+            level = LogLevel.Error;
+            result = ex is EnrollmentFailure { Key: "EnrollmentUnconfirmed" } ? "EnrollmentUnconfirmed" : "EnrollmentError";
             var message = FailureText(ex);
             if (_removed && ex is not EnrollmentFailure { Key: "EnrollmentUnconfirmed" })
                 message = T("PreviousRemoved") + "\n" + message;
@@ -266,6 +298,8 @@ public partial class EnrollmentDialog : Window
         }
         finally
         {
+            if (result == "OperationCanceled" && _lostFocus) result = "CaptureAborted";
+            _service.LogEvent(level, Journal.Timed($"{T(result)} · {progress.Summary}", start));
             _capture = null;
             _approval = null;
             if (capture.IsCancellationRequested)

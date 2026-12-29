@@ -475,7 +475,7 @@
                                 Command="{Binding CopyLogCommand}" />
                         <Button x:Name="LogClear" Style="{StaticResource CompactAction}" Command="{Binding ClearLogCommand}"
                                 ToolTip="{DynamicResource Loc.ClearLog}" AutomationProperties.Name="{DynamicResource Loc.ClearLog}">
-                            <TextBlock Style="{StaticResource SystemIcon}" FontSize="14" Text="&#xE74D;"/>
+                            <TextBlock Style="{StaticResource SystemIcon}" FontSize="14" Text="&#xEA99;"/>
                         </Button>
                         <Button x:Name="LogRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>

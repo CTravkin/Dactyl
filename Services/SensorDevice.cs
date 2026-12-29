@@ -13,8 +13,11 @@ internal static class SensorDevice
     [DllImport("cfgmgr32.dll", ExactSpelling = true)]
     private static extern uint CM_Get_DevNode_Status(out uint status, out uint problem, uint node, uint flags);
 
-    public static string Status(string instanceId)
+    public static string Status(string instanceId) => Status(instanceId, out _);
+
+    internal static string Status(string instanceId, out uint? problemCode)
     {
+        problemCode = null;
         // A null or empty ID would resolve to the root device.
         if (string.IsNullOrWhiteSpace(instanceId)) return "Unknown";
         uint result = CM_Locate_DevNodeW(out uint node, instanceId, 0);
@@ -22,6 +25,7 @@ internal static class SensorDevice
         if (result == noSuchDevNode) return "SensorMissing";
         if (result != 0 || CM_Get_DevNode_Status(out uint flags, out uint problem, node, 0) != 0)
             return "Unknown";
+        problemCode = problem;
         return StatusKey(flags, problem);
     }
 

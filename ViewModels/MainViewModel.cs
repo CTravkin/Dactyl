@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Principal;
-using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using BioKeyReset.Models;
@@ -120,7 +119,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try { _save(_settings); }
         catch (Exception ex)
         {
-            Log(LogLevel.Warning, ex.Message);
+            Log(LogLevel.Warning, $"{T("SaveError")} · {Journal.Error(ex)}");
             Toast("SaveError");
         }
     }
@@ -246,6 +245,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (state is not (AdvApi32Native.SERVICE_STOPPED or AdvApi32Native.SERVICE_RUNNING or
             AdvApi32Native.SERVICE_START_PENDING or AdvApi32Native.SERVICE_STOP_PENDING)) state = 0;
         WbioStatusText = state == 0 ? T("Unknown") : text;
+        LogChange("service", $"WbioSrvc · {text}", state == 0 ? LogLevel.Warning : LogLevel.Info);
         OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
@@ -274,7 +274,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await RunAsync(async () =>
         {
             SetNotice(Area.Service, key);
-            await Task.Run(() => _wbioController.StartOrRestart(expected));
+            BeginOperation(key);
+            await Task.Run(() => _wbioController.StartOrRestart(expected, message => Log(LogLevel.Info, message)));
             await RefreshAfterOperationAsync();
             Feedback(Area.Service, restart ? "ServiceRestarted" : "ServiceStarted");
         }, area: Area.Service);
@@ -376,13 +377,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 if (dialog.Started) await RefreshAfterOperationAsync();
             }, Area.Fingerprint);
         }, _ => IsIdle && CanEnroll);
-        CopyLogCommand = new RelayCommand(_ => CopyLog());
-        ClearLogCommand = new RelayCommand(_ => Logs.Clear());
+        CopyLogCommand = new RelayCommand(_ => CopyLog(Clipboard.SetText));
+        ClearLogCommand = new RelayCommand(_ =>
+        {
+            Logs.Clear();
+            _logged.Clear();
+        });
         NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; });
 
-        Log(LogLevel.Info, IsAdmin
-            ? F("Started", AppVersion)
-            : F("NoAdmin", AppVersion));
+        Log(LogLevel.Info, $"BioKey Reset {AppVersion} · {T("Rights")} · {Rights}");
+        RefreshServiceStatus();
     }
 
     public bool IsIdle => !IsBusy;
@@ -422,6 +426,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             SyncRecognition();
             await _watch;
+            _operationStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            string? key = area switch
+            {
+                Area.Sensor => "SoftTitle", Area.Touch => "TestTitle", Area.Read => "ReadStorage",
+                Area.Erase => "EraseTitle", Area.ResetOwner => "OwnershipTitle", Area.Driver => "InstallDriver",
+                _ => null
+            };
+            if (key != null) BeginOperation(key);
             await operation();
         }
         catch (Exception ex)
@@ -435,6 +447,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             // WinBio kann WbioSrvc bei Bedarf starten. Erst danach den Status anzeigen.
             RefreshServiceStatus();
             RefreshSensorStatus();
+            _operationName = null;
+            _operationStart = 0;
             IsBusy = false;
             _operation = Area.General;
             OperationChanged();
@@ -444,7 +458,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void ShowWarningKey(string key)
     {
-        Log(LogLevel.Warning, T(key));
+        Result(LogLevel.Warning, T(key));
         Toast(key);
     }
 
@@ -489,6 +503,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ClearChip();
         Devices.Clear();
         _hello = await Task.Run(HelloSettings.Read);
+        LogSystem();
         foreach (var field in new[] { nameof(Build), nameof(WindowsEdition), nameof(Biometrics), nameof(BiometricsHint),
             nameof(Logon), nameof(LogonHint), nameof(Ess), nameof(EssHint), nameof(EssSupport), nameof(EssState), nameof(ServiceStartup) }) OnPropertyChanged(field);
         List<BiometricDeviceInfo> readers;
@@ -505,13 +520,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 : DeviceDiscoveryService.SameReader(previous, d));
         if (device is null)
         {
+            if (readers.Count == 0) ObserveReader(null);
             SelectedDevice = null;
             ShowWarningKey(readers.Count > 0 ? "ReaderChanged" : previous == null ? "NoReader" : "Disconnected");
             return;
         }
 
         SelectedDevice = device;
-        Log(LogLevel.Info, device.DiagnosticSummary);
+        LogReader(device);
         if (!SupportsSyna123) ChipCountDetail = T("ITOnly");
 
         var (unit, databases) = await Task.Run(() =>
@@ -520,35 +536,36 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (db.DatabaseId == new Guid("625AC644-29F2-4D93-B26B-96E97C4C35B1") ||
                 db.DatabaseId == new Guid("11CF5CC2-432D-4A2D-968D-B85FC3D163AB"))
-                Log(LogLevel.Debug, $"WinBio DB {db.DatabaseId}: Attr=0x{db.Attributes:X}, .DAT={db.FileExists}");
+                LogChange($"DB{db.DatabaseId}", $"WinBio DB {db.DatabaseId}: Attr=0x{db.Attributes:X}, .DAT={db.FileExists}", LogLevel.Debug);
         }
         if (unit is null)
         {
+            ObserveWinBio(false);
             if (IsOverviewPage && (InView?.Invoke(Area.Hello) ?? true)) HelloError = true;
-            else ShowWarningKey("NoUnit");
+            else Toast("NoUnit");
             return;
         }
 
         ReaderModel = string.IsNullOrWhiteSpace(unit.Value.Model) ? "—" : unit.Value.Model;
         device.WinBioUnitId = unit.Value.UnitId;
         device.FirmwareVersion = unit.Value.FirmwareVersion.ToString();
-        Log(LogLevel.Debug, $"WinBio · {T("Unit")} #{unit.Value.UnitId} · {T("Firmware")} {device.FirmwareVersion}.");
         SetSensorInfo(unit);
         var (items, guide) = await Task.Run(() => _winBio.ReadAccountAndGuide(device));
         SetSensorInfo(unit, guide);
+        ObserveWinBio(true);
+        LogSensor(device);
         foreach (var item in items.OrderBy(i => i.SubFactor)) EnrolledFingers.Add(item);
         _enrollmentsKnown = true;
         OnPropertyChanged(nameof(CanEnroll));
         WindowsHelloCountText = items.Count.ToString();
-        Log(LogLevel.Info, F("HelloCount", items.Count));
+        LogChange("count", F("HelloCount", items.Count));
+        if (_operation == Area.Refresh) Result(LogLevel.Success, T("LogRefreshed"));
     }
 
     internal void UpdateChipDisplay(ChipCountResult chip, DateTime? readAt = null)
     {
         _chip = chip;
         _readAt = chip.Success ? readAt ?? DateTime.Now : null;
-        if (!chip.Success) Log(LogLevel.Warning, chip.ErrorMessage);
-        else if (chip.ReportedCount == null) Log(LogLevel.Warning, chip.Summary);
         FormatChipDisplay(chip);
     }
 
@@ -579,6 +596,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (!CanReadStorage(device, IsAdmin))
         {
             await RefreshAsync();
+            Result(_enrollmentsKnown ? LogLevel.Success : LogLevel.Warning, T(_enrollmentsKnown ? "LogRefreshed" : "RefreshError"));
             return;
         }
         ClearChip();
@@ -590,9 +608,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch (InvalidOperationException ex) when (!ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
         {
             // Keep the count unknown, but still rediscover the same device and refresh its sensor data.
-            chip = new ChipCountResult { ErrorMessage = ex.Message };
+            chip = new ChipCountResult { ErrorMessage = Journal.Error(ex) };
         }
         await RefreshAndDisplayCountAsync(device, chip);
+        Result(!chip.Success ? LogLevel.Error : chip.ReportedCount.HasValue ? LogLevel.Success : LogLevel.Warning,
+            chip.Success ? chip.Summary : $"{T("ReadFailed")} · {chip.ErrorMessage}");
     }
 
     private async Task RefreshAndDisplayCountAsync(BiometricDeviceInfo device, ChipCountResult chip)
@@ -610,7 +630,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private async Task EraseDatabaseAsync(BiometricDeviceInfo device)
     {
         var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
-        Log(LogLevel.Warning, EraseOutcome(verification));
+        Result(LogLevel.Warning, EraseOutcome(verification));
         Toast(() => verification.ReportedCount is int n ? F("Remaining", n) : T("EraseUnconfirmed"), true);
         await RefreshAndDisplayCountAsync(device, verification);
     }
@@ -634,7 +654,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
     {
         await Task.Run(() => _ioctl.ResetOwnership(device));
-        ShowWarningKey("OwnerUnconfirmed");
+        Result(LogLevel.Warning, T("OwnerUnconfirmed"));
+        Toast("OwnerUnconfirmed");
         await RefreshAfterOperationAsync();
     }
 
@@ -645,6 +666,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await Task.Run(() => _winBio.CheckFinger(device, item));
         using var user = WindowsIdentity.GetCurrent();
         if (!ConfirmationDialog.DeletePrint(item, user.Name)) return;
+        BeginOperation("DeleteFinger");
         Dismiss();
         RemovingFinger = item;
         OnPropertyChanged(nameof(RemovingFinger));
@@ -664,7 +686,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     internal void ReportDeletion(byte slot, bool removed)
     {
         string Message() => removed ? F("Removed", WinBioNative.GetSubFactorName(slot)) : T("RemovalUnconfirmed");
-        Log(removed ? LogLevel.Success : LogLevel.Warning, Message());
+        Result(removed ? LogLevel.Success : LogLevel.Warning, T(removed ? "LogDeleted" : "RemovalUnconfirmed"));
         Toast(Message, warning: !removed);
     }
 
@@ -676,31 +698,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            Log(LogLevel.Warning, ex.Message);
+            if (ex is WinBioFailure) ObserveWinBio(false);
+            Log(LogLevel.Warning, $"{T("RefreshError")} · {Journal.Error(ex)}");
             Toast("RefreshError");
-        }
-    }
-
-    private void CopyLog()
-    {
-        var sb = new StringBuilder();
-        foreach (var entry in Logs)
-            sb.AppendLine(entry.Formatted);
-        try { Clipboard.SetText(sb.ToString()); }
-        catch (Exception ex) { Log(LogLevel.Error, ex.Message); return; }
-        Log(LogLevel.Info, T("Copied"));
-    }
-
-    private void Log(LogLevel level, string message)
-    {
-        var entry = new LogEntry { Level = level, Message = message };
-        if (Application.Current?.Dispatcher?.CheckAccess() == true)
-        {
-            Logs.Add(entry);
-        }
-        else
-        {
-            Application.Current?.Dispatcher?.BeginInvoke(() => Logs.Add(entry));
         }
     }
 

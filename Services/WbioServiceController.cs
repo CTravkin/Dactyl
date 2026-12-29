@@ -37,11 +37,12 @@ public sealed class WbioServiceController
         }
     }
 
-    internal void StartOrRestart(uint expectedState) =>
-        StartOrRestart(expectedState, () => EnsureStopped(), () => EnsureStarted());
+    internal void StartOrRestart(uint expectedState, Action<string> report) =>
+        StartOrRestart(expectedState, () => EnsureStopped(), () => EnsureStarted(), report);
 
     internal static void StartOrRestart(uint expectedState,
-        Func<(bool ok, bool wasRunning, string message)> stop, Func<(bool ok, string message)> start)
+        Func<(bool ok, bool wasRunning, string message)> stop, Func<(bool ok, string message)> start,
+        Action<string>? report = null)
     {
         if (expectedState == AdvApi32Native.SERVICE_STOPPED)
         {
@@ -58,20 +59,21 @@ public sealed class WbioServiceController
         {
             var state = stop();
             return state.ok && !state.wasRunning ? (false, false, T("ServiceChanged")) : state;
-        }, () => true, start);
+        }, () => true, start, report);
     }
 
-    internal T WhileStopped<T>(Func<T> action) =>
-        WithServiceStopped(() => EnsureStopped(), action, () => EnsureStarted());
+    internal T WhileStopped<T>(Func<T> action, Action<string> report) =>
+        WithServiceStopped(() => EnsureStopped(), action, () => EnsureStarted(), report);
 
     internal static T WithServiceStopped<T>(Func<(bool ok, bool wasRunning, string message)> stop,
-        Func<T> action, Func<(bool ok, string message)> restore)
+        Func<T> action, Func<(bool ok, string message)> restore, Action<string>? report = null)
     {
         var state = stop();
         Exception? failure = null;
         try
         {
             if (!state.ok) throw new InvalidOperationException(state.message);
+            if (state.wasRunning) report?.Invoke($"WbioSrvc · {Strings.T("Stopped")}");
             return action();
         }
         catch (Exception ex)
@@ -88,6 +90,7 @@ public sealed class WbioServiceController
                 if (!result.ok)
                     throw new InvalidOperationException(
                         $"{failure?.Message} {Strings.T("RestoreFailed")} {result.message}".Trim(), failure);
+                report?.Invoke(Strings.T("LogServiceRestored"));
             }
         }
     }

@@ -13,6 +13,8 @@ internal static class EnrollmentTests
         public bool StillOccupied;
         public bool RejectDelete;
         public int Deletes, Scans, Saves, Failures;
+        public readonly List<string> Events = new();
+        public void LogEvent(LogLevel level, string message) => Events.Add(message);
 
         public void CheckFinger(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete)
         {
@@ -34,6 +36,7 @@ internal static class EnrollmentTests
                 token.ThrowIfCancellationRequested();
                 throw new TimeoutException();
             }
+            progress.Report(new(2, "BadCapture", false, 80, 3));
             progress.Report(new(3, "CaptureComplete", true, 100));
             approval.WaitAsync(TimeSpan.FromSeconds(4), token).GetAwaiter().GetResult();
             Saves++;
@@ -76,6 +79,10 @@ internal static class EnrollmentTests
             test("Review before saving", !ButtonProgress.GetIsActive(dialog.Primary) && reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
             dialog.RunPrimaryAsync(_ => false).GetAwaiter().GetResult();
             Wait(() => retry.IsCompleted);
+            test($"Enrollment journal (replace={replace})", reader.Events.Any(line => line.Contains(T("CaptureAborted")) &&
+                line.Contains(F("LogSamples", 1, 0))) && reader.Events.Last().Contains(T(replace ? "ReplaceDone" : "LogAdded")) &&
+                reader.Events.Last().Contains(F("LogSamples", 3, 1)) && reader.Events.All(line => !line.Contains(finger.AccountSid)) &&
+                reader.Events.Count(line => line.Contains(T("PreviousRemoved"))) == (replace ? 1 : 0));
             test($"Retry scans same slot without deleting again (replace={replace})", retry.IsCompletedSuccessfully && !ButtonProgress.GetIsActive(dialog.Primary) &&
                 confirmations == (replace ? 1 : 0) && reader.Deletes == confirmations && reader.Scans == 2 &&
                 reader.Saves == 1 && reader.Failures == 0 && dialog.Hint.Text ==

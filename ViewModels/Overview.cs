@@ -42,7 +42,15 @@ public sealed partial class MainViewModel
     public bool SensorRunning => _sensorMessage == "Restarted" || _sensorMessage == null && _sensorStatus == "Running";
     internal void RefreshSensorStatus()
     {
-        var status = SelectedDevice == null ? "Unknown" : SensorDevice.Status(SelectedDevice.InstanceId);
+        uint? problem = null;
+        var status = SelectedDevice == null ? "Unknown" : SensorDevice.Status(SelectedDevice.InstanceId, out problem);
+        if (SelectedDevice != null)
+        {
+            if (status == "SensorMissing") ObserveReader(null);
+            else if (status != "Unknown") ObserveReader(SelectedDevice.InstanceId);
+            LogChange("pnp", $"PnP · {T(status)}" + (problem is uint code ? $" · {T("LogProblem")} {code}" : ""),
+                status == "Running" ? LogLevel.Info : LogLevel.Warning);
+        }
         if (_sensorStatus == status) return;
         _sensorStatus = status;
         if (!RestartingSensor) SetNotice(Area.Sensor, null);
@@ -106,7 +114,7 @@ public sealed partial class MainViewModel
 
     internal void Feedback(Area area, string key, bool error = false)
     {
-        Log(error ? LogLevel.Warning : LogLevel.Success, T(key));
+        Result(error ? LogLevel.Warning : LogLevel.Success, T(key));
         bool onPage = IsOverviewPage || IsFingersPage && area == Area.Service || IsResetPage && area == Area.Sensor;
         bool visible = onPage && (area != Area.Sensor || HasDevice) && (InView?.Invoke(area) ?? true);
         if (!visible)
@@ -127,15 +135,23 @@ public sealed partial class MainViewModel
             nameof(ManagingService), nameof(RestartingSensor) }) OnPropertyChanged(name);
     }
 
+    private void ReaderUnavailable(string reason)
+    {
+        if (reason == "Disconnected") ObserveReader(null);
+        SelectedDevice = null;
+        ClearEnrollments();
+        ClearChip();
+        Toast(reason);
+    }
+
     private void OverviewFailure(Area area, Exception ex)
     {
-        Log(LogLevel.Error, ex.Message);
+        if (ex is WinBioFailure && area is Area.Refresh or Area.Sensor or Area.Read) ObserveWinBio(false);
+        var operation = _operationName ?? T(area == Area.Delete ? "DeleteFinger" : area == Area.Refresh ? "Refresh" : "Error");
+        Result(LogLevel.Error, $"{operation} · {Journal.Error(ex)}");
         if (ex.Message == T("ReaderChanged") || ex.Message.StartsWith(T("Disconnected"), StringComparison.Ordinal))
         {
-            SelectedDevice = null;
-            ClearEnrollments();
-            ClearChip();
-            Toast(ex.Message == T("ReaderChanged") ? "ReaderChanged" : "Disconnected");
+            ReaderUnavailable(ex.Message == T("ReaderChanged") ? "ReaderChanged" : "Disconnected");
             return;
         }
         if (area == Area.Delete)

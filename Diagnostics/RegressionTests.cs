@@ -137,6 +137,7 @@ internal static class RegressionTests
         Test("Open + restore failure", bothErrors);
         TestServiceActions(Test);
         LocalizationTests.Run(Test);
+        JournalTests.Run(Test);
         Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         EnrollmentTests.Run(Test);
         TestWindow(Test);
@@ -355,7 +356,8 @@ internal static class RegressionTests
             vm.UpdateChipDisplay(new() { ErrorMessage = "read error" });
             test($"{theme} stale count", !vm.ShowToast && vm.ChipCountDetail == "read error");
             var failed = vm.RunAsync(() => throw new InvalidOperationException("open"), area: MainViewModel.Area.Refresh);
-            test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.ToastText == T("ActionFailed") && vm.Logs.Any(entry => entry.Message.Contains("open")) &&
+            test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.ToastText == T("ActionFailed") &&
+                vm.Logs.Any(entry => entry.Level == LogLevel.Error && entry.Message.Contains(nameof(InvalidOperationException)) && !entry.Message.Contains("open")) &&
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             bool called = false;
             var empty = vm.RunIdentificationAsync(_ => { called = true; return Task.FromResult(new IdentificationResult()); });

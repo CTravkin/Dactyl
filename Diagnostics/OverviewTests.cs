@@ -57,7 +57,7 @@ internal static class OverviewTests
                         Check($"Log actions at width {width}", buttons.Length == 3 &&
                             buttons[0].Command == vm.CopyLogCommand && (string)buttons[0].Content == T("Copy") &&
                             buttons[1] == window.LogClear && window.LogClear.Command == vm.ClearLogCommand &&
-                            window.LogClear.ActualWidth == 32 && window.LogClear.Content is TextBlock { Text: "\uE74D" } &&
+                            window.LogClear.ActualWidth == 32 && window.LogClear.Content is TextBlock { Text: "\uEA99" } &&
                             (string)window.LogClear.ToolTip == T("ClearLog") &&
                             System.Windows.Automation.AutomationProperties.GetName(window.LogClear) == T("ClearLog") &&
                             buttons[2] == window.LogRefresh);

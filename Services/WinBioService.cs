@@ -275,14 +275,14 @@ public sealed partial class WinBioService
             ct.ThrowIfCancellationRequested();
             int hr = WinBioNative.WinBioIdentifyWithCallback(session, callback, IntPtr.Zero);
             if (hr != WinBioNative.S_OK)
-                throw new InvalidOperationException($"WinBioIdentifyWithCallback: {WinBioNative.FormatHResult(hr)}");
+                throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), hr);
 
             // Erst nach Auftragserteilung registrieren. Bei früherem Abbruch läuft der Handler sofort.
             using var registration = ct.Register(() => WinBioNative.WinBioCancel(session));
             hr = WinBioNative.WinBioWait(session);
             ct.ThrowIfCancellationRequested();
             if (hr != WinBioNative.S_OK)
-                throw new InvalidOperationException($"WinBioWait: {WinBioNative.FormatHResult(hr)}");
+                throw new WinBioFailure(nameof(WinBioNative.WinBioWait), hr);
             if (status != WinBioNative.S_OK)
                 return new(Status: status, RejectDetail: reject);
 

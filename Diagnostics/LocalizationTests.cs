@@ -40,7 +40,7 @@ internal static class LocalizationTests
                 if (string.IsNullOrWhiteSpace(value) || !english.TryGetValue(key, out var original) ||
                     !Slots(value).SequenceEqual(Slots(original)))
                     test($"{code} invalid string {key}", false);
-                try { _ = string.Format(value, 1, 2); }
+                try { _ = string.Format(value, 1, 2, 3); }
                 catch (FormatException) { test($"{code} invalid format {key}", false); }
             }
         }

@@ -96,9 +96,11 @@ public sealed partial class MainViewModel
                 catch (OperationCanceledException) when (test.IsCancellationRequested) { }
                 catch (Exception ex)
                 {
-                    Log(LogLevel.Warning, ex.Message);
+                    Log(LogLevel.Error, Journal.Error(ex));
                     result = "TestFailed";
                 }
+                if (test.IsCancellationRequested) Result(LogLevel.Info, T("OperationCanceled"));
+                else Result(result == "TouchDetected" ? LogLevel.Success : LogLevel.Warning, T(result));
             }, Area.Touch);
         }
         finally

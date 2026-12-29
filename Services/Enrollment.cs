@@ -14,6 +14,7 @@ internal interface IEnrollmentService
     List<EnrolledFingerItem> Enroll(BiometricDeviceInfo device, byte slot, string sid,
         IProgress<EnrollmentProgress> progress, Task approval, CancellationToken token);
     void LogFailure(Exception error);
+    void LogEvent(LogLevel level, string message);
 }
 
 internal sealed class WinBioFailure(string operation, int hr)
@@ -39,9 +40,8 @@ public sealed partial class WinBioService : IEnrollmentService
         return 0;
     }
 
-    void IEnrollmentService.LogFailure(Exception error) =>
-        _log(LogLevel.Error, error is WinBioFailure or EnrollmentFailure
-            ? error.Message : $"{error.GetType().Name} (0x{error.HResult:X8})");
+    void IEnrollmentService.LogFailure(Exception error) => _log(LogLevel.Error, Journal.Error(error));
+    void IEnrollmentService.LogEvent(LogLevel level, string message) => _log(level, message);
 
     private static void CheckEnrollment(int hr, string operation)
     {

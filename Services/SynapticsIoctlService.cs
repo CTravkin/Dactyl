@@ -35,7 +35,7 @@ public sealed class SynapticsIoctlService
             {
                 Kernel32Native.CloseHandle(handle);
             }
-        });
+        }, message => _log(LogLevel.Info, message));
     }
 
     private static void RequireVendorDevice(BiometricDeviceInfo device)
@@ -56,8 +56,12 @@ public sealed class SynapticsIoctlService
         if (!res.Success)
             return new ChipCountResult { ErrorMessage = res.ErrorMessage };
 
-        var result = new ChipCountResult { Success = true, Response = res, DriverVersion = device.DriverVersion, VidPid = device.VidPid };
-        _log(LogLevel.Debug, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex} – {result.Summary}");
+        var result = new ChipCountResult
+        {
+            Success = true, Response = res, VidPid = device.VidPid,
+            DriverVersion = Version.TryParse(device.DriverVersion, out _) ? device.DriverVersion : T("Unknown")
+        };
+        _log(LogLevel.Hex, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B) · {res.OutputHex}");
         return result;
     }
 
@@ -88,7 +92,7 @@ public sealed class SynapticsIoctlService
     {
         if (!result.Success)
             throw new InvalidOperationException($"IOCTL 0x{result.IoctlCode:X8}: {result.ErrorMessage}");
-        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8} · {T("Sent")} · {result.OutputHex}");
+        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8} · {T("Sent")}");
     }
 
     private static IntPtr OpenDeviceWithRetry(string devicePath)

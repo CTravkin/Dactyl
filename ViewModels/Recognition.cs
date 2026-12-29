@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using BioKeyReset.Models;
 using BioKeyReset.Native;
+using BioKeyReset.Services;
 
 namespace BioKeyReset.ViewModels;
 
@@ -74,6 +75,10 @@ public sealed partial class MainViewModel
         _identifyCts = cts;
         IsIdentifying = true;
         ClearMatch(T("Touch"));
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        int matches = 0, misses = 0, rejected = 0;
+        Log(LogLevel.Info, T("LogRecognition"));
+        string? failure = null;
         try
         {
             do
@@ -81,7 +86,11 @@ public sealed partial class MainViewModel
                 var result = await identify(cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
                 if (result.Status is not (0 or WinBioNative.WINBIO_E_NO_MATCH or WinBioNative.WINBIO_E_BAD_CAPTURE))
-                    throw new InvalidOperationException(WinBioNative.FormatHResult(result.Status));
+                    throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), result.Status);
+
+                if (result.Matched) matches++;
+                else if (result.Status == WinBioNative.WINBIO_E_BAD_CAPTURE) rejected++;
+                else misses++;
 
                 _lastScan = result;
                 IdentifyStatusText = result.Message;
@@ -98,11 +107,14 @@ public sealed partial class MainViewModel
             if (!cts.IsCancellationRequested)
             {
                 ClearMatch(T("ScanError"));
-                Log(LogLevel.Error, ex.Message);
+                failure = Journal.Error(ex);
             }
         }
         finally
         {
+            var summary = $"{T("LogRecognition")} · {F("LogMatches", matches, misses, rejected)}";
+            if (failure != null) summary += " · " + failure;
+            Log(failure == null ? LogLevel.Info : LogLevel.Error, Journal.Timed(summary, started));
             _identifyCts = null;
             IsIdentifying = false;
             // Tab or focus may have returned while WinBioWait was draining the callback.

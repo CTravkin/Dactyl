@@ -6,7 +6,8 @@ public enum LogLevel
     Success,
     Warning,
     Error,
-    Debug
+    Debug,
+    Hex
 }
 
 public sealed class LogEntry
@@ -20,12 +21,13 @@ public sealed class LogEntry
         LogLevel.Info => "INFO",
         LogLevel.Success => "OK",
         LogLevel.Warning => "WARN",
-        LogLevel.Error => "ERR",
-        LogLevel.Debug => "HEX",
+        LogLevel.Error => "ERROR",
+        LogLevel.Debug => "DEBUG",
+        LogLevel.Hex => "HEX",
         _ => "INFO"
     };
 
-    public string Formatted => $"[{Timestamp:HH:mm:ss}] [{LevelTag}] {Message}";
+    public string Formatted => $"[{Timestamp:HH:mm:ss.fff}] [{LevelTag}] {Message}";
 }
 
 public sealed class BiometricDeviceInfo

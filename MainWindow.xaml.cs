@@ -32,13 +32,17 @@ public partial class MainWindow : Window
         var statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         void UpdateStatus()
         {
-            if (_vm.IsIdle && (_vm.IsOverviewPage || _vm.IsFingersPage || _vm.IsResetPage) && WindowState != WindowState.Minimized)
+            if (_vm.IsIdle)
             {
                 _vm.RefreshServiceStatus();
-                if (_vm.IsOverviewPage || _vm.IsResetPage) _vm.RefreshSensorStatus();
+                _vm.RefreshSensorStatus();
             }
         }
-        statusTimer.Tick += (_, _) => UpdateStatus();
+        statusTimer.Tick += async (_, _) =>
+        {
+            UpdateStatus();
+            await _vm.CheckReaderPresenceAsync();
+        };
         Activated += (_, _) =>
         {
             UpdateStatus();

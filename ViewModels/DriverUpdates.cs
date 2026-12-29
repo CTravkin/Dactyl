@@ -89,6 +89,9 @@ public sealed partial class MainViewModel
 
     private async Task CheckDriversAsync(BiometricDeviceInfo device)
     {
+        // The search can overlap other operations, so it has its own clock.
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Log(LogLevel.Info, $"Windows Update · {T("Checking")} · {Journal.Field(device.DriverVersion, AccountName, device)}");
         _checkingDrivers = true;
         CommandManager.InvalidateRequerySuggested();
         ClearOffers();
@@ -101,20 +104,20 @@ public sealed partial class MainViewModel
                 () => ReferenceEquals(device, SelectedDevice),
                 first =>
                 {
-                    LogPartialSearch(first);
+                    Log(LogLevel.Warning, $"{SearchSummary(first)} · {T("RetrySearch")}");
                     SetDriverStatus("RetrySearch");
                 });
-            if (!ReferenceEquals(device, SelectedDevice)) return;
+            if (SearchSuperseded()) return;
             foreach (var offer in result.Offers) DriverOffers.Add(offer);
             Offer = DriverOffers.FirstOrDefault();
             DriverResult(result.StatusKey, result.Partial);
-            if (result.Partial) LogPartialSearch(result);
+            LogSearch(result, start);
         }
         catch (Exception ex)
         {
-            if (!ReferenceEquals(device, SelectedDevice)) return;
-            Log(LogLevel.Warning, $"{T("SearchFailed")} (0x{ex.HResult:X8})");
-            if (ex.Message == T("ReaderChanged")) OverviewFailure(Area.Driver, ex);
+            if (SearchSuperseded()) return;
+            Log(LogLevel.Error, Journal.Timed($"{T("SearchFailed")} · {Journal.Error(ex)}", start));
+            if (ex.Message == T("ReaderChanged")) ReaderUnavailable("ReaderChanged");
             else DriverResult("SearchFailed", true);
         }
         finally
@@ -122,6 +125,13 @@ public sealed partial class MainViewModel
             _checkingDrivers = false;
             if (!ReferenceEquals(device, SelectedDevice)) _driverStatusKey = null;
             DriverChanged();
+        }
+
+        bool SearchSuperseded()
+        {
+            if (ReferenceEquals(device, SelectedDevice)) return false;
+            Log(LogLevel.Warning, Journal.Timed($"Windows Update · {T("OperationCanceled")}", start));
+            return true;
         }
     }
 
@@ -134,10 +144,21 @@ public sealed partial class MainViewModel
         return await search();
     }
 
-    private void LogPartialSearch(DriverSearchResult result)
+    private static string SearchSummary(DriverSearchResult result)
     {
         var code = result.Warning is int hr ? $" (0x{hr:X8})" : "";
-        Log(LogLevel.Warning, T(result.StatusKey) + code);
+        return T(result.StatusKey) + code;
+    }
+
+    internal void LogSearch(DriverSearchResult result, long start)
+    {
+        Log(result.Partial ? LogLevel.Warning : LogLevel.Success, Journal.Timed(SearchSummary(result), start));
+        foreach (var offer in result.Offers)
+        {
+            var version = offer.Version ?? T("Unknown");
+            var date = offer.Date is { } day ? $", {day:d}" : "";
+            Log(LogLevel.Info, $"Windows Update · {version}{date}");
+        }
     }
 
     private async Task InstallDriverAsync(BiometricDeviceInfo device, DriverOffer offer)
@@ -149,7 +170,9 @@ public sealed partial class MainViewModel
             SetDriverStatus("Checking");
             var progress = new Progress<string>(key =>
             {
-                if (_operation == Area.Driver) SetDriverStatus(key);
+                if (_operation != Area.Driver) return;
+                SetDriverStatus(key);
+                Log(LogLevel.Info, $"Windows Update · {T(key)} · {offer.Version ?? T("Unknown")}");
             });
             string key;
             bool failed = false;
@@ -162,12 +185,12 @@ public sealed partial class MainViewModel
             catch (Exception ex)
             {
                 failed = true;
-                Log(LogLevel.Error, ex.Message);
+                Log(LogLevel.Error, Journal.Error(ex));
                 string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged"];
                 key = reasons.FirstOrDefault(k => ex.Message.StartsWith(T(k), StringComparison.Ordinal)) ?? "InstallFailed";
             }
             await RefreshAfterOperationAsync(driverChanged: !failed);
-            Log(failed ? LogLevel.Warning : LogLevel.Success, T(key));
+            Result(failed ? LogLevel.Error : LogLevel.Success, T(key));
             DriverResult(key, failed || key == "Reboot");
         }, area: Area.Driver);
     }
