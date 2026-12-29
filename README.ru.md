@@ -93,8 +93,3 @@ dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
 dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --probe
 ```
-
-## Ссылки
-
-- [Исходный код, документация и лицензия BioKey Reset](Upstream/) из [коммита dfd2af8](https://github.com/tonix-mrt/BioKeyReset/tree/dfd2af8ef7fd862787de7466968b1bb204bd6f97)
-- [Лицензия MIT](LICENSE) · [Авторские права и лицензия BioKey Reset](NOTICE)

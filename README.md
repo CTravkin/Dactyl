@@ -93,8 +93,3 @@ The first command runs the [built-in tests](Tests/). The second lists detected r
 dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
 dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --probe
 ```
-
-## Links
-
-- [Original BioKey Reset source, documentation and license](Upstream/) at [commit dfd2af8](https://github.com/tonix-mrt/BioKeyReset/tree/dfd2af8ef7fd862787de7466968b1bb204bd6f97)
-- [MIT license](LICENSE) · [BioKey Reset copyright and license](NOTICE)
