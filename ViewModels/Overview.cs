@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
         {
             if (status == "SensorMissing") ObserveReader(null);
             else if (status != "Unknown") ObserveReader(SelectedDevice.InstanceId);
-            LogChange("pnp", $"PnP · {T(status)}" + (problem is uint code ? $" · {T("LogProblem")} {code}" : ""),
+            LogChange("pnp", $"PnP: {T(status)}" + (problem is uint code ? $" ({T("LogProblem")} {code})" : ""),
                 status == "Running" ? LogLevel.Info : LogLevel.Warning);
         }
         if (_sensorStatus == status) return;
@@ -148,7 +148,7 @@ public sealed partial class MainViewModel
     {
         if (ex is WinBioFailure && area is Area.Refresh or Area.Sensor or Area.Read) ObserveWinBio(false);
         var operation = _operationName ?? T(area == Area.Delete ? "DeleteFinger" : area == Area.Refresh ? "Refresh" : "Error");
-        Result(LogLevel.Error, $"{operation} · {Journal.Error(ex)}");
+        Result(LogLevel.Error, $"{operation}: {Journal.Error(ex)}");
         if (ex.Message == T("ReaderChanged") || ex.Message.StartsWith(T("Disconnected"), StringComparison.Ordinal))
         {
             ReaderUnavailable(ex.Message == T("ReaderChanged") ? "ReaderChanged" : "Disconnected");

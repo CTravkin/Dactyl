@@ -73,7 +73,7 @@ public sealed class WbioServiceController
         try
         {
             if (!state.ok) throw new InvalidOperationException(state.message);
-            if (state.wasRunning) report?.Invoke($"WbioSrvc · {Strings.T("Stopped")}");
+            if (state.wasRunning) report?.Invoke($"WbioSrvc: {Strings.T("Stopped")}");
             return action();
         }
         catch (Exception ex)

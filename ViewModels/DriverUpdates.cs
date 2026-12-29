@@ -91,7 +91,7 @@ public sealed partial class MainViewModel
     {
         // The search can overlap other operations, so it has its own clock.
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        Log(LogLevel.Info, $"Windows Update · {T("Checking")} · {Journal.Field(device.DriverVersion, AccountName, device)}");
+        Log(LogLevel.Info, $"Windows Update: {T("Checking")} ({Journal.Field(device.DriverVersion, AccountName, device)})");
         _checkingDrivers = true;
         CommandManager.InvalidateRequerySuggested();
         ClearOffers();
@@ -104,7 +104,8 @@ public sealed partial class MainViewModel
                 () => ReferenceEquals(device, SelectedDevice),
                 first =>
                 {
-                    Log(LogLevel.Warning, $"{SearchSummary(first)} · {T("RetrySearch")}");
+                    Log(LogLevel.Warning, SearchSummary(first));
+                    Log(LogLevel.Info, $"Windows Update: {T("RetrySearch")}");
                     SetDriverStatus("RetrySearch");
                 });
             if (SearchSuperseded()) return;
@@ -116,7 +117,7 @@ public sealed partial class MainViewModel
         catch (Exception ex)
         {
             if (SearchSuperseded()) return;
-            Log(LogLevel.Error, Journal.Timed($"{T("SearchFailed")} · {Journal.Error(ex)}", start));
+            Log(LogLevel.Error, Journal.Timed($"{T("SearchFailed")}: {Journal.Error(ex)}", start));
             if (ex.Message == T("ReaderChanged")) ReaderUnavailable("ReaderChanged");
             else DriverResult("SearchFailed", true);
         }
@@ -130,7 +131,7 @@ public sealed partial class MainViewModel
         bool SearchSuperseded()
         {
             if (ReferenceEquals(device, SelectedDevice)) return false;
-            Log(LogLevel.Warning, Journal.Timed($"Windows Update · {T("OperationCanceled")}", start));
+            Log(LogLevel.Warning, Journal.Timed($"Windows Update: {T("OperationCanceled")}", start));
             return true;
         }
     }
@@ -157,7 +158,7 @@ public sealed partial class MainViewModel
         {
             var version = offer.Version ?? T("Unknown");
             var date = offer.Date is { } day ? $", {day:d}" : "";
-            Log(LogLevel.Info, $"Windows Update · {version}{date}");
+            Log(LogLevel.Info, $"Windows Update: {version}{date}");
         }
     }
 
@@ -172,7 +173,7 @@ public sealed partial class MainViewModel
             {
                 if (_operation != Area.Driver) return;
                 SetDriverStatus(key);
-                Log(LogLevel.Info, $"Windows Update · {T(key)} · {offer.Version ?? T("Unknown")}");
+                Log(LogLevel.Info, $"Windows Update: {T(key)} ({offer.Version ?? T("Unknown")})");
             });
             string key;
             bool failed = false;

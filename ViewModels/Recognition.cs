@@ -112,8 +112,8 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            var summary = $"{T("LogRecognition")} · {F("LogMatches", matches, misses, rejected)}";
-            if (failure != null) summary += " · " + failure;
+            var summary = $"{T("LogRecognition")}: {F("LogMatches", matches, misses, rejected)}";
+            if (failure != null) summary += Environment.NewLine + failure;
             Log(failure == null ? LogLevel.Info : LogLevel.Error, Journal.Timed(summary, started));
             _identifyCts = null;
             IsIdentifying = false;

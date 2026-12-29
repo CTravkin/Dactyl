@@ -11,6 +11,7 @@ internal static class Strings
     internal static readonly string[] Languages = ["en", "ru", "es", "de", "pt", "zh-Hans"];
     private static readonly Dictionary<string, string> English = Read("en");
     private static Dictionary<string, string> _active = English;
+    internal static string LanguageCode { get; private set; } = "en";
 
     internal static string Normalize(string? choice) =>
         Languages.FirstOrDefault(code => code.Equals(choice, StringComparison.OrdinalIgnoreCase)) ?? Auto;
@@ -40,6 +41,7 @@ internal static class Strings
     {
         var code = Resolve(choice, CultureInfo.CurrentUICulture);
         _active = code == "en" ? English : Read(code);
+        LanguageCode = code;
         if (Application.Current is { } app)
         {
             foreach (var key in English.Keys)

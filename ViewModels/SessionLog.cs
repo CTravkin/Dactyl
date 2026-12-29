@@ -52,10 +52,13 @@ public sealed partial class MainViewModel
     private void LogSystem()
     {
         string Policy(HelloSetting setting) => setting.Value + (setting.Managed ? $" ({T("Managed")})" : "");
-        LogChange("OS", $"{WindowsEdition} · {T("Build")} {Build} · {RuntimeInformation.OSArchitecture}");
-        LogChange("Startup", $"{T("StartupType")} · {ServiceStartup}");
-        LogChange("Policy", $"{T("Biometrics")} · {Policy(_hello.Biometrics)} · {T("Logon")} · {Policy(_hello.Logon)}");
-        LogChange("ESS", $"{T("EssSupport")} · {EssSupport} · ESS · {Policy(_hello.Ess)}");
+        LogChange("OS", $"{T("WindowsVersion")}: {WindowsEdition} ({RuntimeInformation.OSArchitecture})");
+        LogChange("build", $"{T("Build")}: {Build}");
+        LogChange("startup", $"{T("LogStartup")}: {ServiceStartup}");
+        LogChange("biometrics", $"{T("Biometrics")}: {Policy(_hello.Biometrics)}");
+        LogChange("logon", $"{T("Logon")}: {Policy(_hello.Logon)}");
+        LogChange("essSupport", $"{T("EssSupport")}: {EssSupport}");
+        LogChange("ess", $"ESS: {Policy(_hello.Ess)}");
     }
 
     internal void ObserveReader(string? instance)
@@ -67,7 +70,8 @@ public sealed partial class MainViewModel
             ObserveWinBio(false);
         }
         _observedReader = instance;
-        foreach (var key in new[] { "reader", "pnp", "unit", "sensor", "features", "guide", "count" })
+        foreach (var key in new[] { "reader", "driver", "pnp", "unit", "maker", "model", "kind", "storage",
+                     "processing", "matching", "encryption", "indicator", "guide", "count" })
             _logged.Remove(key);
         if (instance != null) Log(LogLevel.Info, T("LogConnected"));
     }
@@ -83,19 +87,24 @@ public sealed partial class MainViewModel
     internal void LogReader(BiometricDeviceInfo device)
     {
         string Safe(string value) => Journal.Field(value, AccountName, device);
-        LogChange("reader", $"{Safe(device.ModelFamily)} ({Safe(device.VidPid)}) · {T("Driver")} {Safe(device.DriverVersion)}" +
-            (device.DriverDate is { } date ? $", {date:d}" : "") + $" ({Safe(device.DriverInf)})");
+        LogChange("reader", $"{T("Unit")}: {Safe(device.ModelFamily)} ({Safe(device.VidPid)})");
+        string inf = Safe(device.DriverInf);
+        LogChange("driver", $"{T("Driver")}: {Safe(device.DriverVersion)}" +
+            (device.DriverDate is { } date ? $", {date:d}" : "") + (inf == "—" ? "" : $" ({inf})"));
     }
 
     private void LogSensor(BiometricDeviceInfo device)
     {
-        LogChange("unit", $"WinBio #{UnitLabel} · {T("FirmwareLabel")} {FirmwareLabel}");
-        LogChange("sensor", $"{T("SensorMaker")} · {Journal.Field(SensorMaker, AccountName, device)} · " +
-            $"{T("Model")} · {Journal.Field(SensorName, AccountName, device)} · {SensorKind}");
-        LogChange("features", $"{T("StorageBuiltIn")} · {BuiltInStorage} · {T("Processing")} · {Processing} · " +
-            $"{T("Matching")} · {Matching} · {T("Encryption")} · {Encryption} · {T("Indicator")} · {Indicator}", LogLevel.Debug);
-        LogChange("guide", $"{T("SampleCount")} · {SampleCount}" +
-            (SampleHint is string zones ? " · " + zones.Replace("\n", " · ").Replace("  ", " ") : ""), LogLevel.Debug);
+        LogChange("unit", F("LogUnit", UnitLabel, FirmwareLabel));
+        LogChange("maker", $"{T("SensorMaker")}: {Journal.Field(SensorMaker, AccountName, device)}");
+        LogChange("model", $"{T("Model")}: {Journal.Field(SensorName, AccountName, device)}");
+        LogChange("kind", $"{T("SensorKind")}: {SensorKind}");
+        LogChange("storage", $"{T("StorageBuiltIn")}: {BuiltInStorage}", LogLevel.Debug);
+        LogChange("processing", $"{T("Processing")}: {Processing}", LogLevel.Debug);
+        LogChange("matching", $"{T("Matching")}: {Matching}", LogLevel.Debug);
+        LogChange("encryption", $"{T("LogEncryption")}: {Encryption}", LogLevel.Debug);
+        LogChange("indicator", $"{T("Indicator")}: {Indicator}", LogLevel.Debug);
+        LogChange("guide", $"{T("SampleCount")}: {Journal.Samples(_guide)}", LogLevel.Debug);
     }
 
     internal string LogText() => string.Join(Environment.NewLine, Logs.Select(entry => entry.Formatted));
@@ -105,7 +114,7 @@ public sealed partial class MainViewModel
         try { copy(LogText()); }
         catch (Exception ex)
         {
-            Log(LogLevel.Error, $"{T("LogCopyFailed")} · {Journal.Error(ex)}");
+            Log(LogLevel.Error, $"{T("LogCopyFailed")}: {Journal.Error(ex)}");
             Toast("LogCopyFailed");
             return;
         }
@@ -114,7 +123,7 @@ public sealed partial class MainViewModel
 
     private void Log(LogLevel level, string message)
     {
-        var entry = new LogEntry { Level = level, Message = message.ReplaceLineEndings(" · ") };
+        var entry = new LogEntry { Level = level, Message = message.ReplaceLineEndings(Environment.NewLine) };
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher == null || dispatcher.CheckAccess()) Logs.Add(entry);
         else dispatcher.BeginInvoke(() => Logs.Add(entry));

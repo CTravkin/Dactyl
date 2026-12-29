@@ -61,7 +61,7 @@ public sealed class SynapticsIoctlService
             Success = true, Response = res, VidPid = device.VidPid,
             DriverVersion = Version.TryParse(device.DriverVersion, out _) ? device.DriverVersion : T("Unknown")
         };
-        _log(LogLevel.Hex, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B) · {res.OutputHex}");
+        _log(LogLevel.Hex, $"OnGetDatabaseAllRecordsCount ({res.BytesReturned} B): {res.OutputHex}");
         return result;
     }
 
@@ -92,7 +92,7 @@ public sealed class SynapticsIoctlService
     {
         if (!result.Success)
             throw new InvalidOperationException($"IOCTL 0x{result.IoctlCode:X8}: {result.ErrorMessage}");
-        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8} · {T("Sent")}");
+        _log(LogLevel.Debug, $"IOCTL 0x{result.IoctlCode:X8}: {T("Sent")}");
     }
 
     private static IntPtr OpenDeviceWithRetry(string devicePath)

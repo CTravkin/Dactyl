@@ -119,7 +119,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try { _save(_settings); }
         catch (Exception ex)
         {
-            Log(LogLevel.Warning, $"{T("SaveError")} · {Journal.Error(ex)}");
+            Log(LogLevel.Warning, $"{T("SaveError")} ({Journal.Error(ex)})");
             Toast("SaveError");
         }
     }
@@ -245,7 +245,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (state is not (AdvApi32Native.SERVICE_STOPPED or AdvApi32Native.SERVICE_RUNNING or
             AdvApi32Native.SERVICE_START_PENDING or AdvApi32Native.SERVICE_STOP_PENDING)) state = 0;
         WbioStatusText = state == 0 ? T("Unknown") : text;
-        LogChange("service", $"WbioSrvc · {text}", state == 0 ? LogLevel.Warning : LogLevel.Info);
+        LogChange("service", $"WbioSrvc: {text}", state == 0 ? LogLevel.Warning : LogLevel.Info);
         OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
@@ -385,7 +385,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         });
         NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; });
 
-        Log(LogLevel.Info, $"BioKey Reset {AppVersion} · {T("Rights")} · {Rights}");
+        Log(LogLevel.Info, $"BioKey Reset {AppVersion}");
+        Log(LogLevel.Info, $"{T("Rights")}: {Rights}");
         RefreshServiceStatus();
     }
 
@@ -536,7 +537,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (db.DatabaseId == new Guid("625AC644-29F2-4D93-B26B-96E97C4C35B1") ||
                 db.DatabaseId == new Guid("11CF5CC2-432D-4A2D-968D-B85FC3D163AB"))
-                LogChange($"DB{db.DatabaseId}", $"WinBio DB {db.DatabaseId}: Attr=0x{db.Attributes:X}, .DAT={db.FileExists}", LogLevel.Debug);
+                LogChange($"DB{db.DatabaseId}", $"WinBio DB {db.DatabaseId}: Attr=0x{db.Attributes:X}, .DAT={(db.FileExists ? 1 : 0)}", LogLevel.Debug);
         }
         if (unit is null)
         {
@@ -558,7 +559,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _enrollmentsKnown = true;
         OnPropertyChanged(nameof(CanEnroll));
         WindowsHelloCountText = items.Count.ToString();
-        LogChange("count", F("HelloCount", items.Count));
+        LogChange("count", Journal.HelloCount(items.Count));
         if (_operation == Area.Refresh) Result(LogLevel.Success, T("LogRefreshed"));
     }
 
@@ -612,7 +613,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         await RefreshAndDisplayCountAsync(device, chip);
         Result(!chip.Success ? LogLevel.Error : chip.ReportedCount.HasValue ? LogLevel.Success : LogLevel.Warning,
-            chip.Success ? chip.Summary : $"{T("ReadFailed")} · {chip.ErrorMessage}");
+            chip.Success ? chip.Summary : $"{T("ReadFailed")}: {chip.ErrorMessage}");
     }
 
     private async Task RefreshAndDisplayCountAsync(BiometricDeviceInfo device, ChipCountResult chip)
@@ -699,7 +700,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             if (ex is WinBioFailure) ObserveWinBio(false);
-            Log(LogLevel.Warning, $"{T("RefreshError")} · {Journal.Error(ex)}");
+            Log(LogLevel.Warning, $"{T("RefreshError")}: {Journal.Error(ex)}");
             Toast("RefreshError");
         }
     }

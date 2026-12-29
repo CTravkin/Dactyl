@@ -248,8 +248,8 @@ public partial class EnrollmentDialog : Window
             ui.Report(step);
         }
 
-        public string Summary => (_expected is int n ? $"{T("SampleCount")} {n} · " : "") +
-            F("LogSamples", _accepted, _rejected);
+        public string Summary => F("LogSamples", _accepted, _rejected) +
+            (_expected is int n ? $" ({T("SampleCount")}: {n})" : "");
     }
 
     private async Task Scan()
@@ -299,7 +299,7 @@ public partial class EnrollmentDialog : Window
         finally
         {
             if (result == "OperationCanceled" && _lostFocus) result = "CaptureAborted";
-            _service.LogEvent(level, Journal.Timed($"{T(result)} · {progress.Summary}", start));
+            _service.LogEvent(level, Journal.Timed($"{T(result)}: {progress.Summary}", start));
             _capture = null;
             _approval = null;
             if (capture.IsCancellationRequested)
