@@ -22,20 +22,24 @@ internal static class LocalizationTests
     {
         using (var temp = new TemporarySettings())
         {
-            var previous = Path.Combine(temp.Root, "old.json");
-            var current = Path.Combine(temp.Root, "Dactyl", "settings.json");
-            File.WriteAllText(previous, "{");
-            test("Invalid settings are not migrated", ThemeService.LoadSettings(current, previous).HomePage == "Overview" && !File.Exists(current));
+            var path = Path.Combine(temp.Root, "settings.json");
+            test("First launch uses defaults without creating a file", ThemeService.LoadSettings(path) is
+                { Language: Auto, Theme: AppThemeMode.System, ShowHands: false, HomePage: "Overview" } && !File.Exists(path));
+
+            File.WriteAllText(path, "{");
+            test("Malformed preferences are left intact", ThemeService.LoadSettings(path).Language == Auto &&
+                File.ReadAllText(path) == "{");
+
+            File.WriteAllText(path, """{"Theme":2}""");
+            test("Missing preferences use defaults", ThemeService.LoadSettings(path) is
+                { Language: Auto, Theme: AppThemeMode.Dark, ShowHands: false, HomePage: "Overview" });
+
             const string json = """{"Theme":2,"Language":"pt","ShowHands":true,"HomePage":"Fingers"}""";
-            File.WriteAllText(previous, json);
-            test("Migrate BioKey Reset preferences", ThemeService.LoadSettings(current, previous) is
+            File.WriteAllText(path, json);
+            test("Load saved Dactyl preferences", ThemeService.LoadSettings(path) is
                 { Language: "pt", Theme: AppThemeMode.Dark, ShowHands: true, HomePage: "Fingers" } &&
-                File.ReadAllText(current) == json && File.ReadAllText(previous) == json);
-            File.WriteAllText(current, """{"HomePage":"Log"}""");
-            test("Dactyl preferences take precedence", ThemeService.LoadSettings(current, previous).HomePage == "Log");
+                File.ReadAllText(path) == json);
         }
-        var legacy = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":2}")!;
-        test("Legacy settings", legacy.Language == Auto && legacy.Theme == AppThemeMode.Dark && legacy.HomePage == "Overview");
         test("Invalid home page falls back to overview", new[] { "Settings", "Other", "", null }
             .All(page => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(new { HomePage = page }))!.HomePage == "Overview"));
         test("Explicit language", Resolve("de", new("es-ES")) == "de" && Resolve("invalid", new("ru-RU")) == "ru");

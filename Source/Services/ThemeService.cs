@@ -35,45 +35,24 @@ public static class ThemeService
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    private static readonly string LocalData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    private static readonly string SettingsDir = Path.Combine(LocalData, "Dactyl");
+    private static readonly string SettingsDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dactyl");
     private static readonly string SettingsFile = Path.Combine(SettingsDir, "settings.json");
 
-    public static AppSettings LoadSettings() => LoadSettings(SettingsFile, Path.Combine(LocalData, "BioKeyReset", "settings.json"));
+    public static AppSettings LoadSettings() => LoadSettings(SettingsFile);
 
-    internal static AppSettings LoadSettings(string current, string legacy)
+    internal static AppSettings LoadSettings(string path)
     {
         try
         {
-            if (File.Exists(current))
-                return Read(current);
-            if (File.Exists(legacy))
-            {
-                var settings = Read(legacy);
-                try
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(current)!);
-                    File.Copy(legacy, current, overwrite: false);
-                }
-                catch (IOException) when (File.Exists(current))
-                {
-                    return Read(current);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Keep the previous preferences in memory if migration is blocked.
-                }
-                return settings;
-            }
+            if (File.Exists(path))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new AppSettings();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Ignore unreadable preferences without overwriting either file.
+            // Keep unreadable settings intact until the user changes a preference.
         }
         return new AppSettings();
-
-        static AppSettings Read(string path) =>
-            JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? throw new JsonException();
     }
 
     public static void SaveSettings(AppSettings settings)
