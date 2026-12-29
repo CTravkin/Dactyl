@@ -2,10 +2,10 @@ name: Build & Release
 
 on:
   push:
-    branches: [ main ]
+    branches: [ dev ]
     tags: [ '[0-9]+.[0-9]+.[0-9]+' ]
   pull_request:
-    branches: [ main ]
+    branches: [ dev ]
   workflow_dispatch:
     inputs:
       bump:
@@ -32,17 +32,17 @@ jobs:
   bump-version:
     permissions:
       contents: write
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.bump != 'none (nur bauen)'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.bump != 'none (nur bauen)'
     runs-on: ubuntu-latest
     outputs:
       release_sha: ${{ steps.push.outputs.release_sha }}
       new_tag: ${{ steps.calc.outputs.new_tag }}
 
     steps:
-      - name: Checkout main
+      - name: Checkout dev
         uses: actions/checkout@v6
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
 
       - name: Calculate & update version in Source/Dactyl.csproj
@@ -103,7 +103,7 @@ jobs:
           git add Source/Dactyl.csproj
           git commit -m "$DISPLAY_VERSION Prepare release"
           git tag -a "$TAG" -m "Dactyl $DISPLAY_VERSION"
-          git push --atomic origin main "refs/tags/$TAG"
+          git push --atomic origin dev "refs/tags/$TAG"
           echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build:
