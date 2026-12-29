@@ -32,8 +32,8 @@
                 <StackPanel x:Name="ResetPanel" Margin="0,12,0,0" Visibility="Collapsed">
                     <TextBlock Text="{DynamicResource Loc.TypeReset}" TextWrapping="Wrap"/>
                     <TextBox x:Name="ResetToken" Margin="0,8,0,0" TextChanged="OnTokenChanged"
-                             AutomationProperties.Name="{DynamicResource Loc.TypeReset}" MinHeight="32" Width="200"
-                             HorizontalAlignment="Left" VerticalContentAlignment="Center" Padding="10,0,4,0"
+                             AutomationProperties.Name="{DynamicResource Loc.TypeReset}" MinHeight="32"
+                             VerticalContentAlignment="Center" Padding="10,0,4,0"
                              FocusVisualStyle="{x:Null}" SnapsToDevicePixels="True">
                         <TextBox.Template>
                             <ControlTemplate TargetType="TextBox">

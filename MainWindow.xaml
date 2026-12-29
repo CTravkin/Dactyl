@@ -471,10 +471,12 @@
 
                 <DockPanel Grid.Row="0" Style="{StaticResource PageHeader}">
                     <StackPanel Style="{StaticResource PageActions}">
-                        <Button Content="{DynamicResource Loc.Clear}" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding ClearLogCommand}" Margin="0,0,8,0" />
                         <Button Content="{DynamicResource Loc.Copy}" Style="{StaticResource PrimaryButton}"
                                 Command="{Binding CopyLogCommand}" />
+                        <Button x:Name="LogClear" Style="{StaticResource CompactAction}" Command="{Binding ClearLogCommand}"
+                                ToolTip="{DynamicResource Loc.ClearLog}" AutomationProperties.Name="{DynamicResource Loc.ClearLog}">
+                            <TextBlock Style="{StaticResource SystemIcon}" FontSize="14" Text="&#xE74D;"/>
+                        </Button>
                         <Button x:Name="LogRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
                     <StackPanel>

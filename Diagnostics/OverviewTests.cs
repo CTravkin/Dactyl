@@ -53,6 +53,14 @@ internal static class OverviewTests
                 if (refresh.Parent is StackPanel actions)
                 {
                     var buttons = actions.Children.OfType<Button>().ToArray();
+                    if (page == "Log")
+                        Check($"Log actions at width {width}", buttons.Length == 3 &&
+                            buttons[0].Command == vm.CopyLogCommand && (string)buttons[0].Content == T("Copy") &&
+                            buttons[1] == window.LogClear && window.LogClear.Command == vm.ClearLogCommand &&
+                            window.LogClear.ActualWidth == 32 && window.LogClear.Content is TextBlock { Text: "\uE74D" } &&
+                            (string)window.LogClear.ToolTip == T("ClearLog") &&
+                            System.Windows.Automation.AutomationProperties.GetName(window.LogClear) == T("ClearLog") &&
+                            buttons[2] == window.LogRefresh);
                     Check($"{page} button alignment at width {width}", buttons.All(b =>
                         b.ActualHeight == 32 && b.TranslatePoint(new Point(), content).Y == right.Y) &&
                         buttons.Zip(buttons.Skip(1)).All(pair => Math.Abs(pair.Second.TranslatePoint(new Point(), content).X -
@@ -194,6 +202,9 @@ internal static class OverviewTests
             Check($"Reset token [{text}]", reset.Accept.IsEnabled == (text is "RESET" or "reset" or "Reset" or "rEsEt"));
         }
         reset.ResetToken.ApplyTemplate();
+        reset.ResetPanel.Measure(new Size(406, double.PositiveInfinity));
+        reset.ResetPanel.Arrange(new Rect(reset.ResetPanel.DesiredSize) { Width = 406 });
+        Check("Reset input spans the panel", reset.ResetToken.ActualWidth == 406);
         Check("Reset input has a Fluent outline and a text host",
             reset.ResetToken.Template.FindName("Surface", reset.ResetToken) is Border frame &&
             frame.CornerRadius == new CornerRadius(4) &&
@@ -293,16 +304,29 @@ internal static class OverviewTests
             Layout();
         }
 
-        vm.ActivePage = "Log";
         var entry = new LogEntry { Message = new string('A', 2000) };
         vm.Logs.Add(entry);
+        vm.ActivePage = "Log";
         Layout();
         var list = window.LogList;
         var log = (ScrollViewer)list.Template.FindName("PART_ScrollViewer", list);
         var bar = (ScrollBar)log.Template.FindName("PART_VerticalScrollBar", log);
         var top = window.LogTitle.TranslatePoint(new Point(), content).Y;
-        log.ScrollToBottom();
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
         Layout();
+        check("Log opens at the end of a tall entry", log.ScrollableHeight > 0 &&
+            Math.Abs(log.VerticalOffset - log.ScrollableHeight) < 0.01);
+        log.ScrollToTop();
+        Layout();
+        check("Log allows scrolling back", log.VerticalOffset == 0);
+        vm.ActivePage = "Overview";
+        Layout();
+        vm.ActivePage = "Log";
+        Layout();
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        Layout();
+        check("Log returns to bottom without new entries", log.ScrollableHeight > 0 &&
+            Math.Abs(log.VerticalOffset - log.ScrollableHeight) < 0.01);
         check("Log wraps unbroken text and scrolls inside the list", log.CanContentScroll &&
             log.VerticalOffset > 0 && log.ScrollableWidth == 0 && log.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
             window.LogTitle.TranslatePoint(new Point(), content).Y == top && log.ActualHeight <= list.ActualHeight);

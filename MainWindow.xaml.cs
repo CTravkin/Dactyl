@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using BioKeyReset.Services;
 using BioKeyReset.ViewModels;
@@ -67,8 +68,9 @@ public partial class MainWindow : Window
             e.Cancel = true;
             _closeRequested = true;
         };
-        _vm.PropertyChanged += (_, _) =>
+        _vm.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(MainViewModel.IsLogPage)) QueueLogScroll();
             if (!_closeRequested || !_vm.IsIdle || _vm.IsIdentifying) return;
             _closeRequested = false;
             Dispatcher.BeginInvoke(Close);
@@ -107,15 +109,21 @@ public partial class MainWindow : Window
 
     private void OnLogsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Add)
+        if (e.Action == NotifyCollectionChangedAction.Add) QueueLogScroll();
+    }
+
+    private bool _logScrollQueued;
+
+    private void QueueLogScroll()
+    {
+        if (!_vm.IsLogPage || _logScrollQueued) return;
+        _logScrollQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-            {
-                if (LogList.Items.Count > 0)
-                {
-                    LogList.ScrollIntoView(LogList.Items[^1]);
-                }
-            });
-        }
+            _logScrollQueued = false;
+            if (_vm.IsLogPage && LogList.Items.Count > 0 &&
+                LogList.Template.FindName("PART_ScrollViewer", LogList) is ScrollViewer viewport)
+                viewport.ScrollToBottom();
+        });
     }
 }

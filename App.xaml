@@ -126,12 +126,14 @@
                     </Trigger>
                 </Style.Triggers>
             </Style>
-            <Style x:Key="CompactRefresh" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Style x:Key="CompactAction" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
                 <Setter Property="Width" Value="32"/>
                 <Setter Property="Height" Value="32"/>
                 <Setter Property="Padding" Value="0"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="Margin" Value="8,0,0,0"/>
+            </Style>
+            <Style x:Key="CompactRefresh" TargetType="Button" BasedOn="{StaticResource CompactAction}">
                 <Setter Property="Command" Value="{Binding RefreshCommand}"/>
                 <Setter Property="local:ButtonProgress.IsActive" Value="{Binding Refreshing}"/>
                 <Setter Property="ToolTip" Value="{Binding RefreshText}"/>
