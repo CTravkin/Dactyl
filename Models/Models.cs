@@ -62,6 +62,7 @@ public sealed class EnrolledFingerItem
 {
     public uint UnitId { get; init; }
     public byte SubFactor { get; init; }
+    public string Code => $"{T("WinBioCode")} 0x{SubFactor:X2}";
     public string FingerName => Native.WinBioNative.GetSubFactorName(SubFactor);
     public string AccountSid { get; init; } = string.Empty;
     public bool IsCurrentUser { get; init; }
@@ -71,10 +72,13 @@ public sealed class EnrolledFingerItem
 internal sealed record IdentificationResult(uint? Unit = null, byte Slot = 0, int Status = 0, uint RejectDetail = 0)
 {
     public bool Matched => Unit.HasValue && Status == 0;
-    public string Message => Status != 0
-        ? $"{Native.WinBioNative.FormatHResult(Status)} (RejectDetail={RejectDetail})"
-        : !Matched ? T("Mismatch")
-        : $"{F("Match", Native.WinBioNative.GetSubFactorName(Slot))} ({T("Unit")} #{Unit}, {T("Slot")} 0x{Slot:X2})";
+    public string Message => Status switch
+    {
+        Native.WinBioNative.WINBIO_E_BAD_CAPTURE => T("BadCapture"),
+        Native.WinBioNative.WINBIO_E_NO_MATCH => T("NoMatch"),
+        0 => Matched ? F("Match", Native.WinBioNative.GetSubFactorName(Slot)) : T("NoMatch"),
+        _ => T("ScanError")
+    };
 }
 
 public sealed class IoctlResult

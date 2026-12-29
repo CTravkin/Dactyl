@@ -22,8 +22,16 @@ internal static class RegressionTests
         {
             Test($"Finger {i + 1}", WinBioNative.GetSubFactorName((byte)(i + 1)) == names[i]);
             Test($"Slot 0x{0xF5 + i:X2}", WinBioNative.GetSubFactorName((byte)(0xF5 + i)) ==
-                $"Fingerprint {i + 1} (finger unspecified)");
+                $"Fingerprint {i + 1}");
         }
+        var full = Enumerable.Range(0xF5, 10).Select(i => new EnrolledFingerItem { SubFactor = (byte)i }).ToArray();
+        Test("Anonymous slots", WinBioService.ChooseSlot(full, 0) == 0 && WinBioService.ChooseSlot(full.Skip(1), 0) == 0xF5 &&
+            WinBioService.ChooseSlot(full.Where(i => i.SubFactor != 0xFC), 0) == 0xFC);
+        Test("Anatomical slots", WinBioService.ChooseSlot([new() { SubFactor = 6 }], 6) == 0 &&
+            WinBioService.ChooseSlot(full, 6) == 6 && WinBioService.ChooseSlot([], 0xFF) == 0);
+        Test("Distinct scan errors", new IdentificationResult(Status: WinBioNative.WINBIO_E_BAD_CAPTURE).Message == T("BadCapture")
+            && new IdentificationResult(Status: WinBioNative.WINBIO_E_NO_MATCH).Message == T("NoMatch"));
+        TestEnrollment(Test);
         Test("Wildcard/unknown", !WinBioNative.IsFingerSlot(0xFF) && !WinBioNative.IsFingerSlot(0) &&
             !WinBioNative.IsFingerSlot(0xF4) && WinBioNative.GetSubFactorName(0x40) == "Slot 0x40");
         Test("SDK HRESULTs", WinBioNative.WINBIO_E_DATABASE_BAD_INDEX_VECTOR == unchecked((int)0x80098022) &&
@@ -125,6 +133,46 @@ internal static class RegressionTests
             OutputBytes = [.. BitConverter.GetBytes(count), .. BitConverter.GetBytes(status)] }
     };
 
+    private sealed class Steps : List<EnrollmentProgress>, IProgress<EnrollmentProgress>
+    {
+        public TaskCompletionSource Review { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Report(EnrollmentProgress step)
+        {
+            Add(step);
+            if (step.Ready) Review.TrySetResult();
+        }
+    }
+
+    private static void TestEnrollment(Action<string, bool> test)
+    {
+        var steps = new Steps();
+        using var cancel = new CancellationTokenSource();
+        var approval = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var worker = Task.Run(() => WinBioService.Collect(() => WinBioNative.S_OK,
+            () => null, steps, approval.Task, cancel.Token), cancel.Token);
+        test("Explicit enrollment approval", steps.Review.Task.Wait(TimeSpan.FromSeconds(3)) && !worker.IsCompleted);
+        cancel.Cancel();
+        try { worker.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        test("Canceled before commit", worker.IsCanceled);
+
+        steps.Clear();
+        var results = new Queue<int>([WinBioNative.WINBIO_I_MORE_DATA, WinBioNative.WINBIO_E_BAD_CAPTURE, WinBioNative.S_OK]);
+        WinBioService.Collect(results.Dequeue, () => 35, steps, Task.CompletedTask, default);
+        test("Rejected touch does not advance progress", steps.SequenceEqual([
+            new EnrollmentProgress(1, "LiftFinger", false, 35), new(1, "BadCapture", false, 35),
+            new(2, "CaptureComplete", true, 100)]));
+        steps.Clear();
+        try { WinBioService.Collect(() => WinBioNative.WINBIO_E_DUPLICATE_ENROLLMENT, () => null,
+            steps, Task.CompletedTask, default); }
+        catch (InvalidOperationException ex) when (ex.Message == T("DuplicatePrint"))
+        {
+            test("Duplicate stops before review", steps.Count == 0);
+            return;
+        }
+        test("Duplicate stops before review", false);
+    }
+
     private static void TestServiceActions(Action<string, bool> test)
     {
         string calls = "";
@@ -183,9 +231,20 @@ internal static class RegressionTests
             {
                 vm.IdentifyStatusText = message;
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
-                test($"{theme} panel '{message}'", window.IdentifyPanel.Visibility ==
-                    (message.Length == 0 ? Visibility.Collapsed : Visibility.Visible));
+                test($"{theme} panel '{message}'", window.Fingers.Status.Visibility == Visibility.Visible &&
+                    window.Fingers.Status.Text == message);
             }
+            test($"{theme} list by default", vm.ShowList && window.Fingers.Details.Visibility == Visibility.Collapsed);
+            vm.ShowHands = true;
+            test($"{theme} hand preference", saved?.ShowHands == true && new MainViewModel(saved).ShowHands);
+            vm.ShowList = true;
+            var wizard = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName,
+                [new() { SubFactor = 6 }, new() { SubFactor = 0xF5 }], 2);
+            test($"{theme} preselected finger", wizard.Picker.SelectedIndex == 2 &&
+                !((UIElement)wizard.Picker.Items[6]).IsEnabled && !wizard.Started);
+            wizard.Picker.SelectedIndex = 0;
+            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == T("AnonymousHint"));
+            wizard.Close();
             var v = typeof(MainViewModel).Assembly.GetName().Version!;
             test($"{theme} version", vm.AppVersion == $"{v.ToString(3)} ({v.Revision})");
             for (int i = 0; i < 10; i++)
@@ -202,17 +261,16 @@ internal static class RegressionTests
             test($"{theme} command recovery", failed.IsCompletedSuccessfully && vm.IsIdle && vm.ToastText == T("ActionFailed") && vm.Logs.Any(entry => entry.Message.Contains("open")) &&
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
-            test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText.Contains("identify"));
+            test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText == T("ScanError"));
             var signal = new TaskCompletionSource<IdentificationResult>();
             CancellationToken token = default;
             var scan = vm.RunIdentificationAsync(ct => { token = ct; return signal.Task; });
-            test($"{theme} interlock", !vm.RefreshCommand.CanExecute(null) && !vm.ServiceCommand.CanExecute(null) && !vm.SoftResetCommand.CanExecute(null)
-                && !vm.EraseDatabaseCommand.CanExecute(null) && vm.IdentifyCommand.CanExecute(null));
+            test($"{theme} scan allows commands", vm.RefreshCommand.CanExecute(null) && vm.IsIdentifying);
             window.Close();
-            test($"{theme} close requests cancel", token.IsCancellationRequested && !vm.IsIdle);
+            test($"{theme} close requests cancel", token.IsCancellationRequested && vm.IsIdentifying);
             signal.SetResult(new(1, 2));
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            test($"{theme} cancellation", scan.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText == T("Canceled"));
+            test($"{theme} cancellation", scan.IsCompletedSuccessfully && vm.IsIdle && !vm.IsIdentifying && vm.Highlight == 0);
         }
     }
 

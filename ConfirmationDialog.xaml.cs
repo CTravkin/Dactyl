@@ -27,6 +27,16 @@ public partial class ConfirmationDialog : Window
         Accept.Style = (Style)FindResource("PrimaryButton");
     }
 
+    internal static bool DeletePrint(EnrolledFingerItem item, string account)
+    {
+        var dialog = new ConfirmationDialog(account, T("DeleteFinger"), T("DeleteWarning"));
+        dialog.PrintCard.DataContext = item;
+        dialog.PrintCard.Visibility = Visibility.Visible;
+        dialog.SetAction("Delete");
+        dialog.Accept.Style = (Style)dialog.FindResource("DangerButton");
+        return dialog.Confirm();
+    }
+
     internal static ConfirmationDialog RestartDialog(BiometricDeviceInfo? device)
     {
         bool service = device == null;

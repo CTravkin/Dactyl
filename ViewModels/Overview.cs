@@ -16,9 +16,12 @@ public sealed partial class MainViewModel
     public string Logon => _hello.Logon.Value;
     public string LogonHint => _hello.Logon.Hint("LogonTip");
     public string Ess => _hello.Ess.Value;
-    public string EssHint => _hello.Ess.Hint("EssTip");
+    public string EssSupport => _hello.EssCapable is bool capable ? T(capable ? "Supported" : "No") : "—";
+    public string EssState => _hello.EssCapable == false ? "—" : Ess;
+    public string EssHint => _hello.Ess.Hint("EssTip") + Environment.NewLine + T("EssSupport") + " — " + EssSupport;
+    public string ServiceStartup => _hello.Startup == null ? "—" : T(_hello.Startup);
 
-    internal enum Area { General, Refresh, Service, Sensor, Driver, Hello }
+    internal enum Area { General, Fingerprint, Refresh, Service, Sensor, Driver, Hello }
     internal Func<Area, bool>? InView { get; set; }
     private Area _operation;
     private string? _serviceMessage, _sensorMessage;
@@ -87,7 +90,7 @@ public sealed partial class MainViewModel
     internal void Feedback(Area area, string key, bool error = false)
     {
         Log(error ? LogLevel.Warning : LogLevel.Success, T(key));
-        bool visible = IsOverviewPage && (area != Area.Sensor || HasDevice) &&
+        bool visible = (IsOverviewPage || IsFingersPage && area == Area.Service) && (area != Area.Sensor || HasDevice) &&
             (InView?.Invoke(area) ?? true);
         if (!visible)
         {

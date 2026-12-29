@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Principal;
@@ -68,7 +67,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _expertConfirmText = string.Empty;
     private string _identifyStatusText = string.Empty;
     private IdentificationResult? _lastScan;
-    private bool _scanCanceled;
     private bool _isAdmin;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -85,6 +83,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsResetPage));
                 OnPropertyChanged(nameof(IsLogPage));
                 OnPropertyChanged(nameof(IsSettingsPage));
+                SyncRecognition();
             }
         }
     }
@@ -111,7 +110,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SaveSettings();
             RefreshServiceStatus();
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
-            else if (_scanCanceled) IdentifyStatusText = T("Canceled");
             if (_warningKey != null) ToastText = T(_warningKey);
             if (_chip != null) UpdateChipDisplay(_chip, logError: false);
             else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
@@ -217,18 +215,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool IsIdentifying
     {
         get => _isIdentifying;
-        private set
-        {
-            if (SetField(ref _isIdentifying, value))
-            {
-                OnPropertyChanged(nameof(IdentifyButtonText));
-                OnPropertyChanged(nameof(IsIdle));
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
+        private set => SetField(ref _isIdentifying, value);
     }
-
-    public string IdentifyButtonText => IsIdentifying ? T("CancelTest") : T("Test");
 
     public string BusyMessage
     {
@@ -358,11 +346,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string IdentifyStatusText
     {
         get => _identifyStatusText;
-        internal set
-        {
-            if (SetField(ref _identifyStatusText, value))
-                OnPropertyChanged(nameof(HasIdentifyStatus));
-        }
+        internal set => SetField(ref _identifyStatusText, value);
     }
 
     public ICommand ServiceCommand { get; }
@@ -372,8 +356,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ICommand SoftResetCommand { get; }
     public ICommand ResetOwnershipCommand { get; }
     public ICommand DeleteFingerCommand { get; }
-    public ICommand IdentifyCommand { get; }
-    public ICommand OpenWindowsHelloCommand { get; }
+    public ICommand EnrollCommand { get; }
     public ICommand CopyLogCommand { get; }
     public ICommand ClearLogCommand { get; }
     public ICommand NavigateCommand { get; }
@@ -387,6 +370,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _onThemeChanged = onThemeChanged;
         _themeMode = _settings.Theme;
 
+        _expiry.Tick += (_, _) => ClearMatch(T("Touch"));
         _winBio = new WinBioService(Log);
         _ioctl = new SynapticsIoctlService(_wbioController, Log);
 
@@ -410,14 +394,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         DeleteFingerCommand = new RelayCommand(async p =>
         {
             if (p is EnrolledFingerItem item && SelectedDevice is { } device)
-                await RunAsync(T("DeleteFinger"), () => DeleteFingerAsync(device, item));
+                await RunAsync(T("DeleteFinger"), () => DeleteFingerAsync(device, item), Area.Fingerprint);
         }, CanDelete);
-        IdentifyCommand = new RelayCommand(async _ =>
+        EnrollCommand = new RelayCommand(async p =>
         {
-            if (IsIdentifying) CancelIdentify();
-            else await IdentifyAsync();
-        }, _ => IsIdentifying || (IsIdle && SelectedDevice?.WinBioUnitId > 0 && _enrollmentsKnown));
-        OpenWindowsHelloCommand = new RelayCommand(_ => OpenWindowsHello(), _ => IsIdle);
+            if (SelectedDevice is not { } device) return;
+            await RunAsync(T("AddPrint"), async () =>
+            {
+                var dialog = new EnrollmentDialog(_winBio, device, AccountName, EnrolledFingers.ToArray(),
+                    p is byte slot ? slot : (byte)0) { Owner = Application.Current.MainWindow };
+                dialog.ShowDialog();
+                if (dialog.Started) await RefreshAfterOperationAsync();
+            }, Area.Fingerprint);
+        }, _ => IsIdle && CanEnroll);
         CopyLogCommand = new RelayCommand(_ => CopyLog());
         ClearLogCommand = new RelayCommand(_ => Logs.Clear());
         NavigateCommand = new RelayCommand(p => { if (p is string page) ActivePage = page; });
@@ -427,10 +416,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             : F("NoAdmin", AppVersion));
     }
 
-    public bool IsIdle => !IsBusy && !IsIdentifying;
+    public bool IsIdle => !IsBusy;
     private bool CanUseDevice => IsIdle && IsAdmin && SelectedDevice is { InstanceId.Length: > 0, DevicePath.Length: > 0 };
     private bool CanUseVendor => CanUseDevice && SupportsSyna123;
-    public bool HasIdentifyStatus => !string.IsNullOrEmpty(IdentifyStatusText);
+    public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0;
     public string EmptyListText => _enrollmentsKnown
         ? T("NoneEnrolled")
         : T("ListUnavailable");
@@ -454,13 +443,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OperationChanged();
         try
         {
+            SyncRecognition();
+            await _watch;
             await operation();
         }
         catch (Exception ex)
         {
             ClearEnrollments();
             ClearChip();
-            if (area != Area.General) OverviewFailure(area, ex);
+            if (area is not (Area.General or Area.Fingerprint)) OverviewFailure(area, ex);
             else
             {
                 Log(LogLevel.Error, ex.Message);
@@ -474,6 +465,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SetBusy(false, string.Empty);
             _operation = Area.General;
             OperationChanged();
+            SyncRecognition();
         }
     }
 
@@ -489,7 +481,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         EnrolledFingers.Clear();
         WindowsHelloCountText = "—";
         _lastScan = null;
-        _scanCanceled = false;
+        OnPropertyChanged(nameof(CanEnroll));
+        OnPropertyChanged(nameof(ShowReload));
         IdentifyStatusText = string.Empty;
         OnPropertyChanged(nameof(EmptyListText));
     }
@@ -524,7 +517,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Devices.Clear();
         _hello = await Task.Run(HelloSettings.Read);
         foreach (var field in new[] { nameof(Build), nameof(WindowsEdition), nameof(Biometrics), nameof(BiometricsHint),
-            nameof(Logon), nameof(LogonHint), nameof(Ess), nameof(EssHint) }) OnPropertyChanged(field);
+            nameof(Logon), nameof(LogonHint), nameof(Ess), nameof(EssHint), nameof(EssSupport), nameof(EssState), nameof(ServiceStartup) }) OnPropertyChanged(field);
         List<BiometricDeviceInfo> readers;
         try { readers = await Task.Run(_discovery.EnumerateReaders); }
         catch
@@ -568,8 +561,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         device.FirmwareVersion = unit.Value.FirmwareVersion.ToString();
         Log(LogLevel.Debug, $"WinBio · {T("Unit")} #{unit.Value.UnitId} · {T("Firmware")} {device.FirmwareVersion}.");
         var items = await Task.Run(() => _winBio.EnumCurrentUserEnrollments(device));
-        foreach (var item in items) EnrolledFingers.Add(item);
+        foreach (var item in items.OrderBy(i => i.SubFactor)) EnrolledFingers.Add(item);
         _enrollmentsKnown = true;
+        OnPropertyChanged(nameof(CanEnroll));
+        OnPropertyChanged(nameof(ShowReload));
         WindowsHelloCountText = items.Count.ToString();
         OnPropertyChanged(nameof(EmptyListText));
         Log(LogLevel.Info, F("HelloCount", items.Count));
@@ -647,8 +642,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         await Task.Run(() => _winBio.CheckFinger(device, item));
         using var user = WindowsIdentity.GetCurrent();
-        if (!Confirm(device, T("DeleteFinger"),
-            $"{F("DeletePrompt", user.Name, item.FingerName)}\n{T("Unit")} #{item.UnitId} · {T("Slot")} 0x{item.SubFactor:X2}")) return;
+        if (!ConfirmationDialog.DeletePrint(item, user.Name)) return;
         await Task.Run(() => _winBio.CheckFinger(device, item, delete: true));
         Log(LogLevel.Info, T("DeleteSent"));
         await RefreshAfterOperationAsync();
@@ -676,64 +670,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             Log(LogLevel.Warning, ex.Message);
             Toast("RefreshError");
-        }
-    }
-
-    public void CancelIdentify() => _identifyCts?.Cancel();
-
-    private Task IdentifyAsync()
-    {
-        if (!IsIdle || SelectedDevice is not { } device) return Task.CompletedTask;
-        var items = EnrolledFingers.ToArray();
-        return RunIdentificationAsync(ct => Task.Run(() => _winBio.IdentifyFinger(device, items, ct)));
-    }
-
-    internal async Task RunIdentificationAsync(Func<CancellationToken, Task<IdentificationResult>> identify)
-    {
-        if (!IsIdle) return;
-        using var cts = new CancellationTokenSource();
-        _identifyCts = cts;
-        _lastScan = null;
-        _scanCanceled = false;
-        IsIdentifying = true;
-        IdentifyStatusText = T("Touch");
-        try
-        {
-            var result = await identify(cts.Token);
-            cts.Token.ThrowIfCancellationRequested();
-            _lastScan = result;
-            IdentifyStatusText = result.Message;
-            Log(result.Matched ? LogLevel.Success : LogLevel.Warning, IdentifyStatusText);
-        }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested)
-        {
-            _scanCanceled = true;
-            IdentifyStatusText = T("Canceled");
-            Log(LogLevel.Info, IdentifyStatusText);
-        }
-        catch (Exception ex)
-        {
-            ClearEnrollments();
-            IdentifyStatusText = $"{T("ScanError")} {ex.Message}";
-            Log(LogLevel.Error, IdentifyStatusText);
-        }
-        finally
-        {
-            _identifyCts = null;
-            IsIdentifying = false;
-        }
-    }
-
-    private void OpenWindowsHello()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo("ms-settings:signinoptions") { UseShellExecute = true });
-            Log(LogLevel.Info, T("Opened"));
-        }
-        catch (Exception ex)
-        {
-            Log(LogLevel.Error, $"{T("OpenFailed")} {ex.Message}");
         }
     }
 

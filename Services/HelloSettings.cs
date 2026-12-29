@@ -11,7 +11,7 @@ internal readonly record struct HelloSetting(string? Key, bool Managed = false)
 }
 
 internal sealed record HelloSettings(string Build, string Windows, HelloSetting Biometrics,
-    HelloSetting Logon, HelloSetting Ess)
+    HelloSetting Logon, HelloSetting Ess, string? Startup = null, bool? EssCapable = null)
 {
     private const string Core = "ext-ms-win-biometrics-winbio-core-l1.dll";
 
@@ -45,11 +45,13 @@ internal sealed record HelloSettings(string Build, string Windows, HelloSetting 
         catch (DllNotFoundException) { return default; }
     }
 
-    private static HelloSetting ReadEss()
+    private static HelloSetting ReadEss(out bool? supported)
     {
+        supported = null;
         try
         {
             if (WinBioIsDeviceEnhancedSignInSecurityCapable(out int capable) != 0) return default;
+            supported = capable != 0;
             if (capable == 0) return new("EssUnsupported");
             if (WinBioIsDeviceEnhancedSignInSecurityEnabled(out int enabled) != 0) return default;
             bool managed = false;
@@ -81,6 +83,17 @@ internal sealed record HelloSettings(string Build, string Windows, HelloSetting 
             if (key?.GetValue("DisplayVersion") is string release) windows += " " + release;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException) { }
-        return new(build, windows, ReadPolicy(false), ReadPolicy(true), ReadEss());
+        string? startup = null;
+        try
+        {
+            using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WbioSrvc");
+            startup = service?.GetValue("Start") switch
+            {
+                2 => "AutomaticStart", 3 => "ManualStart", 4 => "DisabledStart", _ => null
+            };
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException) { }
+        var ess = ReadEss(out var supported);
+        return new(build, windows, ReadPolicy(false), ReadPolicy(true), ess, startup, supported);
     }
 }

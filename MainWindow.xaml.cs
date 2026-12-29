@@ -31,11 +31,16 @@ public partial class MainWindow : Window
         var statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         void UpdateStatus()
         {
-            if (_vm.IsIdle && _vm.IsOverviewPage && WindowState != WindowState.Minimized)
+            if (_vm.IsIdle && (_vm.IsOverviewPage || _vm.IsFingersPage) && WindowState != WindowState.Minimized)
                 _vm.RefreshServiceStatus();
         }
         statusTimer.Tick += (_, _) => UpdateStatus();
-        Activated += (_, _) => UpdateStatus();
+        Activated += (_, _) =>
+        {
+            UpdateStatus();
+            if (!_closeRequested) _vm.SetFocused(true);
+        };
+        Deactivated += (_, _) => _vm.SetFocused(false);
         Loaded += async (_, _) =>
         {
             statusTimer.Start();
@@ -44,14 +49,14 @@ public partial class MainWindow : Window
         Closed += (_, _) => statusTimer.Stop();
         Closing += (_, e) =>
         {
-            if (_vm.IsIdle) return;
+            _vm.SetFocused(false);
+            if (_vm.IsIdle && !_vm.IsIdentifying) return;
             e.Cancel = true;
             _closeRequested = true;
-            _vm.CancelIdentify();
         };
         _vm.PropertyChanged += (_, _) =>
         {
-            if (!_closeRequested || !_vm.IsIdle) return;
+            if (!_closeRequested || !_vm.IsIdle || _vm.IsIdentifying) return;
             _closeRequested = false;
             Dispatcher.BeginInvoke(Close);
         };
@@ -59,6 +64,8 @@ public partial class MainWindow : Window
 
     private bool IsInView(MainViewModel.Area area)
     {
+        if (area == MainViewModel.Area.Service && _vm.IsFingersPage)
+            return Fingers.IsVisible && WindowState != WindowState.Minimized;
         FrameworkElement target = area switch
         {
             MainViewModel.Area.Service => ServiceBadge,

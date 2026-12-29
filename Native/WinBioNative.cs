@@ -26,6 +26,8 @@ public static class WinBioNative
 
     // Common HRESULTs
     public const int S_OK = 0;
+    public const int WINBIO_I_MORE_DATA = 0x00090001;
+    public const int WINBIO_E_DUPLICATE_TEMPLATE = unchecked((int)0x8009802B);
     public const int WINBIO_E_UNSUPPORTED_FACTOR = unchecked((int)0x80098001);
     public const int WINBIO_E_INVALID_UNIT = unchecked((int)0x80098002);
     public const int WINBIO_E_UNKNOWN_ID = unchecked((int)0x80098003);
@@ -203,6 +205,25 @@ public static class WinBioNative
         uint UnitId,
         ref WINBIO_IDENTITY Identity,
         byte SubFactor);
+
+    [DllImport(Dll)]
+    internal static extern int WinBioGetProperty(uint session, uint type, uint property, uint unit, IntPtr identity,
+        byte subFactor, out IntPtr data, out nuint size);
+
+    [DllImport(Dll)]
+    internal static extern int WinBioEnrollBegin(uint session, byte subFactor, uint unit);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    internal delegate void EnrollCallback(IntPtr context, int status, uint rejectDetail);
+
+    [DllImport(Dll)]
+    internal static extern int WinBioEnrollCaptureWithCallback(uint session, EnrollCallback callback, IntPtr context);
+
+    [DllImport(Dll)]
+    internal static extern int WinBioEnrollDiscard(uint session);
+
+    [DllImport(Dll)]
+    internal static extern int WinBioEnrollCommit(uint session, out WINBIO_IDENTITY identity, out byte isNew);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Winapi)]
     public static extern int WinBioIdentifyWithCallback(uint session, IdentifyCallback callback, IntPtr context);

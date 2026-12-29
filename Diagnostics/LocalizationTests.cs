@@ -63,7 +63,7 @@ internal static class LocalizationTests
             test($"{theme} {choice} settings", vm.Language == choice && saved()?.Language == choice &&
                 saved()?.Theme == theme && window.LanguageLabel.Text == expected["Language"] &&
                 (string)((ComboBoxItem)picker.Items[0]).Content == expected["Automatic"]);
-            test($"{theme} {choice} live", vm.IdentifyButtonText == expected["Test"] &&
+            test($"{theme} {choice} live", vm.EnrolledFingers[0].Code == expected["WinBioCode"] + " 0x02" &&
                 vm.EnrolledFingers[0].FingerName == expected["RightIndex"] &&
                 vm.IdentifyStatusText.Contains(string.Format(expected["Match"], expected["RightIndex"])) &&
                 vm.ChipCountDetail.Contains(string.Format(expected["UnknownFormat"], "")));

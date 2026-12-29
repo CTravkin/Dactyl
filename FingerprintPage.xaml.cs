@@ -1,0 +1,101 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using BioKeyReset.ViewModels;
+
+namespace BioKeyReset;
+
+public partial class FingerprintPage : UserControl
+{
+    private MainViewModel? _vm;
+    private byte _inspected;
+
+    public FingerprintPage()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, e) =>
+        {
+            if (_vm != null) _vm.PropertyChanged -= Changed;
+            _vm = e.NewValue as MainViewModel;
+            if (_vm == null) return;
+            _vm.PropertyChanged += Changed;
+            Render();
+        };
+        Hands.Chosen += slot =>
+        {
+            if (_vm == null) return;
+            if (!_vm.EnrolledFingers.Any(i => i.SubFactor == slot))
+                _vm.EnrollCommand.Execute(slot);
+            else
+            {
+                _inspected = _inspected == slot ? (byte)0 : slot;
+                Render();
+                if (_inspected != 0 && Cards.Children.Count > 0)
+                    ((FrameworkElement)Cards.Children[0]).BringIntoView();
+            }
+        };
+    }
+
+    private void ToggleDetails(object sender, RoutedEventArgs e)
+    {
+        bool open = Details.Visibility == Visibility.Collapsed;
+        Details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        Chevron.Content = open ? "\uE70D" : "\uE70E";
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.Highlight):
+                Highlight();
+                break;
+            case nameof(MainViewModel.ShowHands):
+                Viewport.ScrollToTop();
+                goto case nameof(MainViewModel.CanEnroll);
+            case nameof(MainViewModel.CanEnroll):
+                _inspected = 0;
+                goto case "";
+            case "":
+                Render();
+                break;
+        }
+    }
+
+    private void Render()
+    {
+        if (_vm == null) return;
+        Empty.Visibility = _vm.CanEnroll && _vm.EnrolledFingers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool hands = _vm.ShowHands && _vm.CanEnroll;
+        Drawing.Visibility = hands ? Visibility.Visible : Visibility.Collapsed;
+        if (hands) Hands.Populate(_vm.EnrolledFingers, false);
+        Cards.Children.Clear();
+        foreach (var item in _vm.EnrolledFingers.OrderByDescending(i => i.SubFactor == _inspected))
+        {
+            if (hands && item.SubFactor is >= 1 and <= 10 && item.SubFactor != _inspected) continue;
+            var card = new FingerCard { DataContext = item, Tag = item.SubFactor };
+            card.Remove.Visibility = Visibility.Visible;
+            card.Remove.Command = _vm.DeleteFingerCommand;
+            Cards.Children.Add(new Border
+            {
+                Style = (Style)FindResource("Card"), Padding = new Thickness(14, 9, 14, 9),
+                Margin = new Thickness(0, 0, 0, 7), Child = card
+            });
+        }
+        Highlight();
+    }
+
+    private void Highlight()
+    {
+        byte slot = _vm!.Highlight;
+        Hands.Highlight(slot);
+        if (slot is >= 1 and <= 10 && _vm.ShowHands) Drawing.BringIntoView();
+        foreach (Border border in Cards.Children)
+        {
+            var card = (FingerCard)border.Child;
+            bool active = (byte)card.Tag == slot && slot != 0;
+            card.Print.Highlight(active);
+            if (active) border.BringIntoView();
+        }
+    }
+}

@@ -6,7 +6,7 @@ using BioKeyReset.Native;
 
 namespace BioKeyReset.Services;
 
-public sealed class WinBioService
+public sealed partial class WinBioService
 {
     private readonly Action<LogLevel, string> _log;
 

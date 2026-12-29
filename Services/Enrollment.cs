@@ -1,0 +1,137 @@
+using System.Runtime.InteropServices;
+using BioKeyReset.Models;
+using static BioKeyReset.Native.WinBioNative;
+
+namespace BioKeyReset.Services;
+
+internal readonly record struct EnrollmentProgress(int Accepted, string Hint, bool Ready = false, int? Percent = null);
+
+public sealed partial class WinBioService
+{
+    internal static byte ChooseSlot(IEnumerable<EnrolledFingerItem> items, byte choice)
+    {
+        var occupied = items.Select(i => i.SubFactor).ToHashSet();
+        if (choice != 0)
+            return choice <= 10 && !occupied.Contains(choice) ? choice : (byte)0;
+        for (byte slot = 0xF5; slot <= 0xFE; slot++)
+            if (!occupied.Contains(slot)) return slot;
+        return 0;
+    }
+
+    private static void CheckEnrollment(int hr)
+    {
+        if (hr == S_OK) return;
+        throw new InvalidOperationException(hr switch
+        {
+            WINBIO_E_DUPLICATE_ENROLLMENT or WINBIO_E_DUPLICATE_TEMPLATE => T("DuplicatePrint"),
+            WINBIO_E_DATABASE_FULL => T("StorageFull"),
+            _ => $"{T("EnrollmentError")} (0x{hr:X8})"
+        });
+    }
+
+    private static int Capture(uint session, CancellationToken token)
+    {
+        int status = WINBIO_E_CAPTURE_ABORTED;
+        EnrollCallback callback = (_, hr, _) => status = hr;
+        token.ThrowIfCancellationRequested();
+        CheckEnrollment(WinBioEnrollCaptureWithCallback(session, callback, IntPtr.Zero));
+        try
+        {
+            using var cancel = token.Register(() => WinBioCancel(session));
+            int hr = WinBioWait(session);
+            token.ThrowIfCancellationRequested();
+            CheckEnrollment(hr);
+            return status;
+        }
+        finally { GC.KeepAlive(callback); }
+    }
+
+    // Read only the fixed header of WINBIO_EXTENDED_ENROLLMENT_STATUS.
+    private static int? ProgressPercent(uint session, uint unit, byte slot)
+    {
+        const uint unitProperty = 2, extendedEnrollmentStatus = 5;
+        if (WinBioGetProperty(session, unitProperty, extendedEnrollmentStatus, unit, IntPtr.Zero, 0,
+            out var data, out var size) != S_OK || data == IntPtr.Zero) return null;
+        try
+        {
+            if (size < 17 || Marshal.ReadInt32(data, 12) != WINBIO_TYPE_FINGERPRINT ||
+                Marshal.ReadByte(data, 16) != slot) return null;
+            int percent = Marshal.ReadInt32(data, 8);
+            return percent is > 0 and < 100 ? percent : null;
+        }
+        finally { WinBioFree(data); }
+    }
+
+    internal static void Collect(Func<int> capture, Func<int?> percent, IProgress<EnrollmentProgress> progress,
+        Task approval, CancellationToken token)
+    {
+        int accepted = 0;
+        int? lastPercent = null;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            int status = capture();
+            if (status == S_OK) break;
+            if (status == WINBIO_I_MORE_DATA)
+            {
+                lastPercent = percent();
+                progress.Report(new(++accepted, "LiftFinger", Percent: lastPercent));
+            }
+            else if (status == WINBIO_E_BAD_CAPTURE)
+                progress.Report(new(accepted, "BadCapture", Percent: lastPercent));
+            else CheckEnrollment(status);
+        }
+
+        progress.Report(new(++accepted, "CaptureComplete", true, 100));
+        approval.WaitAsync(token).GetAwaiter().GetResult();
+        token.ThrowIfCancellationRequested();
+    }
+
+    internal List<EnrolledFingerItem> Enroll(BiometricDeviceInfo device, byte slot, string sid,
+        IProgress<EnrollmentProgress> progress, Task approval, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!IsFingerSlot(slot) || sid != CurrentSid) throw new InvalidOperationException(T("SlotChanged"));
+        uint session = OpenSession();
+        bool pending = false;
+        try
+        {
+            if (ReadEnrollments(session, device, sid).Any(i => i.SubFactor == slot))
+                throw new InvalidOperationException(T("SlotChanged"));
+            uint unit = device.WinBioUnitId!.Value;
+            token.ThrowIfCancellationRequested();
+            using (token.Register(() => WinBioCancel(session)))
+            {
+                token.ThrowIfCancellationRequested();
+                CheckEnrollment(WinBioEnrollBegin(session, slot, unit));
+                pending = true;
+            }
+            Collect(() => Capture(session, token), () => ProgressPercent(session, unit, slot),
+                progress, approval, token);
+            RequireUnit(device);
+            if (sid != CurrentSid) throw new InvalidOperationException(T("SlotChanged"));
+            CheckEnrollment(WinBioEnrollCommit(session, out var identity, out byte isNew));
+            pending = false;
+            if (isNew == 0) throw new InvalidOperationException(T("DuplicatePrint"));
+            if (isNew == 1 && SameSid(identity, sid))
+            {
+                try
+                {
+                    var updated = ReadEnrollments(session, device, sid);
+                    if (HasSlot(updated, unit, slot, sid)) return updated;
+                }
+                catch (Exception e) { _log(LogLevel.Warning, e.Message); }
+            }
+            throw new InvalidOperationException(T("EnrollmentUnconfirmed"));
+        }
+        finally
+        {
+            try
+            {
+                if (pending && WinBioEnrollDiscard(session) != S_OK)
+                    _log(LogLevel.Warning, T("DiscardError"));
+            }
+            finally { WinBioCloseSession(session); }
+        }
+    }
+}
