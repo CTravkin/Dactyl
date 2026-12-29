@@ -306,6 +306,9 @@ internal static class RegressionTests
                 vm.EnrolledFingers.Count == 0 && vm.WindowsHelloCountText == "—");
             var error = vm.RunIdentificationAsync(_ => throw new InvalidOperationException("identify"));
             test($"{theme} scan recovery", error.IsCompletedSuccessfully && vm.IsIdle && vm.IdentifyStatusText == T("ScanError"));
+            test($"{theme} refresh stays on Overview after a scan error", window.RefreshButton.Command == vm.RefreshCommand &&
+                window.Fingers.Viewport.Content is System.Windows.Controls.StackPanel list &&
+                !list.Children.OfType<System.Windows.Controls.Button>().Any(button => button.Command == vm.RefreshCommand));
             var signal = new TaskCompletionSource<IdentificationResult>();
             CancellationToken token = default;
             var scan = vm.RunIdentificationAsync(ct => { token = ct; return signal.Task; });

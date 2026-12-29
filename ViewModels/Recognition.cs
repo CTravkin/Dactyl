@@ -7,8 +7,6 @@ namespace BioKeyReset.ViewModels;
 public sealed partial class MainViewModel
 {
     private bool _focused;
-    private bool _recognitionFailed;
-    public bool ShowReload => !CanEnroll || _recognitionFailed;
     private Task _watch = Task.CompletedTask;
     private readonly DispatcherTimer _expiry = new() { Interval = TimeSpan.FromSeconds(2) };
 
@@ -63,8 +61,6 @@ public sealed partial class MainViewModel
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
         IsIdentifying = true;
-        _recognitionFailed = false;
-        OnPropertyChanged(nameof(ShowReload));
         ClearMatch(T("Touch"));
         try
         {
@@ -89,8 +85,6 @@ public sealed partial class MainViewModel
         {
             if (!cts.IsCancellationRequested)
             {
-                _recognitionFailed = true;
-                OnPropertyChanged(nameof(ShowReload));
                 ClearMatch(T("ScanError"));
                 Log(LogLevel.Error, ex.Message);
             }

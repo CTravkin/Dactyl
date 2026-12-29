@@ -76,8 +76,6 @@
                 <TextBlock x:Name="Empty" Text="{DynamicResource Loc.NoneEnrolled}" Margin="0,6"
                            TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <StackPanel x:Name="Cards"/>
-                <Button x:Name="Reload" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}"
-                        HorizontalAlignment="Left" Content="{DynamicResource Loc.Refresh}" Visibility="{Binding ShowReload, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
         </ScrollViewer>
         <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="{StaticResource CardInset}">

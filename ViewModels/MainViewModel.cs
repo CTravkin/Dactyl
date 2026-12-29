@@ -483,7 +483,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         WindowsHelloCountText = "—";
         _lastScan = null;
         OnPropertyChanged(nameof(CanEnroll));
-        OnPropertyChanged(nameof(ShowReload));
         IdentifyStatusText = string.Empty;
         OnPropertyChanged(nameof(EmptyListText));
     }
@@ -565,7 +564,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         foreach (var item in items.OrderBy(i => i.SubFactor)) EnrolledFingers.Add(item);
         _enrollmentsKnown = true;
         OnPropertyChanged(nameof(CanEnroll));
-        OnPropertyChanged(nameof(ShowReload));
         WindowsHelloCountText = items.Count.ToString();
         OnPropertyChanged(nameof(EmptyListText));
         Log(LogLevel.Info, F("HelloCount", items.Count));
