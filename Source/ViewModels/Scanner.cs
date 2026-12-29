@@ -91,6 +91,7 @@ public sealed partial class MainViewModel
     }
 
     public ICommand TouchCommand { get; }
+    private bool ServiceStopping => _serviceState == AdvApi32Native.SERVICE_STOP_PENDING;
     public string TouchAction => T(_touchTest == null ? "TestButton" : "Cancel");
     public string TouchHint => T(_touchHint);
 
@@ -105,13 +106,14 @@ public sealed partial class MainViewModel
     private async Task TestTouchAsync()
     {
         if (_touchTest != null) { CancelScan(_touchTest); return; }
-        if (!IsResetPage || SelectedDevice is not { WinBioUnitId: not null } device) return;
+        if (!TouchCommand.CanExecute(null) || SelectedDevice is not { WinBioUnitId: not null } device) return;
+        RefreshServiceStatus();
         await RunTouchTestAsync(token => Task.Run(() => _winBio.DetectTouch(device, token), token));
     }
 
     internal async Task RunTouchTestAsync(Func<CancellationToken, Task<bool>> detect)
     {
-        if (!IsIdle || _touchTest != null) return;
+        if (!IsIdle || _touchTest != null || ServiceStopping) return;
         using var test = new CancellationTokenSource();
         _touchTest = test;
         string result = "TestHint";
@@ -123,6 +125,7 @@ public sealed partial class MainViewModel
                 SetTouchHint("Touch");
                 try
                 {
+                    test.Token.ThrowIfCancellationRequested();
                     bool selected = await detect(test.Token);
                     result = selected ? "TouchDetected" : "OtherSensor";
                 }

@@ -117,6 +117,38 @@ internal static class LifecycleTests
         PumpUntil(() => watch.IsCompleted);
         test("Drained capture cannot overwrite service pause", watch.IsCompletedSuccessfully &&
             !vm.IsIdentifying && vm.Highlight == 0 && vm.IdentifyStatusText == T("Paused"));
+        var locate = new TaskCompletionSource<bool>();
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
+        active = default;
+        var touch = vm.RunTouchTestAsync(token => { active = token; return locate.Task; });
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_STOP_PENDING, T("Stopping"));
+        bool canceled = active.IsCancellationRequested;
+        locate.SetResult(true);
+        PumpUntil(() => touch.IsCompleted);
+        test("Service stop drains locate and discards a late touch", canceled && touch.IsCompletedSuccessfully &&
+            vm.TouchHint == T("TestHint") && vm.IsIdle);
+        var reader = new BiometricDeviceInfo { WinBioUnitId = 1 };
+        void State(uint state)
+        {
+            vm.SetServiceStatus(state, AdvApi32Native.StateLabel(state));
+            vm.IsResetPage = true;
+            vm.PublishFeatures(new(reader, false, true, true, false, false, true, [], false, null, null));
+        }
+        State(AdvApi32Native.SERVICE_STOP_PENDING);
+        State(AdvApi32Native.SERVICE_STOP_PENDING);
+        bool disabled = !vm.TouchCommand.CanExecute(null);
+        int attempts = 0;
+        Task<bool> Detect(CancellationToken _) { attempts++; return Task.FromResult(true); }
+        var repeated = vm.RunTouchTestAsync(Detect);
+        test("No second locate while SCM remains stop pending", disabled && attempts == 0 &&
+            repeated.IsCompletedSuccessfully && vm.IsIdle);
+        foreach (uint state in new[] { AdvApi32Native.SERVICE_STOPPED, AdvApi32Native.SERVICE_RUNNING })
+        {
+            State(state);
+            attempts = 0;
+            test($"Explicit locate available in service state {state}", vm.TouchCommand.CanExecute(null) &&
+                vm.RunTouchTestAsync(Detect).IsCompletedSuccessfully && attempts == 1 && vm.TouchHint == T("TouchDetected"));
+        }
         test("Probe distinguishes no readers from missing service status",
             SelfTestRunner.ProbeResult([], (true, AdvApi32Native.SERVICE_STOPPED, T("Stopped"))).ok &&
             !SelfTestRunner.ProbeResult([], (false, 0, "OpenService (5)")).ok);
@@ -134,24 +166,50 @@ internal static class LifecycleTests
             blocked && WbioServiceController.Exclusive(() => true, gate));
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var restart = SensorDevice.RunRestartAsync(_ =>
+        var window = new MainWindow(new AppSettings(), _ => { });
+        var restartModel = (MainViewModel)window.DataContext;
+        int closed = 0;
+        window.Closed += (_, _) => closed++;
+        var restart = restartModel.RunAsync(() => SensorDevice.RunRestartAsync(_ =>
         {
             entered.Set();
             release.Wait(TimeSpan.FromSeconds(4));
             return 0;
-        }, TimeSpan.FromMilliseconds(400), gate);
-        PumpUntil(() => entered.IsSet && restart.IsCompleted);
+        }, TimeSpan.FromMilliseconds(400), () => restartModel.Feedback(MainViewModel.Area.Sensor, "SensorTimeout", true),
+            gate), MainViewModel.Area.Sensor);
+        PumpUntil(() => entered.IsSet && restartModel.Logs.Any(l => l.Message.Contains(T("SensorTimeout"))));
+        window.Close();
+        test("Close deferred after PnP timeout while child still runs", closed == 0 && restartModel.IsBusy && !restart.IsCompleted);
         bool held = false;
         try { WbioServiceController.Exclusive(() => true, gate); }
         catch (InvalidOperationException e) { held = e.Message == T("InUse"); }
         finally { release.Set(); }
-        test("PnP timeout keeps maintenance locked until worker exit", held &&
-            restart.Exception?.GetBaseException() is TimeoutException);
-        PumpUntil(() =>
+        test("PnP timeout keeps maintenance locked until worker exit", held);
+        PumpUntil(() => restart.IsCompleted && closed == 1);
+        test("Deferred close completes once after PnP exit", restart.IsCompletedSuccessfully && restartModel.IsIdle && closed == 1);
+        test("Maintenance is available immediately after deferred close",
+            WbioServiceController.Exclusive(() => true, gate));
+        using var lateExit = new ManualResetEventSlim();
+        int warnings = 0;
+        var late = SensorDevice.RunRestartAsync(_ =>
         {
-            try { return WbioServiceController.Exclusive(() => true, gate); }
-            catch (InvalidOperationException) { return false; }
-        });
+            lateExit.Wait(TimeSpan.FromSeconds(4));
+            return 3010;
+        }, TimeSpan.FromMilliseconds(400), () => { warnings++; lateExit.Set(); }, gate);
+        PumpUntil(() => late.IsCompleted);
+        test("PnP late reboot requirement is preserved after warning", warnings == 1 &&
+            late.IsCompletedSuccessfully && SensorDevice.RestartError(late.Result) == "SensorReboot");
+        bool launched = false;
+        var preflight = SensorDevice.RunRestartAsync(token =>
+        {
+            token.WaitHandle.WaitOne(TimeSpan.FromSeconds(4));
+            token.ThrowIfCancellationRequested();
+            launched = true;
+            return 0;
+        }, TimeSpan.FromMilliseconds(400), () => { }, gate);
+        PumpUntil(() => preflight.IsCompleted);
+        test("PnP timeout before launch does not run a stale command", !launched &&
+            preflight.Exception?.GetBaseException() is TimeoutException);
         bool before = false;
         try { SynapticsIoctlService.ExecuteMaintenance<int>(_ => throw new IOException(), _ => 0); }
         catch (IOException) { before = true; }

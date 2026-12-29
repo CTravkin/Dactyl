@@ -67,7 +67,8 @@ internal static class SensorDevice
 
     internal static bool RestartSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
 
-    public static async Task RestartAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery, WinBioService winBio)
+    public static async Task RestartAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery,
+        WinBioService winBio, Action onTimeout)
     {
         if (!RestartSupported)
             throw new InvalidOperationException(T("SensorFailed"));
@@ -80,10 +81,16 @@ internal static class SensorDevice
                 ?? throw new InvalidOperationException(T("SensorFailed"));
             process.WaitForExit();
             return process.ExitCode;
-        }, TimeSpan.FromSeconds(30));
+        }, TimeSpan.FromSeconds(30), onTimeout);
         if (RestartError(exitCode) is string error)
             throw new InvalidOperationException($"PnPUtil ({exitCode}) {T(error)}");
 
+        await Task.Run(() => WaitForReaderAsync(device, discovery, winBio));
+    }
+
+    private static async Task WaitForReaderAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery,
+        WinBioService winBio)
+    {
         // PnP can finish before the biometric interface and its new WinBio unit are visible.
         var elapsed = Stopwatch.StartNew();
         do
@@ -103,7 +110,7 @@ internal static class SensorDevice
     }
 
     internal static async Task<int> RunRestartAsync(Func<CancellationToken, int> restart, TimeSpan timeout,
-        string gate = WbioServiceController.MaintenanceGate)
+        Action onTimeout, string gate = WbioServiceController.MaintenanceGate)
     {
         // WaitForExit must outlive the UI deadline. Releasing the mutex while
         // PnPUtil is still working would allow overlapping driver operations.
@@ -113,8 +120,19 @@ internal static class SensorDevice
         try { return await worker.WaitAsync(token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            _ = worker.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            throw new TimeoutException(T("SensorTimeout"));
+            // Report the deadline on the dispatcher, but keep the operation
+            // busy (including deferred window close) until the child exits.
+            int result;
+            try { if (!worker.IsCompleted) onTimeout(); }
+            finally
+            {
+                try { result = await worker; }
+                catch (OperationCanceledException) when (worker.IsCanceled)
+                {
+                    throw new TimeoutException(T("SensorTimeout"));
+                }
+            }
+            return result;
         }
     }
 }

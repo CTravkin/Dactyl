@@ -385,7 +385,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _ => IsIdle && Features.CanService);
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
         TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
-            _ => _touchTest != null || IsIdle && IsResetPage && Features.CanTouch);
+            _ => _touchTest != null || IsIdle && IsResetPage && Features.CanTouch && !ServiceStopping);
         ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => CanUseDevice && Features.CanRead);
         ReadIndicatorCommand = DeviceCommand(Area.ReadIndicator, ReadScannerAsync,
             () => CanUseDevice && Features.HasIndicator && !IndicatorKnown);
@@ -719,7 +719,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         bool hadList = _enrollmentsKnown;
         ClearEnrollments();
         ClearChip();
-        await Task.Run(() => SensorDevice.RestartAsync(device, _discovery, _winBio));
+        await SensorDevice.RestartAsync(device, _discovery, _winBio, () => Feedback(Area.Sensor, "SensorTimeout", true));
         await RefreshAfterOperationAsync();
         if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
         if (!RestartVerified(_sensorStatus, device.WinBioUnitId.HasValue, SelectedDevice.WinBioUnitId,
