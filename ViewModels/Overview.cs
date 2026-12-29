@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
     public string EssHint => _hello.Ess.Hint("EssTip") + Environment.NewLine + T("EssSupport") + " — " + EssSupport;
     public string ServiceStartup => _hello.Startup == null ? "—" : T(_hello.Startup);
 
-    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello }
+    internal enum Area { General, Fingerprint, Delete, Refresh, Service, Sensor, Driver, Hello, Touch }
     internal Func<Area, bool>? InView { get; set; }
     private Area _operation;
     private string? _serviceMessage, _sensorMessage;
@@ -104,8 +104,8 @@ public sealed partial class MainViewModel
     internal void Feedback(Area area, string key, bool error = false)
     {
         Log(error ? LogLevel.Warning : LogLevel.Success, T(key));
-        bool visible = (IsOverviewPage || IsFingersPage && area == Area.Service) && (area != Area.Sensor || HasDevice) &&
-            (InView?.Invoke(area) ?? true);
+        bool onPage = IsOverviewPage || IsFingersPage && area == Area.Service || IsResetPage && area == Area.Sensor;
+        bool visible = onPage && (area != Area.Sensor || HasDevice) && (InView?.Invoke(area) ?? true);
         if (!visible)
         {
             SetNotice(area, null);
@@ -155,7 +155,7 @@ public sealed partial class MainViewModel
             Feedback(area, key, true);
             return;
         }
-        Toast("ActionFailed");
+        Toast(ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal) ? "RestoreFailed" : "ActionFailed");
     }
 
     private bool _helloError;

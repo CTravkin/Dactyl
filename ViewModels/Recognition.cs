@@ -29,6 +29,7 @@ public sealed partial class MainViewModel
     internal void SetFocused(bool focused)
     {
         _focused = focused;
+        if (!focused) _touchTest?.Cancel();
         SyncRecognition();
     }
 

@@ -31,10 +31,10 @@ public partial class MainWindow : Window
         var statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         void UpdateStatus()
         {
-            if (_vm.IsIdle && (_vm.IsOverviewPage || _vm.IsFingersPage) && WindowState != WindowState.Minimized)
+            if (_vm.IsIdle && (_vm.IsOverviewPage || _vm.IsFingersPage || _vm.IsResetPage) && WindowState != WindowState.Minimized)
             {
                 _vm.RefreshServiceStatus();
-                if (_vm.IsOverviewPage) _vm.RefreshSensorStatus();
+                if (_vm.IsOverviewPage || _vm.IsResetPage) _vm.RefreshSensorStatus();
             }
         }
         statusTimer.Tick += (_, _) => UpdateStatus();
@@ -65,20 +65,38 @@ public partial class MainWindow : Window
         };
     }
 
+    private void OnSensorPanelVisibility(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) SetSensorDetails(false);
+    }
+
+    private void ToggleSensorDetails(object sender, RoutedEventArgs e) =>
+        SetSensorDetails(SensorDetails.Visibility != Visibility.Visible);
+
+    private void SetSensorDetails(bool expanded)
+    {
+        SensorDetails.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        SensorChevron.Content = expanded ? "\uE70D" : "\uE70E";
+        if (expanded) SensorDetails.ScrollToTop();
+    }
+
     private bool IsInView(MainViewModel.Area area)
     {
         if (area == MainViewModel.Area.Service && _vm.IsFingersPage)
             return Fingers.IsVisible && WindowState != WindowState.Minimized;
+        if (area == MainViewModel.Area.Sensor && _vm.IsResetPage)
+            return ScannerStatus.IsVisible && WindowState != WindowState.Minimized;
+        var viewport = _vm.IsResetPage && area == MainViewModel.Area.Driver ? MaintenanceScroll : OverviewScroll;
         FrameworkElement target = area switch
         {
             MainViewModel.Area.Service => ServiceBadge,
             MainViewModel.Area.Sensor => SensorMessage,
-            MainViewModel.Area.Driver => DriverPanel,
+            MainViewModel.Area.Driver => _vm.IsResetPage ? ScannerDriverPanel : DriverPanel,
             _ => HelloCount
         };
         if (!target.IsVisible || WindowState == WindowState.Minimized) return false;
-        var bounds = target.TransformToAncestor(OverviewScroll).TransformBounds(new Rect(target.RenderSize));
-        return bounds.Top >= 0 && bounds.Bottom <= OverviewScroll.ActualHeight;
+        var bounds = target.TransformToAncestor(viewport).TransformBounds(new Rect(target.RenderSize));
+        return bounds.Top >= 0 && bounds.Bottom <= viewport.ActualHeight;
     }
 
     private bool _closeRequested;

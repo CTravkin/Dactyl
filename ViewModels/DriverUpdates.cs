@@ -68,7 +68,7 @@ public sealed partial class MainViewModel
     {
         SetDriverStatus(key);
         if (!HasDevice && ShowToast && ToastWarning) return;
-        if (!IsOverviewPage || !HasDevice || !(InView?.Invoke(Area.Driver) ?? true))
+        if ((!IsOverviewPage && !IsResetPage) || !HasDevice || !(InView?.Invoke(Area.Driver) ?? true))
             Toast(Offer?.MissingTerms == true ? "TermsMissing" : key, error || Offer?.MissingTerms == true);
     }
 

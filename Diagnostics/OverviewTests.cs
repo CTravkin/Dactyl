@@ -62,6 +62,24 @@ internal static class OverviewTests
         }
         Check("Overview identifies only this computer", window.ComputerSubtitle.Text == Environment.MachineName);
         Check("Scanner subtitle reflects missing device", window.ReaderSubtitle.Text == T("NoReader"));
+        var driverActions = (StackPanel)window.ScannerDriverPanel.ContentTemplate.LoadContent();
+        var driverButtons = ((Grid)driverActions.Children[0]).Children.OfType<Button>().ToArray();
+        Check("Shared driver template", window.DriverPanel.ContentTemplate == window.ScannerDriverPanel.ContentTemplate);
+        Check("Driver commands", driverButtons.Select(b => b.GetBindingExpression(Button.CommandProperty)?.ParentBinding.Path.Path)
+            .SequenceEqual(new[] { nameof(vm.CheckDriversCommand), nameof(vm.InstallDriverCommand) }));
+        Check("Scanner actions need a reader", !vm.TouchCommand.CanExecute(null) &&
+            !vm.ResetOwnershipCommand.CanExecute(null) && !vm.DeepCheckChipCommand.CanExecute(null));
+        Check("Scanner without WinBio details", vm.SampleCount == "—" && vm.SampleHint == null && vm.BuiltInStorage == "—");
+        var unit = new WinBioNative.WINBIO_UNIT_SCHEMA { SensorSubType = 2, Capabilities = 0x46 };
+        vm.SetSensorInfo(unit, EnrollmentGuide.Create(9, 4, 2, 1, 1, 1));
+        Check("Scanner capabilities follow WinBio flags", vm.SensorKind == T("TouchSensor") &&
+            vm.BuiltInStorage == T("Supported") && vm.Indicator == T("Supported") &&
+            vm.Encryption == T("No") && vm.Processing == T("EssUnsupported") && vm.Matching == T("IsSupported"));
+        Check("Enrollment areas on separate lines", vm.SampleCount == "9" &&
+            vm.SampleHint?.Split('\n').Select(line => line.Split("  ").Last()).SequenceEqual(new[] { "4", "2", "1", "1", "1" }) == true);
+        vm.SetSensorInfo(unit, EnrollmentGuide.Create(7));
+        Check("Total without area data", vm.SampleCount == "7" && vm.SampleHint == null);
+        vm.SetSensorInfo(null);
         CheckScrolling(window, vm, Check);
         vm.IsOverviewPage = true;
         Bind();
@@ -91,6 +109,15 @@ internal static class OverviewTests
         vm.DismissCommand.Execute(null);
         window.ReaderCard.Command.Execute(window.ReaderCard.CommandParameter);
         Check("Reader navigation", vm.IsResetPage);
+        foreach (bool selected in new[] { true, false })
+        {
+            var touch = vm.RunTouchTestAsync(_ => Task.FromResult(selected));
+            Check($"Touch on selected reader {selected}", touch.IsCompletedSuccessfully && vm.IsIdle &&
+                vm.TouchHint == T(selected ? "TouchDetected" : "OtherSensor") && vm.TouchAction == T("TestButton"));
+        }
+        var failedTouch = vm.RunTouchTestAsync(_ => throw new InvalidOperationException("test"));
+        Check("Test failure stays local", failedTouch.IsCompletedSuccessfully && vm.IsIdle &&
+            vm.TouchHint == T("TestFailed") && !vm.ShowToast);
         vm.Feedback(MainViewModel.Area.Service, "ServiceStarted");
         Bind();
         Check("Off-page result goes to toast", vm.ShowToast && window.ToastHost.Visibility == Visibility.Visible &&
@@ -123,6 +150,23 @@ internal static class OverviewTests
         vm.DismissCommand.Execute(null);
 
         var device = new BiometricDeviceInfo { DisplayName = "Another reader", DriverVersion = "1.0" };
+        var reset = ConfirmationDialog.MaintenanceDialog(device, "ResetOwner");
+        Check("Reset starts blocked", reset.ResetPanel.Visibility == Visibility.Visible &&
+            reset.Decline.IsDefault && !reset.Accept.IsEnabled);
+        foreach (var text in new[] { "reset", "RESET ", "RESET", "" })
+        {
+            reset.ResetToken.Text = text;
+            Check($"Reset token [{text}]", reset.Accept.IsEnabled == (text == "RESET"));
+        }
+        reset.Close();
+        foreach (string action in new[] { "Read", "Clear" })
+        {
+            var confirmation = ConfirmationDialog.MaintenanceDialog(device, action);
+            Check($"Separate {action} confirmation", confirmation.Decline.IsDefault &&
+                confirmation.ResetPanel.Visibility == Visibility.Collapsed && confirmation.Accept.IsEnabled &&
+                confirmation.Accept.Content.ToString() == T(action));
+            confirmation.Close();
+        }
         var restart = ConfirmationDialog.RestartDialog(null);
         Check("No technical service heading", restart.Title == T("RestartService") &&
             restart.Reader.Visibility == Visibility.Collapsed && restart.Decline.IsDefault);

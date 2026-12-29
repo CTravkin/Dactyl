@@ -225,6 +225,12 @@ public static class WinBioNative
     [DllImport(Dll)]
     internal static extern int WinBioEnrollCommit(uint session, out WINBIO_IDENTITY identity, out byte isNew);
 
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    internal delegate void LocateCallback(IntPtr context, int status, uint unitId);
+
+    [DllImport(Dll)]
+    internal static extern int WinBioLocateSensorWithCallback(uint session, LocateCallback callback, IntPtr context);
+
     [DllImport(Dll, CallingConvention = CallingConvention.Winapi)]
     public static extern int WinBioIdentifyWithCallback(uint session, IdentifyCallback callback, IntPtr context);
 

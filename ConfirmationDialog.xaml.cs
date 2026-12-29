@@ -85,5 +85,33 @@ public partial class ConfirmationDialog : Window
         return ShowDialog() == true;
     }
 
-    private void OnAccept(object sender, RoutedEventArgs e) => DialogResult = true;
+    internal static ConfirmationDialog MaintenanceDialog(BiometricDeviceInfo device, string action)
+    {
+        var (title, prompt) = action switch
+        {
+            "Read" => ("ReadStorage", $"{T("ServiceNotice")}\n\n{T("ReadPrompt")}"),
+            "Clear" => ("EraseTitle", $"{T("ErasePrompt")}\n\n{T("ServiceNotice")}\n{T("VendorNotice")}"),
+            "ResetOwner" => ("OwnershipTitle", $"{T("OwnerPrompt")}\n\n{T("OwnershipDetail")}\n\n{T("ServiceNotice")}\n{T("VendorNotice")}"),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        var dialog = new ConfirmationDialog(device, T(title), prompt);
+        dialog.SetAction(action);
+        if (action != "Read") dialog.Accept.Style = (Style)dialog.FindResource("DangerButton");
+        if (action == "ResetOwner")
+        {
+            dialog.ResetPanel.Visibility = Visibility.Visible;
+            dialog.Accept.IsEnabled = false;
+        }
+        return dialog;
+    }
+
+    internal static bool Maintenance(BiometricDeviceInfo device, string action) =>
+        MaintenanceDialog(device, action).Confirm();
+
+    private bool CanConfirm => ResetPanel.Visibility != Visibility.Visible || ResetToken.Text == "RESET";
+    private void OnTokenChanged(object sender, RoutedEventArgs e) => Accept.IsEnabled = CanConfirm;
+    private void OnAccept(object sender, RoutedEventArgs e)
+    {
+        if (CanConfirm) DialogResult = true;
+    }
 }

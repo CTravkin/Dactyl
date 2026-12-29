@@ -1,0 +1,109 @@
+using System.Windows.Input;
+using BioKeyReset.Models;
+using BioKeyReset.Native;
+using BioKeyReset.Services;
+
+namespace BioKeyReset.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    // WinBio reports these capabilities for the selected unit, independent of vendor IOCTL support.
+    [Flags]
+    private enum Capability : uint { Matching = 2, Database = 4, Processing = 8, Encryption = 16, Indicator = 64 }
+
+    private Capability? _capabilities;
+    private uint _sensorType;
+    private EnrollmentGuide _guide;
+    private DateTime? _readAt;
+    private CancellationTokenSource? _touchTest;
+    private string _touchHint = "TestHint";
+
+    public string SensorName => ReaderModel == "—" ? T("SensorFallback") : ReaderModel;
+    public string SensorMaker { get; private set; } = "—";
+    public string SensorKind => _sensorType switch { 1 => T("SwipeSensor"), 2 => T("TouchSensor"), _ => "—" };
+    public string FirmwareLabel => SelectedDevice?.FirmwareVersion ?? "—";
+    public string UnitLabel => SelectedDevice?.WinBioUnitId?.ToString() ?? "—";
+    public string BuiltInStorage => CapabilityText(Capability.Database);
+    public string Processing => CapabilityText(Capability.Processing, true);
+    public string Matching => CapabilityText(Capability.Matching, true);
+    public string Encryption => CapabilityText(Capability.Encryption);
+    public string Indicator => CapabilityText(Capability.Indicator);
+
+    private string CapabilityText(Capability flag, bool verb = false) =>
+        _capabilities is not { } flags ? "—" : flags.HasFlag(flag)
+            ? T(verb ? "IsSupported" : "Supported") : T(verb ? "EssUnsupported" : "No");
+
+    public string SampleCount => _guide.Total > 0 ? _guide.Total.ToString() : "—";
+    public string? SampleHint => _guide is { Center: 0, Top: 0, Bottom: 0, Left: 0, Right: 0 } ? null :
+        string.Join("\n", $"{T("ZoneCenter")}  {_guide.Center}", $"{T("ZoneTop")}  {_guide.Top}",
+            $"{T("ZoneBottom")}  {_guide.Bottom}", $"{T("ZoneLeft")}  {_guide.Left}", $"{T("ZoneRight")}  {_guide.Right}");
+
+    internal void SetSensorInfo(WinBioNative.WINBIO_UNIT_SCHEMA? unit, EnrollmentGuide guide = default)
+    {
+        _capabilities = (Capability?)unit?.Capabilities;
+        _sensorType = unit?.SensorSubType ?? 0;
+        SensorMaker = string.IsNullOrWhiteSpace(unit?.Manufacturer) ? "—" : unit.Value.Manufacturer;
+        _guide = guide;
+        foreach (string field in new[] { nameof(SensorName), nameof(SensorMaker), nameof(SensorKind), nameof(UnitLabel),
+            nameof(FirmwareLabel), nameof(BuiltInStorage), nameof(Processing), nameof(Matching), nameof(Encryption),
+            nameof(Indicator), nameof(SampleCount), nameof(SampleHint) }) OnPropertyChanged(field);
+    }
+
+    public string LastRead => _readAt?.ToString("HH:mm:ss") ?? "—";
+    public string StorageHint => _chip switch
+    {
+        { Success: false } => T("ReadFailed"),
+        { ReportedCount: null } => T("CountUnconfirmed"),
+        _ => HasDevice && !SupportsSyna123 ? T("ITOnly") : ""
+    };
+
+    public ICommand TouchCommand { get; }
+    public string TouchAction => T(_touchTest == null ? "TestButton" : "Cancel");
+    public string TouchHint => T(_touchHint);
+
+    private void SetTouchHint(string key)
+    {
+        _touchHint = key;
+        OnPropertyChanged(nameof(TouchHint));
+        OnPropertyChanged(nameof(TouchAction));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task TestTouchAsync()
+    {
+        if (_touchTest != null) { _touchTest.Cancel(); return; }
+        if (!IsResetPage || SelectedDevice is not { WinBioUnitId: not null } device) return;
+        await RunTouchTestAsync(token => Task.Run(() => _winBio.DetectTouch(device, token), token));
+    }
+
+    internal async Task RunTouchTestAsync(Func<CancellationToken, Task<bool>> detect)
+    {
+        if (!IsIdle || _touchTest != null) return;
+        using var test = new CancellationTokenSource();
+        _touchTest = test;
+        string result = "TestHint";
+        try
+        {
+            await RunAsync(T("TestTitle"), async () =>
+            {
+                SetTouchHint("Touch");
+                try
+                {
+                    bool selected = await detect(test.Token);
+                    result = selected ? "TouchDetected" : "OtherSensor";
+                }
+                catch (OperationCanceledException) when (test.IsCancellationRequested) { }
+                catch (Exception ex)
+                {
+                    Log(LogLevel.Warning, ex.Message);
+                    result = "TestFailed";
+                }
+            }, Area.Touch);
+        }
+        finally
+        {
+            _touchTest = null;
+            SetTouchHint(test.IsCancellationRequested ? "TestHint" : result);
+        }
+    }
+}

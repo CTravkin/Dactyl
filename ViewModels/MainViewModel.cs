@@ -6,7 +6,6 @@ using System.Security.Principal;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
 using BioKeyReset.Models;
 using BioKeyReset.Native;
 using BioKeyReset.Services;
@@ -60,11 +59,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _windowsHelloCountText = "—";
     private string _chipCountText = "—";
     private string _chipCountDetail = T("Unread");
-    private Brush _chipCountBrush = new SolidColorBrush(Color.FromRgb(0x9A, 0xA8, 0xBC));
     private string _toastText = string.Empty;
     private bool _showToast;
-    private bool _isExpertConfirmed;
-    private string _expertConfirmText = string.Empty;
     private string _identifyStatusText = string.Empty;
     private IdentificationResult? _lastScan;
     private bool _isAdmin;
@@ -78,6 +74,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _activePage, value))
             {
+                if (!IsResetPage) _touchTest?.Cancel();
+                CommandManager.InvalidateRequerySuggested();
                 OnPropertyChanged(nameof(IsOverviewPage));
                 OnPropertyChanged(nameof(IsFingersPage));
                 OnPropertyChanged(nameof(IsResetPage));
@@ -111,7 +109,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
             else if (IsFingersPage && (IsIdentifying || !ShouldListen)) IdentifyStatusText = RecognitionHint;
             if (_toastMessage != null) ToastText = _toastMessage();
-            if (_chip != null) UpdateChipDisplay(_chip, logError: false);
+            if (_chip != null) FormatChipDisplay(_chip);
             else ChipCountDetail = HasDevice && !SupportsSyna123 ? T("ITOnly") : T("Unread");
             System.Windows.Data.CollectionViewSource.GetDefaultView(EnrolledFingers).Refresh();
             OnPropertyChanged(string.Empty);
@@ -184,6 +182,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 OnPropertyChanged(nameof(HasDevice));
                 OnPropertyChanged(nameof(ReaderName));
+                OnPropertyChanged(nameof(UnitLabel));
+                OnPropertyChanged(nameof(FirmwareLabel));
+                OnPropertyChanged(nameof(StorageHint));
                 OnPropertyChanged(nameof(SupportsSyna123));
                 RefreshSensorStatus();
                 if (!RestartingSensor || value == null) SetNotice(Area.Sensor, null);
@@ -303,12 +304,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set => SetField(ref _chipCountDetail, value);
     }
 
-    public Brush ChipCountBrush
-    {
-        get => _chipCountBrush;
-        private set => SetField(ref _chipCountBrush, value);
-    }
-
     public string ToastText
     {
         get => _toastText;
@@ -320,30 +315,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _showToast;
         private set => SetField(ref _showToast, value);
     }
-
-    public bool IsExpertConfirmed
-    {
-        get => _isExpertConfirmed;
-        set
-        {
-            if (SetField(ref _isExpertConfirmed, value))
-                CommandManager.InvalidateRequerySuggested();
-        }
-    }
-
-    public string ExpertConfirmText
-    {
-        get => _expertConfirmText;
-        set
-        {
-            if (SetField(ref _expertConfirmText, value))
-                CommandManager.InvalidateRequerySuggested();
-        }
-    }
-
-    private bool CanRunOwnershipReset =>
-        CanUseVendor && IsExpertConfirmed &&
-        string.Equals(ExpertConfirmText.Trim(), "RESET", StringComparison.Ordinal);
 
     public string IdentifyStatusText
     {
@@ -385,6 +356,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ServiceCommand = new RelayCommand(async _ => await ManageServiceAsync(),
             _ => IsIdle && IsAdmin && HasServiceAction);
         RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
+        TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
+            _ => _touchTest != null || IsIdle && IsResetPage && SelectedDevice?.WinBioUnitId != null);
         DeepCheckChipCommand = DeviceCommand("ReadStorage", QueryChipCountAsync, () => CanUseVendor);
         EraseDatabaseCommand = DeviceCommand("Erase", EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
@@ -392,7 +365,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (SelectedDevice is { } device && ConfirmationDialog.Restart(device))
                 await RunAsync(T("SoftTitle"), () => RestartSensorAsync(device), area: Area.Sensor);
         }, _ => CanUseDevice);
-        ResetOwnershipCommand = DeviceCommand("Ownership", ResetOwnershipAsync, () => CanRunOwnershipReset);
+        ResetOwnershipCommand = DeviceCommand("Ownership", ResetOwnershipAsync, () => CanUseVendor);
         DeleteFingerCommand = new RelayCommand(async p =>
         {
             if (p is EnrolledFingerItem item && SelectedDevice is { } device)
@@ -450,12 +423,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             ClearEnrollments();
             ClearChip();
-            if (area != Area.General) OverviewFailure(area, ex);
-            else
-            {
-                Log(LogLevel.Error, ex.Message);
-                MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            OverviewFailure(area, ex);
         }
         finally
         {
@@ -490,7 +458,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _chip = null;
         ChipCountText = "—";
         ChipCountDetail = T("Unread");
-        ChipCountBrush = Brushes.Gray;
+        _readAt = null;
+        OnPropertyChanged(nameof(LastRead));
+        OnPropertyChanged(nameof(StorageHint));
     }
 
     public Task RefreshAllAsync() => RunAsync(T("Refreshing"), RefreshAsync, area: Area.Refresh);
@@ -501,6 +471,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         var previous = SelectedDevice;
         ReaderModel = "—";
+        SetSensorInfo(null);
+        SetTouchHint("TestHint");
         ClearOffers();
         HelloError = false;
         if (_operation == Area.Refresh)
@@ -510,8 +482,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         ClearEnrollments();
         ClearChip();
-        IsExpertConfirmed = false;
-        ExpertConfirmText = string.Empty;
         Devices.Clear();
         _hello = await Task.Run(HelloSettings.Read);
         foreach (var field in new[] { nameof(Build), nameof(WindowsEdition), nameof(Biometrics), nameof(BiometricsHint),
@@ -558,7 +528,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         device.WinBioUnitId = unit.Value.UnitId;
         device.FirmwareVersion = unit.Value.FirmwareVersion.ToString();
         Log(LogLevel.Debug, $"WinBio · {T("Unit")} #{unit.Value.UnitId} · {T("Firmware")} {device.FirmwareVersion}.");
-        var items = await Task.Run(() => _winBio.EnumCurrentUserEnrollments(device));
+        SetSensorInfo(unit);
+        var (items, guide) = await Task.Run(() => _winBio.ReadAccountAndGuide(device));
+        SetSensorInfo(unit, guide);
         foreach (var item in items.OrderBy(i => i.SubFactor)) EnrolledFingers.Add(item);
         _enrollmentsKnown = true;
         OnPropertyChanged(nameof(CanEnroll));
@@ -566,15 +538,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Log(LogLevel.Info, F("HelloCount", items.Count));
     }
 
-    internal void UpdateChipDisplay(ChipCountResult chip, bool logError = true)
+    internal void UpdateChipDisplay(ChipCountResult chip, DateTime? readAt = null)
     {
-        ClearChip();
         _chip = chip;
+        _readAt = chip.Success ? readAt ?? DateTime.Now : null;
+        if (!chip.Success) Log(LogLevel.Warning, chip.ErrorMessage);
+        else if (chip.ReportedCount == null) Log(LogLevel.Warning, chip.Summary);
+        FormatChipDisplay(chip);
+    }
+
+    private void FormatChipDisplay(ChipCountResult chip)
+    {
+        OnPropertyChanged(nameof(LastRead));
+        OnPropertyChanged(nameof(StorageHint));
         if (!chip.Success)
         {
-            ChipCountText = T("Error");
+            ChipCountText = "—";
             ChipCountDetail = chip.ErrorMessage;
-            if (logError) Log(LogLevel.Warning, chip.ErrorMessage);
         }
         else if (chip.ReportedCount is int count)
         {
@@ -583,24 +563,25 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         else
         {
-            ChipCountText = T("Unknown");
+            ChipCountText = "—";
             ChipCountDetail = $"{chip.Summary} · HEX: {chip.RawHex}";
         }
     }
 
-    private static bool Confirm(BiometricDeviceInfo device, string title, string message)
-        => new ConfirmationDialog(device, title, message) { Owner = Application.Current.MainWindow }.ShowDialog() == true;
-
-    private static string ServiceNotice => T("ServiceNotice");
-    private static string VendorNotice => T("VendorNotice");
-
     private async Task QueryChipCountAsync(BiometricDeviceInfo device)
     {
-        if (!Confirm(device, T("ReadStorage"), $"{ServiceNotice}\n\n{T("ReadPrompt")}")) return;
+        if (!ConfirmationDialog.Maintenance(device, "Read")) return;
         ClearChip();
         var chip = await Task.Run(() => _ioctl.GetAllRecordsCount(device));
+        await RefreshAndDisplayCountAsync(device, chip);
+    }
+
+    private async Task RefreshAndDisplayCountAsync(BiometricDeviceInfo device, ChipCountResult chip)
+    {
+        var readAt = DateTime.Now;
         await RefreshAfterOperationAsync();
-        if (SelectedDevice is not null) UpdateChipDisplay(chip);
+        if (SelectedDevice is { } current && DeviceDiscoveryService.SameReader(device, current))
+            UpdateChipDisplay(chip, readAt);
     }
 
     internal static string EraseOutcome(ChipCountResult verification) =>
@@ -609,11 +590,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task EraseDatabaseAsync(BiometricDeviceInfo device)
     {
-        if (!Confirm(device, T("Erase"), $"{T("ErasePrompt")}\n\n{ServiceNotice}\n{VendorNotice}")) return;
+        if (!ConfirmationDialog.Maintenance(device, "Clear")) return;
         var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
-        ReportResult(T("Erase"), EraseOutcome(verification), confirmed: false);
-        await RefreshAfterOperationAsync();
-        if (SelectedDevice is not null) UpdateChipDisplay(verification);
+        Log(LogLevel.Warning, EraseOutcome(verification));
+        Toast(() => verification.ReportedCount is int n ? F("Remaining", n) : T("EraseUnconfirmed"), true);
+        await RefreshAndDisplayCountAsync(device, verification);
     }
 
     private async Task RestartSensorAsync(BiometricDeviceInfo device)
@@ -634,11 +615,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
     {
-        IsExpertConfirmed = false;
-        ExpertConfirmText = string.Empty;
-        if (!Confirm(device, T("Ownership"), $"{T("OwnerPrompt")}\n\n{ServiceNotice}\n{VendorNotice}")) return;
+        if (!ConfirmationDialog.Maintenance(device, "ResetOwner")) return;
         await Task.Run(() => _ioctl.ResetOwnership(device));
-        ReportResult(T("Ownership"), T("OwnerUnconfirmed"), false);
+        ShowWarningKey("OwnerUnconfirmed");
         await RefreshAfterOperationAsync();
     }
 
@@ -661,13 +640,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         string Message() => removed ? F("Removed", WinBioNative.GetSubFactorName(slot)) : T("RemovalUnconfirmed");
         Log(removed ? LogLevel.Success : LogLevel.Warning, Message());
         Toast(Message, warning: !removed);
-    }
-
-    private void ReportResult(string title, string message, bool confirmed)
-    {
-        Log(confirmed ? LogLevel.Success : LogLevel.Warning, message);
-        MessageBox.Show(message, title, MessageBoxButton.OK,
-            confirmed ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
     private async Task RefreshAfterOperationAsync(bool driverChanged = false)

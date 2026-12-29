@@ -48,6 +48,7 @@ internal static class LocalizationTests
         var theme = vm.ThemeMode;
         vm.IsSettingsPage = true;
         window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        test($"{theme} no implicit storage read", vm.ChipCountText == "—" && vm.LastRead == "—" && vm.StorageHint == "");
         var picker = window.LanguagePicker;
         test($"{theme} initial selection", (string)picker.SelectedValue == "en" && saved() == null);
         test($"{theme} choices", picker.Items.Cast<ComboBoxItem>().Select(i => (string)i.Tag)
@@ -55,6 +56,7 @@ internal static class LocalizationTests
         vm.EnrolledFingers.Add(new() { SubFactor = 2 });
         _ = vm.RunIdentificationAsync(_ => Task.FromResult(new IdentificationResult(1, 2)));
         vm.UpdateChipDisplay(new() { Success = true, Response = new() { OutputBytes = new byte[8], BytesReturned = 8 } });
+        var timestamp = vm.LastRead;
         foreach (string choice in Languages.Skip(1).Append(Auto).Append("en"))
         {
             picker.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, choice);
@@ -66,7 +68,8 @@ internal static class LocalizationTests
             test($"{theme} {choice} live", vm.EnrolledFingers[0].Code == expected["WinBioCode"] + " 0x02" &&
                 vm.EnrolledFingers[0].FingerName == expected["RightIndex"] &&
                 vm.IdentifyStatusText.Contains(string.Format(expected["Match"], expected["RightIndex"])) &&
-                vm.ChipCountDetail.Contains(string.Format(expected["UnknownFormat"], "")));
+                vm.LastRead == timestamp && timestamp.Length == 8 && vm.ChipCountText == "—" &&
+                vm.StorageHint == expected["CountUnconfirmed"] && vm.ChipCountDetail.Contains(string.Format(expected["UnknownFormat"], "")));
             var dialog = new ConfirmationDialog(new BiometricDeviceInfo(), T("EraseTitle"), T("ErasePrompt"));
             test($"{theme} {choice} confirmation", (string)dialog.Accept.Content == expected["Yes"] &&
                 (string)dialog.Decline.Content == expected["No"] && dialog.Decline.IsCancel &&

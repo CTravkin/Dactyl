@@ -26,6 +26,11 @@
                 <Border x:Name="Warning" Background="{DynamicResource WarningBgBrush}" CornerRadius="6" Padding="12" Margin="0,16,0,0">
                     <TextBlock x:Name="Prompt" TextWrapping="Wrap" Foreground="{DynamicResource WarningTextBrush}" />
                 </Border>
+                <StackPanel x:Name="ResetPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource Loc.TypeReset}" TextWrapping="Wrap"/>
+                    <TextBox x:Name="ResetToken" Margin="0,8,0,0" TextChanged="OnTokenChanged"
+                             AutomationProperties.Name="{DynamicResource Loc.TypeReset}"/>
+                </StackPanel>
                 <StackPanel x:Name="Agreement" Margin="0,12,0,0" Visibility="Collapsed">
                     <TextBlock Text="{DynamicResource Loc.AcceptTerms}" TextWrapping="Wrap" />
                     <TextBox x:Name="Terms" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap"

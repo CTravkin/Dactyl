@@ -143,6 +143,46 @@ public sealed partial class WinBioService
         }
     }
 
+    internal (List<EnrolledFingerItem> Items, EnrollmentGuide Guide) ReadAccountAndGuide(BiometricDeviceInfo device)
+    {
+        uint session = OpenSession();
+        try
+        {
+            var items = ReadEnrollments(session, device, CurrentSid);
+            return (items, ReadGuide(session, device.WinBioUnitId!.Value));
+        }
+        finally { WinBioNative.WinBioCloseSession(session); }
+    }
+
+    // Locate reports only the touched unit. Do not identify a user or capture a sample.
+    internal bool DetectTouch(BiometricDeviceInfo device, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        RequireUnit(device);
+        int status = -1;
+        uint unit = 0;
+        WinBioNative.LocateCallback callback = (_, result, id) => (status, unit) = (result, id);
+        uint session = OpenSession();
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            int hr = WinBioNative.WinBioLocateSensorWithCallback(session, callback, IntPtr.Zero);
+            if (hr != 0) throw new WinBioFailure(nameof(WinBioNative.WinBioLocateSensorWithCallback), hr);
+            using var registration = token.Register(() => WinBioNative.WinBioCancel(session));
+            hr = WinBioNative.WinBioWait(session);
+            token.ThrowIfCancellationRequested();
+            if (hr != 0) throw new WinBioFailure(nameof(WinBioNative.WinBioWait), hr);
+            if (status != 0) throw new WinBioFailure(nameof(WinBioNative.WinBioLocateSensorWithCallback), status);
+            RequireUnit(device);
+            return unit == device.WinBioUnitId;
+        }
+        finally
+        {
+            WinBioNative.WinBioCloseSession(session);
+            GC.KeepAlive(callback);
+        }
+    }
+
     private List<EnrolledFingerItem> ReadEnrollments(uint session, BiometricDeviceInfo device, string sid)
     {
         RequireUnit(device);
