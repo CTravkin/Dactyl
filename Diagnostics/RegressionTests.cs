@@ -275,10 +275,20 @@ internal static class RegressionTests
             var wizard = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName,
                 [new() { SubFactor = 6 }, new() { SubFactor = 0xF5 }], 2);
             test($"{theme} preselected finger", wizard.Picker.SelectedIndex == 2 &&
-                !((UIElement)wizard.Picker.Items[6]).IsEnabled && !wizard.Started);
+                !((UIElement)wizard.Picker.Items[6]).IsEnabled && !wizard.Started &&
+                wizard.Hint.Text == F("StartPrintHint", T("BeginCapture")) && wizard.StageLabel.Text == T("PickFinger"));
             wizard.Picker.SelectedIndex = 0;
-            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == string.Empty);
+            test($"{theme} unassigned finger", wizard.Primary.IsEnabled && wizard.Hint.Text == T("ChoosePrintHint") &&
+                wizard.Heading.Text == T("EnrollmentTitle") && wizard.Touches.Visibility == Visibility.Collapsed);
             wizard.Close();
+            var numbered = Enumerable.Range(0xF5, 10).Select(i => new EnrolledFingerItem { SubFactor = (byte)i }).ToArray();
+            var restricted = new EnrollmentDialog(new WinBioService((_, _) => { }), new(), vm.AccountName, numbered, 0);
+            test($"{theme} enrollment needs a finger when numbers are full", !restricted.Primary.IsEnabled &&
+                restricted.Hint.Text == T("NoNumbers"));
+            restricted.Picker.SelectedIndex = 1;
+            test($"{theme} enrollment hint follows finger choice", restricted.Primary.IsEnabled && !restricted.Started &&
+                restricted.Hint.Text == F("StartPrintHint", T("BeginCapture")));
+            restricted.Close();
             var v = typeof(MainViewModel).Assembly.GetName().Version!;
             test($"{theme} version", vm.AppVersion == $"{v.ToString(3)} ({v.Revision})");
             for (int i = 0; i < 10; i++)

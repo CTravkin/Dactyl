@@ -49,10 +49,52 @@ public partial class EnrollmentDialog : Window
         Choose(choice);
     }
 
+    private void ShowStage(Stage stage, string hint, int? accepted = null)
+    {
+        _stage = stage;
+        StageLabel.Text = T(stage switch
+        {
+            Stage.Choosing => "PickFinger",
+            Stage.Capturing => "ScanningPrint",
+            Stage.Review => "CaptureComplete",
+            Stage.Saving => "SavingPrint",
+            Stage.Done => "EnrollmentFinished",
+            _ => "Error"
+        });
+        StageBadge.SetResourceReference(Border.BackgroundProperty, stage switch
+        {
+            Stage.Done => "SuccessBgBrush",
+            Stage.Failed => "DangerBgBrush",
+            _ => "SurfaceAltBrush"
+        });
+        StageLabel.SetResourceReference(TextBlock.ForegroundProperty, stage switch
+        {
+            Stage.Done => "SuccessTextBrush",
+            Stage.Failed => "DangerTextBrush",
+            _ => "TextPrimaryBrush"
+        });
+        Hint.Text = hint;
+        Touches.Visibility = accepted.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        Touches.Text = accepted.HasValue ? F("AcceptedTouches", accepted.Value) : string.Empty;
+        Hands.IsEnabled = Picker.IsEnabled = stage == Stage.Choosing;
+        Meter.Visibility = stage is Stage.Choosing or Stage.Failed ? Visibility.Hidden : Visibility.Visible;
+        Primary.Visibility = stage == Stage.Capturing ? Visibility.Collapsed : Visibility.Visible;
+        Primary.IsEnabled = Secondary.IsEnabled = stage != Stage.Saving;
+        Primary.Content = T(stage switch
+        {
+            Stage.Choosing => "BeginCapture",
+            Stage.Review or Stage.Saving => "SavePrint",
+            _ => "Done"
+        });
+        Secondary.Content = T(stage == Stage.Done ? "AddAnother" : "Cancel");
+        Secondary.Visibility = stage == Stage.Failed || (stage == Stage.Done &&
+            !Enumerable.Range(0, 11).Any(i => WinBioService.ChooseSlot(_items, (byte)i) != 0))
+            ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void Choose(byte choice)
     {
-        _stage = Stage.Choosing;
-        Hands.IsEnabled = Picker.IsEnabled = true;
+        ShowStage(Stage.Choosing, T("ChoosePrintHint"));
         Hands.Populate(_items, true);
         Picker.Items.Clear();
         Picker.Items.Add(new ComboBoxItem { Content = T("NoFinger") });
@@ -65,10 +107,6 @@ public partial class EnrollmentDialog : Window
                 IsEnabled = free
             });
         }
-        Secondary.Visibility = Primary.Visibility = Visibility.Visible;
-        Secondary.Content = T("Cancel");
-        Primary.Content = T("BeginCapture");
-        Meter.Visibility = Visibility.Hidden;
         Picker.SelectedIndex = WinBioService.ChooseSlot(_items, choice) == 0 ? 0 : choice;
     }
 
@@ -79,7 +117,8 @@ public partial class EnrollmentDialog : Window
         Hands.Select(choice);
         _slot = WinBioService.ChooseSlot(_items, choice);
         Primary.IsEnabled = _slot != 0;
-        Hint.Text = _slot == 0 ? T("NoNumbers") : choice == 0 ? string.Empty : T("DeselectHint");
+        Picker.ToolTip = choice == 0 ? null : T("DeselectHint");
+        Hint.Text = _slot == 0 ? T("NoNumbers") : choice == 0 ? T("ChoosePrintHint") : F("StartPrintHint", T("BeginCapture"));
     }
 
     private void OnSecondary(object sender, RoutedEventArgs e)
@@ -93,65 +132,58 @@ public partial class EnrollmentDialog : Window
         if (_stage is Stage.Done or Stage.Failed) { Close(); return; }
         if (_stage == Stage.Review)
         {
-            _stage = Stage.Saving;
-            Primary.IsEnabled = Secondary.IsEnabled = false;
-            Hint.Text = T("SavingPrint");
+            ShowStage(Stage.Saving, T("WaitPrintHint"));
             _approval!.SetResult();
             return;
         }
         if (_stage != Stage.Choosing || _slot == 0) return;
         Started = true;
-        _stage = Stage.Capturing;
-        Hands.IsEnabled = Picker.IsEnabled = false;
+        ShowStage(Stage.Capturing, T("Touch"));
         Hands.Select((byte)Picker.SelectedIndex);
-        Primary.Visibility = Visibility.Collapsed;
         Secondary.Focus();
-        Meter.Visibility = Visibility.Visible;
         Meter.Value = 0;
         Meter.IsIndeterminate = true;
-        Hint.Text = T("Touch");
         using var capture = new CancellationTokenSource();
         _capture = capture;
         var approval = _approval = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var progress = new Progress<EnrollmentProgress>(step =>
         {
             if (_capture != capture || capture.IsCancellationRequested || _stage != Stage.Capturing) return;
-            Hint.Text = T(step.Hint) + Environment.NewLine + F("AcceptedTouches", step.Accepted);
-            Meter.IsIndeterminate = step.Percent == null;
-            Meter.Value = step.Percent ?? 0;
-            if (!step.Ready) return;
-            _stage = Stage.Review;
-            Primary.Content = T("SavePrint");
-            Primary.Visibility = Visibility.Visible;
+            ShowProgress(step);
         });
         try
         {
             _items = await Task.Run(() => _service.Enroll(_device, _slot, _sid, progress, approval.Task, capture.Token), capture.Token);
-            _stage = Stage.Done;
-            Hands.Populate(_items, true);
-            Hands.Highlight(_slot);
-            Hint.Text = F("EnrollmentDone", WinBioNative.GetSubFactorName(_slot));
-            Secondary.Content = T("AddAnother");
-            if (!Enumerable.Range(0, 11).Any(i => WinBioService.ChooseSlot(_items, (byte)i) != 0))
-                Secondary.Visibility = Visibility.Collapsed;
+            ShowResult();
         }
         catch (Exception) when (capture.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            _stage = Stage.Failed;
-            Hint.Text = ex.Message;
-            Meter.Visibility = Visibility.Hidden;
-            Secondary.Visibility = Visibility.Collapsed;
+            ShowStage(Stage.Failed, ex.Message);
         }
         finally
         {
             _capture = null;
             _approval = null;
             Meter.IsIndeterminate = false;
-            Primary.Visibility = Visibility.Visible;
-            Primary.IsEnabled = Secondary.IsEnabled = true;
-            Primary.Content = T("Done");
             if (capture.IsCancellationRequested) Close();
         }
+    }
+
+    private void ShowProgress(EnrollmentProgress step)
+    {
+        Meter.IsIndeterminate = step.Percent == null;
+        Meter.Value = step.Percent ?? 0;
+        if (step.Ready)
+            ShowStage(Stage.Review, T("ReviewPrintHint"), step.Accepted);
+        else
+            ShowStage(Stage.Capturing, T(step.Hint), step.Accepted);
+    }
+
+    private void ShowResult()
+    {
+        Hands.Populate(_items, true);
+        Hands.Highlight(_slot);
+        ShowStage(Stage.Done, F("EnrollmentDone", WinBioNative.GetSubFactorName(_slot)));
     }
 }
