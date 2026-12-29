@@ -211,16 +211,30 @@ internal static class OverviewTests
         vm.DismissCommand.Execute(null);
         window.ReaderCard.Command.Execute(window.ReaderCard.CommandParameter);
         Check("Reader navigation blocked without a device", !vm.IsResetPage);
-        vm.IsResetPage = true;
+        // RunAsync refreshes SCM after every operation. A real service stop
+        // must not determine whether the next synthetic detector is exercised.
+        int detections = 0;
+        Task SimulateTouch(Func<CancellationToken, Task<bool>> detect)
+        {
+            vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
+            vm.IsResetPage = true;
+            return vm.RunTouchTestAsync(token =>
+            {
+                detections++;
+                return detect(token);
+            });
+        }
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_STOP_PENDING, T("Stopping"));
         foreach (bool selected in new[] { true, false })
         {
-            var touch = vm.RunTouchTestAsync(_ => Task.FromResult(selected));
+            var touch = SimulateTouch(_ => Task.FromResult(selected));
             Check($"Touch on selected reader {selected}", touch.IsCompletedSuccessfully && vm.IsIdle &&
                 vm.TouchHint == T(selected ? "TouchDetected" : "OtherSensor") && vm.TouchAction == T("TestButton"));
         }
-        var failedTouch = vm.RunTouchTestAsync(_ => throw new InvalidOperationException("test"));
+        var failedTouch = SimulateTouch(_ => throw new InvalidOperationException("test"));
         Check("Test failure stays local", failedTouch.IsCompletedSuccessfully && vm.IsIdle &&
             vm.TouchHint == T("TestFailed") && !vm.ShowToast);
+        Check("All three synthetic touch detectors ran after service recovery", detections == 3);
         vm.Feedback(MainViewModel.Area.Service, "ServiceStarted");
         Bind();
         Check("Off-page result goes to toast", vm.ShowToast && window.ToastHost.Visibility == Visibility.Visible &&
