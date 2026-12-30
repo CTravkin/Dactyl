@@ -139,6 +139,7 @@
   "System": "System",
   "Compatibility": "Kompatibilität",
   "Available": "Verfügbar",
+  "WithElevation": "Mit erhöhten Rechten",
   "NeedsAdmin": "Administratorrechte erforderlich",
   "NoHardwareId": "Keine Hardware-ID",
   "NoMatchingId": "Keine passende Hardware-ID für die Treibersuche",

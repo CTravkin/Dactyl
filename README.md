@@ -42,7 +42,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ## Stack
 
-The [application](Source/) uses C#, WPF and .NET 8. Dactyl manages Windows Hello fingerprints through the Windows Biometric Framework (WinBio). It uses the Windows Biometric Driver Interface (WBDI) and vendor commands for direct access to the reader.
+The [application](Source/) uses C#, WPF and .NET 10. Dactyl manages Windows Hello fingerprints through the Windows Biometric Framework (WinBio). It uses the Windows Biometric Driver Interface (WBDI) and vendor commands for direct access to the reader.
 
 Direct driver access briefly stops the Windows Biometric Service. Fingerprint sign-in is unavailable during that time.
 
@@ -63,11 +63,27 @@ Enrollment, Windows sign-in, recognition, reader restart, indicator control and 
 
 ## Requirements
 
-- To run Dactyl, install the [.NET 8 Desktop Runtime for x64](https://dotnet.microsoft.com/en-us/download/dotnet/8) and use an account with administrator privileges.
+- To run Dactyl, install the [.NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). The runtime is separate from the app.
 - Fingerprint management requires a compatible reader, its driver and biometrics enabled in Windows.
-- Building from source requires the .NET 8 SDK.
+- Building from source requires the .NET 10 SDK.
 
-Settings are stored in `%LOCALAPPDATA%\Dactyl\settings.json`.
+## Installation
+
+The x64 installer offers installation for all users, the current user or a portable folder. Start menu and desktop shortcuts are optional. If .NET is missing, Setup offers to install it for the computer. The portable ZIP requires the same runtime on the destination computer.
+
+Installed copies use `%LOCALAPPDATA%\Dactyl\settings.json`. A `portable.ini` file next to the executable selects `Data\settings.json` in that folder. Only app preferences travel with the portable copy.
+
+Windows Hello uses the account running Dactyl. A shield marks actions that need elevation. After confirmation, Windows requests administrator privileges for a separate maintenance process. Dactyl reuses it until the window closes. Compatibility shows **Available with elevation** until access is granted.
+
+For unattended installation, add `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` to one of the following modes.
+
+| Switch | Destination |
+| --- | --- |
+| `/ALLUSERS` | Program Files, requires elevation |
+| `/CURRENTUSER` | Programs in the current user profile |
+| `/PORTABLE` | `Dactyl` at the root of the Windows drive |
+
+Use `/DIR="D:\Apps\Dactyl"` to choose another folder. For a fully unattended per-user installation without elevation, install .NET 10 Desktop Runtime x64 first. Portable extraction works without .NET.
 
 ## Operations
 
@@ -79,10 +95,14 @@ Run the following commands in PowerShell from the repository root.
 dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 ```
 
+### Package
+
+Run `./Installer/Build.ps1` in PowerShell 7 to build the installer, portable ZIP and SHA-256 checksums under `release/`. The script downloads a pinned Inno Setup 7.2 Preview 1 compiler unless supplied with `-Compiler <path-to-ISCC.exe>`.
+
 ### Run
 
 ```powershell
-.\Source\bin\x64\Release\net8.0-windows\Dactyl.exe
+.\Source\bin\x64\Release\net10.0-windows\Dactyl.exe
 ```
 
 ### Verification
@@ -90,6 +110,6 @@ dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 The first command runs the [built-in tests](Tests/). The second lists detected readers and reports the status of the Windows Biometric Service.
 
 ```powershell
-dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
-dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --probe
+dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
+dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --probe
 ```

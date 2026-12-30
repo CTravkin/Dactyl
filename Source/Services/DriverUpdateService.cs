@@ -14,6 +14,7 @@ public sealed record DriverOffer(string Id, int Revision, string HardwareId, str
     public string Label => Version == null ? Description : Date is { } date ? $"{Version}, {date:d}" : Version;
     public bool MissingTerms { get; init; }
     public bool AmbiguousTarget { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
     internal string TargetIdsKey { get; init; } = "";
 }
 

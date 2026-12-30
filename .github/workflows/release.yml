@@ -93,18 +93,20 @@ jobs:
           "display_version=$next ($build)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "new_tag=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Setup .NET 8 SDK for release checks
+      - name: Setup .NET 10 SDK for release checks
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Verify the candidate before creating a remote tag
         shell: pwsh
         run: |
           dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64 --nologo
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
+          dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./Installer/Build.ps1 -Output release/preflight
+          ./Installer/Test-Setup.ps1 -Artifacts release/preflight/artifacts
           git diff --exit-code -- . ':(exclude)Source/Dactyl.csproj'
 
       - name: Commit version bump and push tag
@@ -160,10 +162,10 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "is_release=$($isRelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
-      - name: Setup .NET 8 SDK
+      - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Build (Release x64)
         run: >
@@ -171,50 +173,28 @@ jobs:
           -c Release -p:Platform=x64 --nologo
 
       - name: Run self-tests
-        run: dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
+        run: dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
 
-      - name: Stage build output
+      - name: Build and verify setup and portable ZIP
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $files = @(
-            "LICENSE",
-            "NOTICE",
-            "Source/bin/x64/Release/net8.0-windows/Dactyl.exe",
-            "Source/bin/x64/Release/net8.0-windows/Dactyl.dll",
-            "Source/bin/x64/Release/net8.0-windows/Dactyl.runtimeconfig.json",
-            "Source/bin/x64/Release/net8.0-windows/Dactyl.deps.json"
-          )
-          Copy-Item -Path $files -Destination dist
+          ./Installer/Build.ps1 -Output release/candidate
+          ./Installer/Test-Setup.ps1 -Artifacts release/candidate/artifacts
+          ./Installer/New-WinGetManifest.ps1 -Artifacts release/candidate/artifacts
 
-      - name: Upload unsigned artifact
-        id: upload-unsigned-artifact
+      - name: Upload local WinGet manifests
         uses: actions/upload-artifact@v6
         with:
-          name: Dactyl-${{ steps.ver.outputs.tag }}-win-x64-unsigned
-          path: dist/
+          name: winget-manifests
+          path: release/candidate/manifests/
+          if-no-files-found: error
 
-      - name: Package release ZIP and SHA256SUMS
-        env:
-          PACKAGE_TAG: ${{ steps.ver.outputs.tag }}
-        if: steps.ver.outputs.is_release == 'true'
-        shell: pwsh
-        run: |
-          $tag = $env:PACKAGE_TAG
-          $zipName = "Dactyl-$tag-win-x64.zip"
-          Compress-Archive -Path "dist/*" -DestinationPath $zipName -Force
-          $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $zipName" | Out-File -FilePath "SHA256SUMS.txt" -Encoding ascii
-
-      - name: Upload release files
-        if: steps.ver.outputs.is_release == 'true'
+      - name: Upload packaged files
         uses: actions/upload-artifact@v6
         with:
           name: release-files
           if-no-files-found: error
-          path: |
-            Dactyl-${{ steps.ver.outputs.tag }}-win-x64.zip
-            SHA256SUMS.txt
+          path: release/candidate/artifacts/
 
   publish:
     needs: build
@@ -226,7 +206,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: release-files
-      - name: Verify archive
+      - name: Verify installer and archive
         run: sha256sum --check SHA256SUMS.txt
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
@@ -235,6 +215,7 @@ jobs:
           name: Dactyl ${{ needs.build.outputs.tag }}
           fail_on_unmatched_files: true
           files: |
+            Dactyl-${{ needs.build.outputs.tag }}-Setup-win-x64.exe
             Dactyl-${{ needs.build.outputs.tag }}-win-x64.zip
             SHA256SUMS.txt
           generate_release_notes: true

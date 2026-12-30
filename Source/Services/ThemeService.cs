@@ -37,9 +37,13 @@ public static class ThemeService
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    private static readonly string SettingsDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dactyl");
-    private static readonly string SettingsFile = Path.Combine(SettingsDir, "settings.json");
+    private static readonly string SettingsFile = ResolveSettingsFile(AppContext.BaseDirectory,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    internal static string ResolveSettingsFile(string appDirectory, string localAppData) =>
+        File.Exists(Path.Combine(appDirectory, "portable.ini"))
+            ? Path.Combine(appDirectory, "Data", "settings.json")
+            : Path.Combine(localAppData, "Dactyl", "settings.json");
 
     public static AppSettings LoadSettings() => LoadSettings(SettingsFile);
 

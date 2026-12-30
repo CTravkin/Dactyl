@@ -139,6 +139,7 @@
   "System": "System",
   "Compatibility": "Compatibility",
   "Available": "Available",
+  "WithElevation": "Available with elevation",
   "NeedsAdmin": "Administrator rights required",
   "NoHardwareId": "No hardware ID",
   "NoMatchingId": "No usable hardware ID for driver matching",

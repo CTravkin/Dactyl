@@ -19,7 +19,7 @@
                             Visibility="{Binding CanShowCheck, Converter={StaticResource BoolToVis}}">
                         <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{Binding DriverAction}"/>
                     </Button>
-                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding InstallDriverCommand}"
+                    <Button Style="{StaticResource PrimaryButton}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding InstallDriverCommand}"
                             Visibility="{Binding CanShowInstall, Converter={StaticResource BoolToVis}}" CommandParameter="{Binding Offer}">
                         <TextBlock TextWrapping="Wrap" TextAlignment="Center" Text="{DynamicResource Loc.InstallUpdate}"/>
                     </Button>
@@ -199,9 +199,9 @@
                                 </Button>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                                 <DockPanel Margin="{StaticResource CardInset}">
-                                    <Button x:Name="ServiceButton" Width="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                                    <Button x:Name="ServiceButton" MinWidth="{StaticResource OverviewActionWidth}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
                                             Visibility="{Binding Features.CanService, Converter={StaticResource BoolToVis}}"
-                                            Content="{Binding ServiceActionText}" Command="{Binding ServiceCommand}" local:ButtonProgress.IsActive="{Binding ManagingService}" Style="{StaticResource SecondaryButton}"/>
+                                            Content="{Binding ServiceActionText}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding ServiceCommand}" local:ButtonProgress.IsActive="{Binding ManagingService}" Style="{StaticResource SecondaryButton}"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Service}" TextWrapping="Wrap" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold"/>
                                         <Border CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{Binding ServiceHint}">
@@ -263,8 +263,8 @@
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource DividerBrush}"/>
                                 <DockPanel Margin="{StaticResource CardInset}">
-                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Visibility="{Binding Features.CanRestart, Converter={StaticResource BoolToVis}}" Width="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
-                                            Content="{DynamicResource Loc.SoftReset}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}" Margin="12,0,0,0"/>
+                                    <Button DockPanel.Dock="Right" x:Name="SensorButton" Visibility="{Binding Features.CanRestart, Converter={StaticResource BoolToVis}}" MinWidth="{StaticResource OverviewActionWidth}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                                            Content="{DynamicResource Loc.SoftReset}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}" Margin="12,0,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc.Sensor}" FontWeight="SemiBold" FontSize="{DynamicResource BodySize}" TextWrapping="Wrap"/>
                                         <Border Style="{StaticResource SensorBadge}" CornerRadius="10" Padding="9,2" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="{DynamicResource Loc.SensorStatusTip}">
@@ -286,7 +286,7 @@
             <DockPanel Visibility="{Binding IsResetPage, Converter={StaticResource BoolToVis}}">
                 <DockPanel Style="{StaticResource PageHeader}">
                     <StackPanel Style="{StaticResource PageActions}">
-                        <Button x:Name="ReadScannerButton" Style="{StaticResource PrimaryButton}" Visibility="{Binding Features.CanRead, Converter={StaticResource BoolToVis}}" Content="{DynamicResource Loc.Read}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
+                        <Button x:Name="ReadScannerButton" Style="{StaticResource PrimaryButton}" Visibility="{Binding Features.CanRead, Converter={StaticResource BoolToVis}}" Content="{DynamicResource Loc.Read}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding ReadScannerCommand}" local:ButtonProgress.IsActive="{Binding ReadingScanner}"
                                 ToolTip="{DynamicResource Loc.ReadHint}"/>
                         <Button x:Name="MaintenanceRefresh" Style="{StaticResource CompactRefresh}"/>
                     </StackPanel>
@@ -307,7 +307,7 @@
                                           ToolTip="{DynamicResource Loc.SensorStatusTip}"
                                           AutomationProperties.Name="{DynamicResource Loc.SensorDetails}"/>
                             <DockPanel Margin="0,0,42,0">
-                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Visibility="{Binding Features.CanRestart, Converter={StaticResource BoolToVis}}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}"
+                                <Button DockPanel.Dock="Right" x:Name="SensorAction" Visibility="{Binding Features.CanRestart, Converter={StaticResource BoolToVis}}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding RestartSensorCommand}" local:ButtonProgress.IsActive="{Binding RestartingSensor}"
                                         Content="{DynamicResource Loc.SoftReset}"
                                         MinWidth="110" VerticalAlignment="Center" Style="{StaticResource SecondaryButton}"/>
                                 <DockPanel Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -416,7 +416,7 @@
                                 <DockPanel>
                                     <Grid DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
                                         <Button x:Name="IndicatorRead" Content="{DynamicResource Loc.Read}" MinWidth="110"
-                                                ToolTip="{DynamicResource Loc.ReadHint}" Command="{Binding ReadIndicatorCommand}"
+                                                ToolTip="{DynamicResource Loc.ReadHint}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding ReadIndicatorCommand}"
                                                 local:ButtonProgress.IsActive="{Binding ReadingIndicator}">
                                             <Button.Style>
                                                 <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
@@ -474,7 +474,7 @@
                             <Border x:Name="MaintenanceActions" Visibility="{Binding Features.Direct, Converter={StaticResource BoolToVis}}" Style="{StaticResource Card}" Padding="0" Margin="{StaticResource SectionGap}">
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
-                                            Content="{DynamicResource Loc.Clear}" Command="{Binding EraseDatabaseCommand}" local:ButtonProgress.IsActive="{Binding ErasingDatabase}"
+                                            Content="{DynamicResource Loc.Clear}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding EraseDatabaseCommand}" local:ButtonProgress.IsActive="{Binding ErasingDatabase}"
                                             MinWidth="110" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Loc.EraseTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -487,7 +487,7 @@
                                     Style="{StaticResource Card}" Padding="0" Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBorderBrush}">
                                 <DockPanel Margin="{StaticResource CardInset}">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}"
-                                            Content="{DynamicResource Loc.ResetOwner}" Command="{Binding ResetOwnershipCommand}" local:ButtonProgress.IsActive="{Binding ResettingOwner}"
+                                            Content="{DynamicResource Loc.ResetOwner}" local:Elevation.ShowShield="{Binding NeedsElevation}" Command="{Binding ResetOwnershipCommand}" local:ButtonProgress.IsActive="{Binding ResettingOwner}"
                                             MinWidth="110" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Loc.OwnershipTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>

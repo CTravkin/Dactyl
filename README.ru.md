@@ -42,7 +42,7 @@ Dactyl — **менеджер отпечатков пальцев для Windows
 
 ## Стек
 
-[Приложение](Source/) написано на C# с использованием WPF и .NET 8. Управление отпечатками Windows Hello работает через Windows Biometric Framework (WinBio). Для прямого доступа к сканеру Dactyl использует Windows Biometric Driver Interface (WBDI) и команды производителя.
+[Приложение](Source/) написано на C# с использованием WPF и .NET 10. Управление отпечатками Windows Hello работает через Windows Biometric Framework (WinBio). Для прямого доступа к сканеру Dactyl использует Windows Biometric Driver Interface (WBDI) и команды производителя.
 
 При прямом обращении к драйверу Dactyl ненадолго останавливает биометрическую службу Windows. В это время вход по отпечатку недоступен.
 
@@ -63,11 +63,27 @@ Dactyl — **менеджер отпечатков пальцев для Windows
 
 ## Требования
 
-- Для запуска — [.NET 8 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/8) и права администратора.
+- Для запуска — [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Среда выполнения устанавливается отдельно.
 - Для работы с отпечатками — совместимый сканер с драйвером и включенная биометрия Windows.
-- Для сборки из исходников — .NET 8 SDK.
+- Для сборки из исходников — .NET 10 SDK.
 
-Настройки хранятся в `%LOCALAPPDATA%\Dactyl\settings.json`.
+## Установка
+
+Установщик x64 предлагает три режима — для всех пользователей, только для текущего пользователя и портативный. Ярлыки в меню «Пуск» и на рабочем столе можно отключить. Если .NET отсутствует, установщик предложит установить его для всего компьютера. Для запуска портативной версии из ZIP на целевом компьютере также требуется .NET.
+
+Обычная установка хранит настройки в `%LOCALAPPDATA%\Dactyl\settings.json`. Если рядом с программой есть файл `portable.ini`, настройки сохраняются в `Data\settings.json` в той же папке. С портативной копией переносятся только настройки приложения.
+
+Для Windows Hello используется учетная запись, от имени которой запущен Dactyl. Щит отмечает действия, требующие повышения прав. После подтверждения Windows запрашивает права администратора для отдельного процесса обслуживания. Он работает до закрытия окна. До получения прав в разделе совместимости отображается статус **С повышением прав**.
+
+Для тихой установки к одному из режимов добавляются параметры `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`.
+
+| Параметр | Каталог |
+| --- | --- |
+| `/ALLUSERS` | Program Files, нужны права администратора |
+| `/CURRENTUSER` | Каталог Programs в локальном профиле текущего пользователя |
+| `/PORTABLE` | `Dactyl` в корне системного диска |
+
+Другую папку можно задать через `/DIR="D:\Apps\Dactyl"`. Для тихой установки в профиль без повышения прав необходим заранее установленный .NET 10 Desktop Runtime x64. Портативную версию можно распаковать без .NET.
 
 ## Эксплуатация
 
@@ -79,10 +95,14 @@ Dactyl — **менеджер отпечатков пальцев для Windows
 dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 ```
 
+### Сборка дистрибутивов
+
+Команда `./Installer/Build.ps1` в PowerShell 7 создает установщик, портативный ZIP и контрольные суммы SHA-256 в `release/`. Скрипт загружает Inno Setup 7.2 Preview 1 с проверкой контрольной суммы. Путь к готовому компилятору можно указать через `-Compiler <путь-к-ISCC.exe>`.
+
 ### Запуск
 
 ```powershell
-.\Source\bin\x64\Release\net8.0-windows\Dactyl.exe
+.\Source\bin\x64\Release\net10.0-windows\Dactyl.exe
 ```
 
 ### Проверка
@@ -90,6 +110,6 @@ dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 Первая команда запускает [встроенные тесты](Tests/). Вторая выводит список обнаруженных сканеров и состояние биометрической службы Windows.
 
 ```powershell
-dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --self-test
-dotnet Source/bin/x64/Release/net8.0-windows/Dactyl.dll --probe
+dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
+dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --probe
 ```

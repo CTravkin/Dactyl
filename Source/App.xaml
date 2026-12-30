@@ -104,7 +104,11 @@
                                 <Border x:Name="Surface" CornerRadius="6" Padding="{TemplateBinding Padding}"
                                         Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <DockPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock x:Name="Shield" Style="{StaticResource ActionIcon}" Text="&#xEA18;"
+                                                   IsHitTestVisible="False" Visibility="Collapsed"/>
+                                        <ContentPresenter VerticalAlignment="Center"/>
+                                    </DockPanel>
                                 </Border>
                                 <local:ButtonProgress x:Name="Progress" IsHitTestVisible="False" Visibility="Collapsed"
                                                       Height="2" Margin="6,0,6,3" VerticalAlignment="Bottom"
@@ -113,6 +117,9 @@
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Surface" Property="Opacity" Value="0.45"/>
+                                </Trigger>
+                                <Trigger Property="local:Elevation.ShowShield" Value="True">
+                                    <Setter TargetName="Shield" Property="Visibility" Value="Visible"/>
                                 </Trigger>
                                 <Trigger Property="local:ButtonProgress.IsActive" Value="True">
                                     <Setter TargetName="Surface" Property="Opacity" Value="1"/>
@@ -264,6 +271,8 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="local:IndicatorSwitch">
                             <StackPanel x:Name="HitArea" Orientation="Horizontal" Background="Transparent">
+                                <TextBlock Style="{StaticResource ActionIcon}" Text="&#xEA18;" IsHitTestVisible="False"
+                                           Visibility="{Binding NeedsElevation, Converter={StaticResource BoolToVis}}"/>
                                 <ContentPresenter VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1"
                                         BorderBrush="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center">

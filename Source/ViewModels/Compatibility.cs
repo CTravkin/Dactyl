@@ -6,10 +6,11 @@ using Dactyl.Services;
 namespace Dactyl.ViewModels;
 
 // A missing reason means the action is available. It does not predict the result of a driver call.
-public sealed record FeatureRow(string Name, string? Reason)
+public sealed record FeatureRow(string Name, string? Reason, bool RequiresElevation = false)
 {
-    public string Status => T(Reason ?? "Available");
+    public string Status => T(Reason ?? (RequiresElevation ? "WithElevation" : "Available"));
     public bool Available => Reason == null;
+    public override string ToString() => $"{Name} — {Status}";
 }
 
 public sealed class FeatureAvailability
@@ -50,7 +51,7 @@ public sealed class FeatureAvailability
         bool serviceDisabled, bool biometricsDisabled, bool listKnown, IEnumerable<EnrolledFingerItem> items,
         bool samples, ChipCountResult? chip, DriverOffer? offer, string? deviceProblem = null,
         string? model = null, string? maker = null, uint kind = 0, bool indicator = false, WbdiReading? reading = null,
-        bool serviceStopping = false)
+        bool serviceStopping = false, bool needsElevation = false)
     {
         static bool Present(string? value) => !string.IsNullOrWhiteSpace(value) && value != "—";
         HasScanner = reader != null;
@@ -61,11 +62,12 @@ public sealed class FeatureAvailability
         string? missing = reader == null ? "NoScanner" : null;
         string? target = missing ?? (!HasTarget(reader) ? "NoPath" : null);
         string? rights = admin ? null : "NeedsAdmin";
-        Service = serviceDisabled ? "DisabledStart" : !serviceReady ? "UnknownState" : rights;
+        string? stopping = serviceStopping ? "ServiceBusy" : null;
+        Service = serviceDisabled ? "DisabledStart" : stopping ?? (!serviceReady ? "UnknownState" : rights);
         Search = target ?? DriverUpdateService.SearchBlocker(reader!);
-        Restart = target ?? (!restartSupported ? "FeatureUnsupported" : rights);
+        Restart = target ?? (!restartSupported ? "FeatureUnsupported" : stopping ?? rights);
         Touch = missing ?? deviceProblem ?? (biometricsDisabled ? "BiometricsOff" :
-            serviceDisabled ? "ServiceOff" : reader?.WinBioUnitId is > 0 ? null : "NoWinBio");
+            serviceDisabled ? "ServiceOff" : reader?.WinBioUnitId is > 0 ? null : stopping ?? "NoWinBio");
         HasSensor = Touch == null;
         string? list = Touch ?? (!listKnown ? "ListUnavailable" : null);
         Fingerprints = list == null;
@@ -82,24 +84,26 @@ public sealed class FeatureAvailability
         string? existing = Account ?? (slots.Length > 0 ? null : items.Any() ? "UnknownSlot" : "NoPrints");
         CanRecognize = existing == null;
         string? replacement = existing ?? (slots.Any(slot => slot is >= 1 and <= 10) ? null : "NoNamedFinger");
-        Vendor = missing ?? (!IsVendor(reader) ? "FeatureUnsupported" : target ?? deviceProblem ?? rights);
+        Vendor = missing ?? (!IsVendor(reader) ? "FeatureUnsupported" : target ?? deviceProblem ?? stopping ?? rights);
         HasCounter = Direct && SynapticsIoctls.KnownCounter(reader!.VidPid, reader.DriverVersion);
-        CanRead = HasCounter || HasSensor && target == null && admin;
+        CanRead = !serviceStopping && (HasCounter || HasSensor && target == null && admin);
         string? light = Touch ?? target ?? rights ?? ((reading?.SupportsIndicator ?? indicator) ? null : "FeatureUnsupported");
         HasIndicator = light == null;
         if (HasIndicator && reading is { Enabled: null }) light = "IndicatorReadFailed";
         string? counter = Vendor ?? (!HasCounter ? "CountUnconfirmed" :
             chip is { Success: false } ? "ReadFailed" : chip is { ReportedCount: null } ? "CountUnconfirmed" : null);
         string? install = Search ?? rights ?? (offer == null ? "NeedsOffer" :
-            offer.AmbiguousTarget ? "AmbiguousTarget" : offer.Interactive ? "Interactive" : offer.MissingTerms ? "TermsMissing" : null);
+            offer.AmbiguousTarget ? "AmbiguousTarget" : offer.Interactive ? "Interactive" : offer.MissingTerms ? "TermsMissing" : stopping);
         CanInstall = install == null;
+        FeatureRow Maintenance(string key, string? reason) =>
+            new(T(key), reason, needsElevation && reason == null);
         Rows = [
-            new(T("ManageService"), Service),
+            Maintenance("ManageService", Service),
             new(T("ListPrints"), list), new(T("EnrollmentTitle"), Account),
             new(T("LogRecognition"), existing), new(T("DeleteFinger"), existing), new(T("ReplaceTitle"), replacement),
-            new(T("TestTitle"), Touch), new(T("Indicator"), light), new(T("SoftTitle"), Restart),
-            new(T("DriverSearch"), Search), new(T("InstallDriver"), install),
-            new(T("StorageCount"), counter), new(T("EraseTitle"), Vendor), new(T("OwnershipTitle"), Vendor)
+            new(T("TestTitle"), Touch), Maintenance("Indicator", light), Maintenance("SoftTitle", Restart),
+            new(T("DriverSearch"), Search), Maintenance("InstallDriver", install),
+            Maintenance("StorageCount", counter), Maintenance("EraseTitle", Vendor), Maintenance("OwnershipTitle", Vendor)
         ];
     }
 
@@ -119,16 +123,17 @@ public sealed partial class MainViewModel
 
     private void UpdateFeatures()
     {
-        PublishFeatures(new(SelectedDevice, IsAdmin, SensorDevice.RestartSupported, HasServiceAction,
+        PublishFeatures(new(SelectedDevice, CanRequestMaintenance, SensorDevice.RestartSupported, HasServiceAction,
             ServiceDisabled, BiometricsDisabled, _enrollmentsKnown, EnrolledFingers,
             _guide.Total > 0, _chip, Offer, DeviceProblem, ReaderModel, SensorMaker, _sensorType,
-            _capabilities?.HasFlag(Capability.Indicator) == true, _reading, ServiceStopping));
+            _capabilities?.HasFlag(Capability.Indicator) == true, _reading, ServiceStopping, NeedsElevation));
     }
 
     internal void PublishFeatures(FeatureAvailability features)
     {
         Features = features;
         OnPropertyChanged(nameof(Features));
+        OnPropertyChanged(nameof(CanShowInstall));
         CommandManager.InvalidateRequerySuggested();
     }
 

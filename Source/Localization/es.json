@@ -139,6 +139,7 @@
   "System": "Sistema",
   "Compatibility": "Compatibilidad",
   "Available": "Disponible",
+  "WithElevation": "Con elevación de privilegios",
   "NeedsAdmin": "Requiere permisos de administrador",
   "NoHardwareId": "Sin ID de hardware",
   "NoMatchingId": "No hay un ID de hardware adecuado para buscar el controlador",

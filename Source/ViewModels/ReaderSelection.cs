@@ -17,6 +17,7 @@ public sealed partial class MainViewModel
     internal void StopPolling()
     {
         _closed = true;
+        _maintenance.Dispose();
         _driverSearchGeneration++;
     }
     public IReadOnlyList<ReaderChoice> Readers { get; private set; } = [];

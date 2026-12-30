@@ -15,6 +15,7 @@ internal static class RegressionTests
     internal static void Run(Action<string, bool, string> check)
     {
         void Test(string name, bool result) => check(name, result, result ? "OK" : "Failed");
+        MaintenanceTests.Run(Test);
         string[] names = ["Right thumb", "Right index finger", "Right middle finger", "Right ring finger",
             "Right little finger", "Left thumb", "Left index finger", "Left middle finger",
             "Left ring finger", "Left little finger"];
@@ -291,6 +292,11 @@ internal static class RegressionTests
             OverviewTests.Run(window, vm, test);
             CompatibilityTests.Run(window, vm, test);
             using var identity = WindowsIdentity.GetCurrent();
+            test($"{theme} maintenance controls request elevation only for standard users",
+                Elevation.GetShowShield(window.ServiceButton) == !vm.IsAdmin &&
+                Elevation.GetShowShield(window.SensorButton) == !vm.IsAdmin &&
+                Elevation.GetShowShield(window.ReadScannerButton) == !vm.IsAdmin &&
+                !Elevation.GetShowShield(window.RefreshButton) && !Elevation.GetShowShield(window.TouchButton));
             test($"{theme} account", vm.AccountName == identity.Name && window.AccountLabel.Text == identity.Name);
             foreach (uint state in new[] { AdvApi32Native.SERVICE_STOPPED, AdvApi32Native.SERVICE_RUNNING,
                          AdvApi32Native.SERVICE_STOP_PENDING, AdvApi32Native.SERVICE_START_PENDING, 0u })
@@ -299,8 +305,8 @@ internal static class RegressionTests
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
                 string expected = state switch { 1 => "Start", 4 => "Restart", _ => "" };
                 test($"{theme} service {state}", (string)window.ServiceButton.Content == expected &&
-                    window.ServiceButton.Visibility == (expected.Length > 0 && vm.IsAdmin ? Visibility.Visible : Visibility.Collapsed) &&
-                    vm.ServiceCommand.CanExecute(null) == (vm.IsAdmin && expected.Length != 0));
+                    window.ServiceButton.Visibility == (expected.Length > 0 && vm.CanRequestMaintenance ? Visibility.Visible : Visibility.Collapsed) &&
+                    vm.ServiceCommand.CanExecute(null) == (vm.CanRequestMaintenance && expected.Length != 0));
             }
             vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
             vm.ActivePage = "Fingers";
@@ -380,6 +386,10 @@ internal static class RegressionTests
                 !list.Children.OfType<System.Windows.Controls.Button>().Any(button => button.Command == vm.RefreshCommand));
             var signal = new TaskCompletionSource<IdentificationResult>();
             CancellationToken token = default;
+            vm.SetServiceStatus(AdvApi32Native.SERVICE_STOP_PENDING, T("Stopping"));
+            test($"{theme} service stop preserves the list and disables manual refresh",
+                !vm.RefreshCommand.CanExecute(null) && vm.EnrolledFingers.Count == 1);
+            vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
             var scan = vm.RunIdentificationAsync(ct => { token = ct; return signal.Task; });
             test($"{theme} scan allows commands", vm.RefreshCommand.CanExecute(null) && vm.IsIdentifying);
             window.Close();

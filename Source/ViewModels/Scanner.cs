@@ -81,12 +81,13 @@ public sealed partial class MainViewModel
 
     private async Task ChangeIndicatorAsync(BiometricDeviceInfo device, bool enabled)
     {
-        var reading = await Task.Run(() =>
+        var reading = IsAdmin ? await Task.Run(() =>
         {
             var result = _ioctl.SetIndicator(device, enabled);
             DeviceDiscoveryService.RequirePresent(device);
             return result;
-        });
+        }) : (await MaintainAsync(enabled ? MaintenanceAction.IndicatorOn : MaintenanceAction.IndicatorOff,
+            device)).Reading ?? throw new InvalidOperationException(T("IndicatorFailed"));
         SetReading(reading);
         if (reading.Enabled != enabled) ShowWarningKey("IndicatorFailed");
         else Result(LogLevel.Success, $"{T("Indicator")}: {IndicatorState}");

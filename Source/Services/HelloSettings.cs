@@ -63,7 +63,7 @@ internal sealed record HelloSettings(string Build, string Windows, HelloSetting 
         catch (DllNotFoundException) { return default; }
     }
 
-    internal static HelloSettings Read()
+    internal static HelloSettings Read(bool queryWinBio)
     {
         var version = Environment.OSVersion.Version;
         string build = version.Build.ToString();
@@ -93,6 +93,8 @@ internal sealed record HelloSettings(string Build, string Windows, HelloSetting 
             };
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException) { }
+        // Even a policy query can wait for the biometric service to finish stopping.
+        if (!queryWinBio) return new(build, windows, default, default, default, startup);
         var ess = ReadEss(out var supported);
         return new(build, windows, ReadPolicy(false), ReadPolicy(true), ess, startup, supported);
     }

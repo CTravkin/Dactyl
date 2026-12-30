@@ -25,6 +25,20 @@ internal static class LocalizationTests
     {
         using (var temp = new TemporarySettings())
         {
+            var profile = Path.Combine(temp.Root, "profile");
+            var installed = ThemeService.ResolveSettingsFile(temp.Root, profile);
+            test("Installed preferences use the current profile", installed == Path.Combine(profile, "Dactyl", "settings.json"));
+            ThemeService.SaveSettings(new() { Language = "ru" }, installed);
+            var marker = Path.Combine(temp.Root, "portable.ini");
+            File.WriteAllText(marker, "");
+            var portable = ThemeService.ResolveSettingsFile(temp.Root, profile);
+            test("Portable defaults ignore installed preferences", portable == Path.Combine(temp.Root, "Data", "settings.json") &&
+                ThemeService.LoadSettings(portable).Language == Auto && !File.Exists(portable));
+            ThemeService.SaveSettings(new() { Language = "es" }, portable);
+            File.Delete(marker);
+            test("Portable and profile settings stay independent", ThemeService.LoadSettings(portable).Language == "es" &&
+                ThemeService.LoadSettings(ThemeService.ResolveSettingsFile(temp.Root, profile)).Language == "ru");
+
             var path = Path.Combine(temp.Root, "settings.json");
             test("First launch uses defaults without creating a file", ThemeService.LoadSettings(path) is
                 { Language: Auto, Theme: AppThemeMode.System, ShowHands: false, HomePage: "Overview" } && !File.Exists(path));

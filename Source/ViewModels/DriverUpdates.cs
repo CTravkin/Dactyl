@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
             var detail = Offer.AmbiguousTarget ? T("AmbiguousTarget") :
                 Offer.MissingTerms ? T("TermsMissing") : Offer.Interactive ? T("Interactive") :
                 _driverStatusKey == "PartialOffers" ? T("PartialOffers") : "";
-            if (!IsAdmin && detail.Length == 0) detail = T("NeedsAdmin");
+            if (!CanRequestMaintenance && detail.Length == 0) detail = T("NeedsAdmin");
             if (MultipleOffers) return detail;
             return detail == "" ? Offer.Label : Offer.Label + Environment.NewLine + detail;
         }
@@ -91,7 +91,7 @@ public sealed partial class MainViewModel
         {
             if (p is DriverOffer offer && SelectedDevice is { } device)
                 await InstallDriverAsync(device, offer);
-        }, p => CanUseDevice && !_checkingDrivers && Features.CanSearch &&
+        }, p => CanUseDevice && CanRequestMaintenance && !_checkingDrivers && Features.CanSearch &&
             p is DriverOffer { Interactive: false, MissingTerms: false, AmbiguousTarget: false } offer &&
             ReferenceEquals(offer, Offer) && DriverOffers.Any(item => ReferenceEquals(item, offer)));
     }
@@ -186,7 +186,6 @@ public sealed partial class MainViewModel
             !InstallDriverCommand.CanExecute(offer)) return;
         await RunAsync(async () =>
         {
-            ClearOffers();
             SetDriverStatus("Checking");
             var progress = new Progress<string>(key =>
             {
@@ -198,9 +197,16 @@ public sealed partial class MainViewModel
             bool failed = false;
             try
             {
-                bool reboot = await Task.Run(() => _driverUpdates.Install(device, offer,
-                    ((IProgress<string>)progress).Report));
+                bool reboot = IsAdmin ? await Task.Run(() => _driverUpdates.Install(device, offer,
+                    ((IProgress<string>)progress).Report)) :
+                    (await MaintainAsync(MaintenanceAction.InstallDriver, device, offer,
+                        ((IProgress<string>)progress).Report)).Reboot;
                 key = reboot ? "Reboot" : "Installed";
+            }
+            catch (OperationCanceledException)
+            {
+                SetDriverStatus("OperationCanceled");
+                throw;
             }
             catch (Exception ex)
             {
@@ -210,6 +216,7 @@ public sealed partial class MainViewModel
                     "AmbiguousTarget", "MaintenanceBusy", "ServiceChanged"];
                 key = reasons.FirstOrDefault(k => ex.Message.StartsWith(T(k), StringComparison.Ordinal)) ?? "InstallFailed";
             }
+            ClearOffers();
             await RefreshAfterOperationAsync(driverChanged: !failed);
             Result(failed ? LogLevel.Error : LogLevel.Success, T(key));
             DriverResult(key, failed || key == "Reboot");

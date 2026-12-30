@@ -40,6 +40,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly WbioServiceController _wbioController = new();
     private readonly WinBioService _winBio;
     private readonly SynapticsIoctlService _ioctl;
+    private readonly MaintenanceSession _maintenance = new();
+    public bool NeedsElevation => !IsAdmin && !_maintenance.Active;
+    internal bool CanRequestMaintenance => IsAdmin || MaintenanceSession.CanLaunch;
+
+    private Task<MaintenanceReply> MaintainAsync(MaintenanceAction action, BiometricDeviceInfo? reader = null,
+        DriverOffer? offer = null, Action<string>? progress = null) =>
+        _maintenance.RunAsync(new(action, reader, offer, Strings.LanguageCode),
+            progress ?? (_ => { }), message => Log(LogLevel.Info, message));
     private readonly AppSettings _settings;
     private readonly Action<AppThemeMode>? _onThemeChanged;
 
@@ -306,7 +314,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             SetNotice(Area.Service, key);
             BeginOperation(key);
-            await Task.Run(() => _wbioController.StartOrRestart(expected, message => Log(LogLevel.Info, message)));
+            if (IsAdmin)
+                await Task.Run(() => _wbioController.StartOrRestart(expected, message => Log(LogLevel.Info, message)));
+            else await MaintainAsync(restart ? MaintenanceAction.RestartService : MaintenanceAction.StartService);
             await RefreshAfterOperationAsync();
             Feedback(Area.Service, restart ? "ServiceRestarted" : "ServiceStarted");
         }, area: Area.Service);
@@ -379,12 +389,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         using var id = WindowsIdentity.GetCurrent();
         AccountName = id.Name;
         IsAdmin = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+        _maintenance.Changed += () =>
+        {
+            if (_closed) return;
+            OnPropertyChanged(nameof(NeedsElevation));
+            UpdateFeatures();
+        };
 
         DismissCommand = new RelayCommand(_ => Dismiss());
         InitializeDriverCommands();
         ServiceCommand = new RelayCommand(async _ => await ManageServiceAsync(),
             _ => IsIdle && Features.CanService);
-        RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle);
+        RefreshCommand = new RelayCommand(async _ => await RefreshAllAsync(), _ => IsIdle && !ServiceStopping);
         TouchCommand = new RelayCommand(async _ => await TestTouchAsync(),
             _ => _touchTest != null || IsIdle && IsResetPage && Features.CanTouch && !ServiceStopping);
         ReadScannerCommand = DeviceCommand(Area.Read, ReadScannerAsync, () => CanUseDevice && Features.CanRead);
@@ -401,7 +417,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         EraseDatabaseCommand = DeviceCommand(Area.Erase, EraseDatabaseAsync, () => CanUseVendor);
         RestartSensorCommand = new RelayCommand(async _ =>
         {
-            if (SelectedDevice is { } device && ConfirmationDialog.Restart(device) && ReferenceEquals(device, SelectedDevice))
+            if (SelectedDevice is { } device && ConfirmationDialog.Restart(device) && ReferenceEquals(device, SelectedDevice) && Features.CanRestart)
                 await RunAsync(() => RestartSensorAsync(device), area: Area.Sensor);
         }, _ => IsIdle && Features.CanRestart);
         ResetOwnershipCommand = DeviceCommand(Area.ResetOwner, ResetOwnershipAsync, () => CanUseVendor);
@@ -440,8 +456,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public bool IsIdle => !IsBusy;
     private bool CanChangeIndicator => CanUseDevice && IsResetPage && Features.HasIndicator && IndicatorKnown;
-    private bool CanUseDevice => IsIdle && IsAdmin && FeatureAvailability.HasTarget(SelectedDevice);
-    private bool CanUseVendor => IsIdle && Features.Direct && CanReadStorage(SelectedDevice, IsAdmin);
+    private bool CanUseDevice => IsIdle && !ServiceStopping && CanRequestMaintenance && FeatureAvailability.HasTarget(SelectedDevice);
+    private bool CanUseVendor => IsIdle && Features.Direct && CanReadStorage(SelectedDevice, CanRequestMaintenance);
 
     internal static bool CanReadStorage(BiometricDeviceInfo? device, bool elevated) =>
         elevated && FeatureAvailability.HasTarget(device) && FeatureAvailability.IsVendor(device);
@@ -492,6 +508,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             };
             if (key != null) BeginOperation(key);
             await operation();
+        }
+        catch (OperationCanceledException) when (!IsAdmin && area is Area.Service or Area.Sensor or
+            Area.Read or Area.ReadIndicator or Area.Indicator or Area.Erase or Area.ResetOwner or Area.Driver)
+        {
+            if (area is Area.Service or Area.Sensor) SetNotice(area, null);
+            Result(LogLevel.Info, T("OperationCanceled"));
         }
         catch (MaintenanceBusyFailure ex)
         {
@@ -574,7 +596,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         ClearEnrollments();
         ClearChip();
-        _hello = await Task.Run(HelloSettings.Read);
+        RefreshServiceStatus();
+        bool queryWinBio = !ServiceStopping;
+        _hello = await Task.Run(() => HelloSettings.Read(queryWinBio));
         LogSystem();
         foreach (var field in new[] { nameof(Build), nameof(WindowsEdition), nameof(Biometrics), nameof(BiometricsHint),
             nameof(Logon), nameof(LogonHint), nameof(Ess), nameof(EssHint), nameof(EssSupport), nameof(EssState), nameof(ServiceStartup) }) OnPropertyChanged(field);
@@ -602,7 +626,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SelectedDevice = device;
         SetReaders(readers);
         LogReader(device);
-        if (BiometricsDisabled || ServiceDisabled || DeviceProblem != null)
+        RefreshServiceStatus();
+        if (BiometricsDisabled || ServiceDisabled || ServiceStopping || DeviceProblem != null)
         {
             ObserveWinBio(false);
             return;
@@ -676,9 +701,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ChipCountResult? chip;
         try
         {
-            (reading, chip) = await Task.Run(() => _ioctl.ReadScanner(device, counter));
+            if (IsAdmin) (reading, chip) = await Task.Run(() => _ioctl.ReadScanner(device, counter));
+            else
+            {
+                var reply = await MaintainAsync(counter ? MaintenanceAction.ReadCounter : MaintenanceAction.Read, device);
+                reading = reply.Reading ?? throw new InvalidOperationException(T("ReadFailed"));
+                chip = reply.Count;
+            }
         }
-        catch (InvalidOperationException ex) when (ex is not MaintenanceBusyFailure && !ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
+        catch (InvalidOperationException ex) when (ex is not MaintenanceBusyFailure &&
+            !ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal) && ex.Message != T("ServiceBusy"))
         {
             Log(LogLevel.Warning, Journal.Error(ex));
             reading = new();
@@ -714,7 +746,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task EraseDatabaseAsync(BiometricDeviceInfo device)
     {
-        var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
+        var verification = IsAdmin ? await Task.Run(() => _ioctl.EraseDatabase(device)) :
+            (await MaintainAsync(MaintenanceAction.Erase, device)).Count ?? throw new MaintenanceFailure(new InvalidOperationException());
         Result(LogLevel.Warning, EraseOutcome(verification));
         await ReportMaintenanceAsync(
             () => verification.ReportedCount is int n ? F("Remaining", n) : T("EraseUnconfirmed"),
@@ -725,7 +758,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         SetNotice(Area.Sensor, "SoftTitle");
         bool hadList = _enrollmentsKnown;
-        await SensorDevice.RestartAsync(device, _discovery, _winBio, () => Feedback(Area.Sensor, "SensorTimeout", true));
+        if (IsAdmin)
+            await SensorDevice.RestartAsync(device, _discovery, _winBio, () => Feedback(Area.Sensor, "SensorTimeout", true));
+        else await MaintainAsync(MaintenanceAction.RestartSensor, device,
+            progress: key => Feedback(Area.Sensor, key, true));
         await RefreshAfterOperationAsync();
         if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
         if (!RestartVerified(_sensorStatus, device.WinBioUnitId.HasValue, SelectedDevice.WinBioUnitId,
@@ -742,7 +778,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ResetOwnershipAsync(BiometricDeviceInfo device)
     {
-        await Task.Run(() => _ioctl.ResetOwnership(device));
+        if (IsAdmin) await Task.Run(() => _ioctl.ResetOwnership(device));
+        else await MaintainAsync(MaintenanceAction.ResetOwner, device);
         Result(LogLevel.Warning, T("OwnerUnconfirmed"));
         await ReportMaintenanceAsync(() => T("OwnerUnconfirmed"), () => RefreshAfterOperationAsync());
     }
@@ -793,6 +830,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         try
         {
+            // A late STOP_PENDING must not turn a failed operation into a blocking WinBio call.
+            RefreshServiceStatus();
+            if (ServiceStopping && !driverChanged) return;
             await RefreshAsync(driverChanged);
         }
         catch (Exception ex)

@@ -21,10 +21,10 @@ internal static class CompatibilityTests
         static FeatureAvailability State(BiometricDeviceInfo? device, bool admin = true, bool listed = true,
             bool disabled = false, bool serviceOff = false, bool oldWindows = false, byte[]? slots = null,
             ChipCountResult? reply = null, DriverOffer? offer = null, bool indicator = false,
-            WbdiReading? reading = null, bool stopping = false) =>
+            WbdiReading? reading = null, bool stopping = false, bool elevate = false) =>
             new(device, admin, !oldWindows, true, serviceOff, disabled, listed,
                 (slots ?? []).Select(slot => new EnrolledFingerItem { UnitId = 3, IsCurrentUser = true, SubFactor = slot }),
-                true, reply, offer, indicator: indicator, reading: reading, serviceStopping: stopping);
+                true, reply, offer, indicator: indicator, reading: reading, serviceStopping: stopping, needsElevation: elevate);
         static string? Reason(FeatureAvailability f, string key) => f.Rows.Single(row => row.Name == T(key)).Reason;
         void Apply(FeatureAvailability f)
         {
@@ -57,6 +57,9 @@ internal static class CompatibilityTests
             tips[0].IsEnabled && tips.Skip(1).All(tip => !tip.IsEnabled));
         map.Populate([new() { SubFactor = 1 }], false, canEnroll: true);
         Check("empty slots are restored with enrollment", tips.All(tip => tip.IsEnabled));
+        var starting = State(Reader("starting", null), listed: false, stopping: true);
+        Check("service stop at launch postpones WinBio without misreporting the reader",
+            starting.HasScanner && !starting.Fingerprints && Reason(starting, "ListPrints") == "ServiceBusy");
         Check("service stopping permits browsing the snapshot", pending.Fingerprints &&
             Reason(pending, "ListPrints") == null);
         Check("service stopping preserves list but prevents new sessions", pending.Fingerprints &&
@@ -76,6 +79,26 @@ internal static class CompatibilityTests
             Reason(State(it, offer: new("id", 1, "hw", "title", null, "", false)), "InstallDriver") == null);
         Check("OEM count not verified", State(oem).Direct && !State(oem).HasCounter);
         var package = new DriverOffer("id", 1, "hw", "title", null, "", false);
+        var before = State(it, offer: package, indicator: true, elevate: true);
+        var after = State(it, offer: package, indicator: true);
+        string[] administrative = ["ManageService", "SoftTitle", "Indicator", "InstallDriver", "StorageCount", "EraseTitle", "OwnershipTitle"];
+        var stopping = State(it, offer: package, slots: [3], indicator: true, stopping: true, elevate: true);
+        Check("a pending service stop blocks another maintenance request, not the snapshot",
+            stopping.Fingerprints && stopping.CanSearch && !stopping.CanService && !stopping.CanInstall &&
+            !stopping.CanRestart && !stopping.CanRead && !stopping.Direct && !stopping.HasIndicator &&
+            administrative.All(key => Reason(stopping, key) == "ServiceBusy") &&
+            !stopping.Rows.Any(row => row.RequiresElevation));
+        Check("pending stop also blocks direct reads on generic devices", !pending.CanRead &&
+            Reason(State(it, stopping: true), "InstallDriver") == "NeedsOffer");
+        Check("UAC actions stay available", before.Rows.Count(r => r.RequiresElevation) == administrative.Length &&
+            administrative.All(key => before.Rows.Single(r => r.Name == T(key)) is { Available: true, RequiresElevation: true } row &&
+                row.Status == T("WithElevation") && after.Rows.Single(r => r.Name == row.Name).Status == T("Available")));
+        Check("Accessible row names follow availability", before.Rows.Concat(after.Rows)
+            .All(row => row.ToString() == $"{row.Name} — {row.Status}"));
+        Check("UAC does not hide blockers or change ordinary actions",
+            Reason(State(it, elevate: true), "InstallDriver") == "NeedsOffer" &&
+            !State(generic, elevate: true).Rows.Single(r => r.Name == T("EraseTitle")).RequiresElevation &&
+            before.Rows.Single(r => r.Name == T("DriverSearch")).Status == T("Available"));
         Check("unavailable driver actions", !State(it, offer: package with { MissingTerms = true }).CanInstall &&
             !State(it, offer: package with { Interactive = true }).CanInstall && !State(it, admin: false, offer: package).CanInstall);
         Check("unverified drivers", !State(changed).HasCounter && State(changed).Direct);

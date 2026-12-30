@@ -4,8 +4,8 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Erforderlich für direkten DeviceIoControl-Zugriff (INF: D:P(A;;GA;;;BA)(A;;GA;;;SY)) und WbioSrvc-Steuerung -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!-- Only the maintenance process requests elevation. WinBio stays with the caller. -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

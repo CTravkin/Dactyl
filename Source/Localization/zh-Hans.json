@@ -139,6 +139,7 @@
   "System": "系统",
   "Compatibility": "兼容性",
   "Available": "可用",
+  "WithElevation": "提升权限后可用",
   "NeedsAdmin": "需要管理员权限",
   "NoHardwareId": "无硬件 ID",
   "NoMatchingId": "没有可用于匹配驱动程序包的硬件 ID",
