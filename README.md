@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-Dactyl is a **fingerprint manager for Windows**. It helps you identify a Windows Hello entry by touch, replace individual fingerprints and test your reader.
+Dactyl is a **fingerprint manager for Windows**. It helps you find the Windows Hello entry for a finger, replace individual fingerprints and test your reader.
 
 Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by **Antonio Martorana**.
 
@@ -10,8 +10,8 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Windows Hello fingerprints
 
-- **Recognition.** Touch the reader to highlight the matching entry in the list or on the hand diagram. Dactyl checks only the current account’s fingerprints on the selected reader.
-- **Enrollment.** You can specify which finger you’re enrolling. The wizard adapts to the sensor’s requirements and suggests which part of your finger to use.
+- **Recognition.** Touch the sensor or swipe your finger across it, depending on the reader. Dactyl highlights the match in the list or on the hand diagram. Only the current account’s fingerprints on the selected reader are checked.
+- **Enrollment.** You can specify which finger you’re enrolling. On swipe readers, the wizard shows when to swipe again. On touch sensors, it can suggest which part of your finger to use next.
 - **Removal and replacement.** Remove individual fingerprints or replace entries assigned to a specific finger.
 
 > [!WARNING]
@@ -19,7 +19,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Reader and driver
 
-- **Sensor test.** Check whether the selected reader responds to a touch, even with an unenrolled finger.
+- **Sensor test.** Check whether the selected reader detects a touch or swipe, even with an unenrolled finger.
 - **Device details.** View the sensor model, firmware version, device IDs, driver version and date, and on-device storage and processing capabilities.
 - **Reader storage.** Compare the current user’s fingerprint count with the total number of entries stored on the reader.
 - **Indicator light.** Choose whether the light turns on when the sensor activates.
@@ -48,7 +48,7 @@ Direct driver access briefly stops the Windows Biometric Service. Fingerprint si
 
 ## Platforms
 
-**Most Dactyl features work with any fingerprint reader available through WinBio on Windows x64.** Regardless of the manufacturer, you can list, enroll, recognize, replace and remove Windows Hello fingerprints, test the sensor’s response to touch, switch between readers and check for driver updates.
+**Most Dactyl features work with any fingerprint reader available through WinBio on Windows x64.** Regardless of the manufacturer, you can list, enroll, recognize, replace and remove Windows Hello fingerprints, test the sensor, switch between readers and check for driver updates.
 
 The reader and its driver determine which sensor details are available and whether you can control the indicator light. Restarting a reader requires Windows build 19041 or later.
 
