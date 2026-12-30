@@ -6,7 +6,7 @@
 
 1. Update `Version` and `BuildNumber` in `Source/Dactyl.csproj` once for the application revision. Use the exact three-part version as the Git tag, for example `2.0.0`. Add English notes in `Installer/ReleaseNotes/X.Y.Z.md`.
 2. Run the application tests and build the installer and archive locally with `./Installer/Build.ps1`. Run `Installer/Test-Setup.ps1` only on a disposable Windows machine.
-3. Push `dev`. Check the Windows job for that commit. Promote it to `release` by fast-forward only. Stop if the branches diverge. Check the resulting commit and the Windows job for `release`.
+3. Push `dev`. Check the Windows job for that commit. Promote it to `release` by fast-forward only. Stop if the branches diverge. Check the resulting commit and the Windows job for `release`. If a push has no check run, use `gh workflow run release.yml --ref dev` or `gh workflow run release.yml --ref release` with no version. Check the run SHA before proceeding.
 
 ```powershell
 git fetch origin

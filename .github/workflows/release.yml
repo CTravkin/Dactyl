@@ -1,5 +1,5 @@
 name: Dactyl
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Draft Dactyl {0}', inputs.version) || format('Check {0}', github.ref_name) }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.version != '' && format('Draft Dactyl {0}', inputs.version) || format('Check {0}', github.ref_name) }}
 
 on:
   push:
@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Prepare a draft from release (X.Y.Z)'
-        required: true
+        description: 'Leave empty to test, or enter X.Y.Z to stage a draft from release'
+        required: false
         type: string
 
 permissions:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || inputs.version == ''
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -33,7 +33,7 @@ jobs:
         run: ./Installer/Test-Candidate.ps1
 
   draft:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'CTravkin/Dactyl' && github.ref == 'refs/heads/release'
+    if: github.event_name == 'workflow_dispatch' && inputs.version != '' && github.repository == 'CTravkin/Dactyl' && github.ref == 'refs/heads/release'
     runs-on: windows-latest
     timeout-minutes: 25
     concurrency: dactyl-release
