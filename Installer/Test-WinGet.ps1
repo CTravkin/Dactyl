@@ -10,6 +10,24 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
 $version = ([xml](Get-Content "$PSScriptRoot/../Source/Dactyl.csproj" -Raw)).Project.PropertyGroup.Version
 $manifest = & "$PSScriptRoot/New-WinGetManifest.ps1" -Artifacts $Artifacts
 $scope = 'prerequisites'
+function Show-WinGetDialog([Diagnostics.Process]$Process) {
+    # Read only the WinGet window on the disposable runner. Never accept a prompt.
+    if (!$Process.MainWindowHandle) { return }
+    try {
+        Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+        $window = [Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle)
+        $items = $window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+        foreach ($item in $items) {
+            $control = $item.Current
+            if (!$control.IsPassword -and $control.ControlType.ProgrammaticName -in 'ControlType.Text','ControlType.Button') {
+                $text = $control.Name -replace 'https?://\S+', '[URL]' -replace '[\r\n]', ' '
+                if ($text) { Write-Output "WinGet dialog: $($text.Substring(0,[Math]::Min(200,$text.Length)))" }
+            }
+        }
+    } catch {
+        Write-Warning 'The WinGet dialog could not be inspected'
+    }
+}
 function Invoke-DactylWinGet {
     $log = Join-Path $env:RUNNER_TEMP "dactyl-$scope-$($args[0]).log"
     $info = [Diagnostics.ProcessStartInfo]::new((Get-Command winget.exe).Source)
@@ -23,6 +41,7 @@ function Invoke-DactylWinGet {
     $process = [Diagnostics.Process]::Start($info)
     try {
         if (!$process.WaitForExit(120000)) {
+            Show-WinGetDialog $process
             Get-Process -Name 'winget','Dactyl*','is-*','windowsdesktop-runtime*' -ErrorAction Ignore |
                 Select-Object ProcessName, MainWindowTitle, Responding | Format-Table | Out-Host
             Get-CimInstance Win32_Process -Filter "Name LIKE 'Dactyl%' OR Name LIKE 'is-%.tmp'" |
@@ -65,7 +84,7 @@ foreach ($scope in 'user','machine') {
     $dir = $machine ? "$env:ProgramFiles\Dactyl" : "$env:LOCALAPPDATA\Programs\Dactyl"
     $exe = Join-Path $dir 'Dactyl.exe'
     if (Test-Path -LiteralPath $dir) { throw 'Existing Dactyl directory' }
-    Invoke-DactylWinGet install --manifest $manifest --scope $scope --silent --accept-package-agreements @agreements
+    Invoke-DactylWinGet install --manifest $manifest --scope $scope --dependency-source winget --silent --accept-package-agreements @agreements
     $entry = Get-ItemProperty -LiteralPath "$($hive):\$key"
     if ((Test-Path -LiteralPath "$($other):\$key") -or $entry.DisplayVersion -cne $version -or
         $entry.DisplayName -cne 'Dactyl' -or $entry.Publisher -cne 'Constantine Travkin' -or

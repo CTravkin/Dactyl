@@ -9,7 +9,11 @@ permissions:
 jobs:
   test:
     if: github.repository == 'CTravkin/Dactyl' && github.ref == 'refs/heads/dev'
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
       run:
@@ -53,7 +57,7 @@ jobs:
             if ($LASTEXITCODE) { throw "Unverified release asset: $file" }
           }
           "ASSETS=$assets" >> $env:GITHUB_ENV
-      - name: Install and uninstall from the candidate manifest
-        run: ./Installer/Test-WinGet.ps1 -Artifacts $env:ASSETS
       - name: Check upgrades, portable files and shortcut selection
         run: ./Installer/Test-Setup.ps1 -Artifacts $env:ASSETS
+      - name: Install and uninstall from the candidate manifest
+        run: ./Installer/Test-WinGet.ps1 -Artifacts $env:ASSETS
