@@ -6,6 +6,8 @@ Dactyl is a **fingerprint manager for Windows**. It helps you find the Windows H
 
 Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by **Antonio Martorana**.
 
+[How to install Dactyl](#installation)
+
 ## Features
 
 ### Windows Hello fingerprints
@@ -69,23 +71,74 @@ Enrollment, Windows sign-in, recognition, reader restart, indicator control and 
 
 ## Installation
 
-The x64 installer offers installation for all users, the current user or a portable folder. Start menu and desktop shortcuts are optional. If .NET is missing, Setup offers to install it for the computer. The portable ZIP requires the same runtime on the destination computer.
+### Download and verify
 
-Installed copies use `%LOCALAPPDATA%\Dactyl\settings.json`. A `portable.ini` file next to the executable selects `Data\settings.json` in that folder. Only app preferences travel with the portable copy.
+Open the version you want on the [Dactyl releases page](https://github.com/CTravkin/Dactyl/releases). Under **Assets**, download `SHA256.txt` and one of these files.
 
-Windows Hello uses the account running Dactyl. A shield marks actions that need elevation. Windows requests administrator privileges for a separate maintenance process. When an action has a confirmation dialog, the elevation prompt follows confirmation. Dactyl reuses it until the window closes. Compatibility shows **Available with elevation** until access is granted.
+- **`Dactyl_X.Y.Z.exe`** — Windows x64 installer with three installation modes.
+- **`Dactyl_X.Y.Z.zip`** — portable version without an installer.
 
-For unattended installation, add `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` to one of the following modes.
+> [!IMPORTANT]
+> The installer and app have no Authenticode signature. Microsoft Defender SmartScreen may flag the app as unrecognized, and Windows may show “Unknown publisher” when requesting administrator privileges.
+>
+> If you downloaded the file from an official Dactyl release and its checksum matches, you can select **More info → Run anyway** in SmartScreen. If a security policy blocks the app, contact your administrator.
 
-| Switch | Destination |
-| --- | --- |
-| `/ALLUSERS` | Program Files, requires elevation |
-| `/CURRENTUSER` | Programs in the current user profile |
-| `/PORTABLE` | `Dactyl` at the root of the Windows drive |
+<details>
+<summary>How to verify the download</summary>
 
-Use `/DIR="D:\Apps\Dactyl"` to choose another folder. For a fully unattended per-user installation without elevation, install .NET 10 Desktop Runtime x64 first. WinGet distributes the runtime at machine scope. Before installing Dactyl with an explicit `--scope user`, install `Microsoft.DotNet.DesktopRuntime.10` with `--scope machine`. Portable extraction works without .NET.
+Open PowerShell in the download folder. In these examples for version 2.0.0, replace the filename with the name of the installer or ZIP you downloaded.
 
-For all users, choose a folder where standard users can read and run files but cannot modify them. For current-user and portable copies, use a folder only trusted users can modify. Check the executable location before granting elevation. When you select all users interactively with `/LOG="path"`, the second wizard appends `.allusers.log` to the log filename.
+```powershell
+Get-FileHash -Algorithm SHA256 .\Dactyl_2.0.0.exe
+```
+
+Compare the `Hash` value with the entry for that file in `SHA256.txt` from the same release. Letter case does not matter. If the values differ, do not run the file.
+
+If you have [GitHub CLI](https://cli.github.com/), you can also verify that GitHub Actions built the file from Dactyl’s `release` branch.
+
+```powershell
+gh attestation verify .\Dactyl_2.0.0.exe --repo CTravkin/Dactyl --source-ref refs/heads/release
+```
+
+</details>
+
+### Choose an installation mode
+
+**EXE installer.** Double-click the file, then choose a mode and a folder. For a regular installation, you can add Start menu and desktop shortcuts.
+
+| Mode | Default folder | Administrator privileges |
+| --- | --- | --- |
+| Install for all users | `%ProgramFiles%\Dactyl` | Required |
+| Install for me only | `%LOCALAPPDATA%\Programs\Dactyl` | Not required if .NET is already installed |
+| Portable version | `Dactyl` at the root of the Windows drive, usually `C:\Dactyl` | Not required to extract to a writable folder |
+
+**ZIP archive.** Extract the entire archive into a separate folder and run `Dactyl.exe`. Keep `portable.ini` next to the executable.
+
+**.NET 10 Desktop Runtime x64** is required to run Dactyl in every mode. If it’s missing, regular setup offers to download it from Microsoft. Installing .NET requires administrator privileges even if you select **Install for me only**. You can extract the portable version without .NET, but you’ll need to install the runtime separately before launching Dactyl.
+
+Installed copies store preferences in `%LOCALAPPDATA%\Dactyl\settings.json`. Portable copies use `Data\settings.json` in the app folder. Windows Hello fingerprints do not travel with the portable copy.
+
+### Administrator privileges in Dactyl
+
+Run Dactyl under the account whose fingerprints you want to manage. Windows Hello fingerprint management does not require running Dactyl as administrator.
+
+A shield on a button and **Available with elevation** under **Settings → Compatibility** mean the action is available once you approve a Windows User Account Control (UAC) prompt. Examples include restarting the reader and installing a driver. If Dactyl asks you to confirm the action, the UAC prompt appears after confirmation.
+
+Once you approve the request, Windows starts a separate maintenance process and the status changes to **Available**. Dactyl reuses that process without another UAC prompt while it’s running. The process exits when you close the window.
+
+For all users, choose a folder where standard users can read and run files but cannot modify them. For current-user and portable copies, use a folder only trusted users can modify. Check the app’s path before approving a UAC prompt.
+
+### Unattended installation
+
+This example installs Dactyl for the current user with .NET already installed.
+
+```powershell
+.\Dactyl_2.0.0.exe /CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+```
+
+To install for all users, open PowerShell as administrator and replace `/CURRENTUSER` with `/ALLUSERS`. For a portable copy, use `/PORTABLE` instead of `/CURRENTUSER`. Use `/DIR="D:\Apps\Dactyl"` to choose another folder. When you select all users interactively with `/LOG="path"`, the second wizard appends `.allusers.log` to the log filename.
+
+WinGet distributes .NET at machine scope. If the runtime is missing, install `Microsoft.DotNet.DesktopRuntime.10` with `--scope machine` before installing Dactyl with `--scope user`.
 
 ## Operations
 
