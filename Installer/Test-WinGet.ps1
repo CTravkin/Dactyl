@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Artifacts,
-    [Parameter(Mandatory)][ValidateSet('user','machine')][string]$TestScope
+    [Parameter(Mandatory)][ValidateSet('user','machine')][string]$TestScope,
+    [switch]$Direct
 )
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or
@@ -16,6 +17,38 @@ $scope = 'prerequisites'
 function Show-WinGetDialog {
     # Read only the WinGet window on the disposable runner. Never accept a prompt.
     try {
+        # A service desktop can have native dialogs without an accessible UI Automation tree.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class DactylDialogInfo {
+    public delegate bool Callback(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint tid, Callback callback, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr root, Callback callback, IntPtr data);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr handle, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr handle, uint message, IntPtr size, StringBuilder text, uint flags, uint timeout, out IntPtr result);
+    public static void Inspect(uint tid) {
+        EnumThreadWindows(tid, (root, _) => {
+            EnumChildWindows(root, (child, unused) => {
+                var kind = new StringBuilder(64);
+                GetClassName(child, kind, kind.Capacity);
+                if (kind.ToString() == "Static" || kind.ToString() == "Button") {
+                    var text = new StringBuilder(240);
+                    SendMessageTimeout(child, 0x000D, (IntPtr)text.Capacity, text, 2, 150, out var result);
+                    if (text.Length > 0 && !text.ToString().Contains("://"))
+                        Console.WriteLine("WinGet control: " + text.ToString().Replace('\n',' ').Replace('\r',' '));
+                }
+                return true;
+            }, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+    }
+}
+'@
+        foreach ($thread in (Get-Process -Name winget -ErrorAction Ignore).Threads) {
+            [DactylDialogInfo]::Inspect($thread.Id)
+        }
         Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
         $root = [Windows.Automation.AutomationElement]::RootElement
         $condition = [Windows.Automation.Condition]::TrueCondition
@@ -37,7 +70,7 @@ function Show-WinGetDialog {
     }
 }
 function Invoke-DactylWinGet {
-    $log = Join-Path $env:RUNNER_TEMP "dactyl-$scope-$($args[0]).log"
+    $log = Join-Path $env:RUNNER_TEMP "dactyl-$scope-$Direct-$($args[0]).log"
     $info = [Diagnostics.ProcessStartInfo]::new((Get-Command winget.exe).Source)
     $info.UseShellExecute = $false
     foreach ($arg in $args) { $info.ArgumentList.Add($arg) }
@@ -87,16 +120,18 @@ function Assert-DactylAbsent {
         if (Test-Path -LiteralPath $path) { throw "Unexpected Dactyl entry: $path" }
     }
 }
-$archive = Join-Path $env:RUNNER_TEMP 'Dactyl-reference'
+$archive = Join-Path $env:RUNNER_TEMP "Dactyl-reference-$Direct"
 Expand-Archive -LiteralPath "$Artifacts/Dactyl_$version.zip" -DestinationPath $archive
 $expected = (Get-FileHash -LiteralPath "$archive/Dactyl.exe").Hash
-function Test-DactylScope($scope, [switch]$Direct) {
+function Test-DactylScope($scope) {
     Assert-DactylAbsent
     $machine = $scope -eq 'machine'
     $hive, $other = $machine ? ('HKLM','HKCU') : ('HKCU','HKLM')
     $dir = $machine ? "$env:ProgramFiles\Dactyl" : "$env:LOCALAPPDATA\Programs\Dactyl"
     $exe = Join-Path $dir 'Dactyl.exe'
-    if (Test-Path -LiteralPath $dir) { throw 'Existing Dactyl directory' }
+    if ((Test-Path -LiteralPath $dir) -and ($Direct -or (Get-ChildItem -LiteralPath $dir -Force))) {
+        throw 'Existing Dactyl files'
+    }
     if ($Direct) {
         # Exercise resolution and ARP removal independently of the shell launch from a local manifest.
         $download = Join-Path $env:RUNNER_TEMP 'winget-download'
@@ -124,10 +159,16 @@ function Test-DactylScope($scope, [switch]$Direct) {
         throw "Wrong $scope shortcuts"
     }
     Invoke-DactylWinGet uninstall --product-code CTravkin.Dactyl_is1 --scope $scope --silent @agreements
+    # The Inno self-deleter can finish after the uninstaller has returned.
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ((Test-Path -LiteralPath $dir) -and $timer.Elapsed.TotalSeconds -lt 15) {
+        Start-Sleep -Milliseconds 250
+    }
     Assert-DactylAbsent
-    if (Test-Path -LiteralPath $exe) { throw "WinGet left the $scope executable" }
+    if ((Test-Path -LiteralPath $dir) -and (Get-ChildItem -LiteralPath $dir -Force)) {
+        throw "WinGet left files in the $scope installation directory"
+    }
     $source = $Direct ? 'Direct setup' : 'WinGet install'
     Write-Output "$source ($scope) verified: binary, registration, shortcut and WinGet removal"
 }
-Test-DactylScope $TestScope -Direct
 Test-DactylScope $TestScope

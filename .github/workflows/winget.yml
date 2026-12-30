@@ -62,6 +62,10 @@ jobs:
           "ASSETS=$assets" >> $env:GITHUB_ENV
       - name: Check upgrades, portable files and shortcut selection
         run: ./Installer/Test-Setup.ps1 -Artifacts $env:ASSETS
+      - name: Verify WinGet download, direct setup and WinGet removal
+        env:
+          TEST_SCOPE: ${{ matrix.scope }}
+        run: ./Installer/Test-WinGet.ps1 -Artifacts $env:ASSETS -TestScope $env:TEST_SCOPE -Direct
       - name: Install and uninstall from the candidate manifest
         env:
           TEST_SCOPE: ${{ matrix.scope }}
