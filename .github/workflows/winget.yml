@@ -13,6 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        scope: [user, machine]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -28,12 +29,14 @@ jobs:
           path: distribution
           persist-credentials: false
       - name: Prepare WinGet on the disposable runner
+        env:
+          TEST_OS: ${{ matrix.os }}
         run: |
           $ErrorActionPreference = 'Stop'
           if (!(Get-Command winget.exe -ErrorAction Ignore) -or
               [version]((winget --version).TrimStart('v')) -lt [version]'1.28.0') {
             Install-Module Microsoft.WinGet.Client -RequiredVersion 1.30.320 -Repository PSGallery -Scope CurrentUser -Force
-            Repair-WinGetPackageManager -Latest
+            Repair-WinGetPackageManager -Latest -AllUsers:($env:TEST_OS -eq 'windows-2022')
           }
           winget --version
           if ($LASTEXITCODE) { throw 'WinGet is unavailable' }
@@ -60,4 +63,6 @@ jobs:
       - name: Check upgrades, portable files and shortcut selection
         run: ./Installer/Test-Setup.ps1 -Artifacts $env:ASSETS
       - name: Install and uninstall from the candidate manifest
-        run: ./Installer/Test-WinGet.ps1 -Artifacts $env:ASSETS
+        env:
+          TEST_SCOPE: ${{ matrix.scope }}
+        run: ./Installer/Test-WinGet.ps1 -Artifacts $env:ASSETS -TestScope $env:TEST_SCOPE

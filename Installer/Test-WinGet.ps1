@@ -1,7 +1,10 @@
 #Requires -Version 7.4
 # Only run on an isolated GitHub-hosted Windows runner.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Artifacts)
+param(
+    [Parameter(Mandatory)][string]$Artifacts,
+    [Parameter(Mandatory)][ValidateSet('user','machine')][string]$TestScope
+)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or
     $env:GITHUB_REPOSITORY -cne 'CTravkin/Dactyl' -or $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') {
@@ -10,18 +13,22 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
 $version = ([xml](Get-Content "$PSScriptRoot/../Source/Dactyl.csproj" -Raw)).Project.PropertyGroup.Version
 $manifest = & "$PSScriptRoot/New-WinGetManifest.ps1" -Artifacts $Artifacts
 $scope = 'prerequisites'
-function Show-WinGetDialog([Diagnostics.Process]$Process) {
+function Show-WinGetDialog {
     # Read only the WinGet window on the disposable runner. Never accept a prompt.
-    if (!$Process.MainWindowHandle) { return }
     try {
         Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-        $window = [Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle)
-        $items = $window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
-        foreach ($item in $items) {
-            $control = $item.Current
-            if (!$control.IsPassword -and $control.ControlType.ProgrammaticName -in 'ControlType.Text','ControlType.Button') {
-                $text = $control.Name -replace 'https?://\S+', '[URL]' -replace '[\r\n]', ' '
-                if ($text) { Write-Output "WinGet dialog: $($text.Substring(0,[Math]::Min(200,$text.Length)))" }
+        $root = [Windows.Automation.AutomationElement]::RootElement
+        $condition = [Windows.Automation.Condition]::TrueCondition
+        foreach ($window in $root.FindAll([Windows.Automation.TreeScope]::Children,$condition)) {
+            $owner = Get-Process -Id $window.Current.ProcessId -ErrorAction Ignore
+            if ($owner.ProcessName -notin 'winget','smartscreen','AppInstaller','AppInstallerCLI') { continue }
+            Write-Output "Window: $($owner.ProcessName) $($window.Current.ClassName) $($window.Current.Name)"
+            foreach ($item in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)) {
+                $control = $item.Current
+                if (!$control.IsPassword -and $control.ControlType.ProgrammaticName -in 'ControlType.Text','ControlType.Button') {
+                    $text = $control.Name -replace 'https?://\S+', '[URL]' -replace '[\r\n]', ' '
+                    if ($text) { Write-Output "WinGet dialog: $($text.Substring(0,[Math]::Min(200,$text.Length)))" }
+                }
             }
         }
     } catch {
@@ -41,7 +48,12 @@ function Invoke-DactylWinGet {
     $process = [Diagnostics.Process]::Start($info)
     try {
         if (!$process.WaitForExit(120000)) {
-            Show-WinGetDialog $process
+            Show-WinGetDialog
+            $logs = "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir"
+            Get-ChildItem -LiteralPath $logs -Filter 'WinGet-*.log' -ErrorAction Ignore |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+                Get-Content -Tail 40 | Where-Object { $_ -match 'ShellExecute|Installer args|Starting installer|MOTW|Starting package|[Ww]aiting for' } |
+                ForEach-Object { $_ -replace 'https?://\S+', '[URL]' }
             Get-Process -Name 'winget','Dactyl*','is-*','windowsdesktop-runtime*' -ErrorAction Ignore |
                 Select-Object ProcessName, MainWindowTitle, Responding | Format-Table | Out-Host
             Get-CimInstance Win32_Process -Filter "Name LIKE 'Dactyl%' OR Name LIKE 'is-%.tmp'" |
@@ -77,7 +89,7 @@ function Assert-DactylAbsent {
 $archive = Join-Path $env:RUNNER_TEMP 'Dactyl-reference'
 Expand-Archive -LiteralPath "$Artifacts/Dactyl_$version.zip" -DestinationPath $archive
 $expected = (Get-FileHash -LiteralPath "$archive/Dactyl.exe").Hash
-foreach ($scope in 'user','machine') {
+function Test-DactylScope($scope) {
     Assert-DactylAbsent
     $machine = $scope -eq 'machine'
     $hive, $other = $machine ? ('HKLM','HKCU') : ('HKCU','HKLM')
@@ -100,3 +112,4 @@ foreach ($scope in 'user','machine') {
     if (Test-Path -LiteralPath $exe) { throw "WinGet left the $scope executable" }
     Write-Output "WinGet $scope verified: public install, binary, registration, shortcut and removal"
 }
+Test-DactylScope $TestScope
