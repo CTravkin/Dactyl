@@ -10,7 +10,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Windows Hello fingerprints
 
-- **Recognition.** Touch the sensor or swipe your finger across it, depending on the reader. Dactyl highlights the match in the list or on the hand diagram. Only the current account’s fingerprints on the selected reader are checked.
+- **Recognition.** Touch the sensor or swipe your finger across it, depending on the reader. Dactyl highlights the match in the list or on the hand diagram. The list shows fingerprints for the current account on the selected reader.
 - **Enrollment.** You can specify which finger you’re enrolling. On swipe readers, the wizard shows when to swipe again. On touch sensors, it can suggest which part of your finger to use next.
 - **Removal and replacement.** Remove individual fingerprints or replace entries assigned to a specific finger.
 
