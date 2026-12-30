@@ -31,6 +31,11 @@ public sealed partial class MainViewModel
         }
     }
 
+    // Presence is enough to describe connectivity, never to authorize an operation.
+    internal static bool InstancePresent(IEnumerable<BiometricDeviceInfo> readers, string instance) =>
+        !string.IsNullOrWhiteSpace(instance) && readers.Any(r =>
+            string.Equals(r.InstanceId, instance, StringComparison.OrdinalIgnoreCase));
+
     internal static BiometricDeviceInfo? SelectReader(IReadOnlyList<BiometricDeviceInfo> readers,
         BiometricDeviceInfo? requested, bool driverChanged)
     {
@@ -83,9 +88,15 @@ public sealed partial class MainViewModel
                     DeviceDiscoveryService.SameDriverIds(pair.First, pair.Second.Reader))) return;
             _refreshPending = false;
             var current = SelectReader(devices, SelectedDevice, false);
-            if (SelectedDevice != null && current == null) ReaderUnavailable("Disconnected");
+            if (SelectedDevice != null && current == null)
+                ReaderUnavailable(InstancePresent(devices, SelectedDevice.InstanceId) ? "ReaderChanged" : "Disconnected");
             if (devices.Count > 0) await RefreshAllAsync();
-            else SetReaders([]);
+            else
+            {
+                // The last observed instance may still be awaiting manual reselection.
+                ObserveReader(null);
+                SetReaders([]);
+            }
         }
         catch (Exception ex) { LogChange("discovery", Journal.Error(ex), LogLevel.Warning); }
         finally { _checkingPresence = false; }

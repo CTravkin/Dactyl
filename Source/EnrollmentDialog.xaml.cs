@@ -230,6 +230,7 @@ public partial class EnrollmentDialog : Window
             _service.LogFailure(ex);
             _service.LogEvent(LogLevel.Error, Journal.Timed(T(sent ? "RemovalUnconfirmed" : "RemovalFailed"), start));
             ShowStage(Stage.Failed, sent ? T("RemovalUnconfirmed") :
+                ex is ReaderChangedFailure ? T("ReaderChanged") :
                 ex is MaintenanceBusyFailure ? T("MaintenanceBusy") :
                 ex is EnrollmentFailure failure ? failure.Message : T("RemovalFailed"));
             return false;

@@ -52,9 +52,10 @@ public partial class FingerprintPage : UserControl
                 break;
             case nameof(MainViewModel.ShowHands):
                 Viewport.ScrollToTop();
-                goto case nameof(MainViewModel.CanEnroll);
-            case nameof(MainViewModel.CanEnroll):
                 _inspected = 0;
+                goto case "";
+            case nameof(MainViewModel.CanEnroll):
+                if (_vm?.HasEnrollmentList != true) _inspected = 0;
                 goto case "";
             case "":
                 Render();
@@ -65,10 +66,10 @@ public partial class FingerprintPage : UserControl
     private void Render()
     {
         if (_vm == null) return;
-        ViewSwitcher.Visibility = _vm.CanEnroll && !_vm.HasEmptyEnrollmentList ? Visibility.Visible : Visibility.Collapsed;
-        bool hands = _vm.HasEmptyEnrollmentList || (_vm.ShowHands && _vm.CanEnroll);
+        ViewSwitcher.Visibility = _vm.HasEnrollmentList && !_vm.HasEmptyEnrollmentList ? Visibility.Visible : Visibility.Collapsed;
+        bool hands = _vm.HasEmptyEnrollmentList || (_vm.ShowHands && _vm.HasEnrollmentList);
         Drawing.Visibility = hands ? Visibility.Visible : Visibility.Collapsed;
-        if (hands) Hands.Populate(_vm.EnrolledFingers, false);
+        if (hands) Hands.Populate(_vm.EnrolledFingers, false, _vm.CanEnroll);
         Cards.Children.Clear();
         foreach (var item in _vm.EnrolledFingers.OrderByDescending(i => i.SubFactor == _inspected))
         {

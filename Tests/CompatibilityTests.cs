@@ -50,6 +50,15 @@ internal static class CompatibilityTests
         Check("generic ID is present but unsuitable", State(new BiometricDeviceInfo
             { InstanceId = "id", DevicePath = "path", HardwareIds = [@"USB\Class_FF"] }).Search == "NoMatchingId");
         var pending = State(generic, slots: [3], stopping: true);
+        var map = new HandMap();
+        var tips = map.RightPalm.Children.OfType<System.Windows.Controls.Button>().ToArray();
+        map.Populate([new() { SubFactor = 1 }], false, canEnroll: false);
+        Check("existing fingers are inspectable while new enrollment is disabled",
+            tips[0].IsEnabled && tips.Skip(1).All(tip => !tip.IsEnabled));
+        map.Populate([new() { SubFactor = 1 }], false, canEnroll: true);
+        Check("empty slots are restored with enrollment", tips.All(tip => tip.IsEnabled));
+        Check("service stopping permits browsing the snapshot", pending.Fingerprints &&
+            Reason(pending, "ListPrints") == null);
         Check("service stopping preserves list but prevents new sessions", pending.Fingerprints &&
             !pending.CanTouch && !pending.CanRecognize && new[] { "EnrollmentTitle", "TestTitle", "DeleteFinger",
                 "LogRecognition", "ReplaceTitle" }.All(key => Reason(pending, key) == "ServiceBusy"));
@@ -75,6 +84,10 @@ internal static class CompatibilityTests
         Check("two identical models", MainViewModel.Choices([it, second]).Select(c => c.Content).Distinct().Count() == 2);
         Check("selection by exact instance", MainViewModel.SelectReader([it, second], second, false) == second &&
             MainViewModel.SelectReader([second], it, false) == null && MainViewModel.SelectReader([it, it], it, false) == null);
+        Check("changed profile is present but not the same target",
+            MainViewModel.InstancePresent([changed], it.InstanceId.ToLowerInvariant()) &&
+            !MainViewModel.InstancePresent([second], it.InstanceId) &&
+            !DeviceDiscoveryService.SameReader(it, changed));
         Check("driver change after install only", MainViewModel.SelectReader([changed], it, false) == null &&
             MainViewModel.SelectReader([changed], it, true) == changed &&
             MainViewModel.SelectReader([second], it, true) == null);

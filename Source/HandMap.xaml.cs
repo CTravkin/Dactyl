@@ -57,13 +57,14 @@ public partial class HandMap : UserControl
         }
     }
 
-    internal void Populate(IEnumerable<EnrolledFingerItem> records, bool picking)
+    internal void Populate(IEnumerable<EnrolledFingerItem> records, bool picking, bool canEnroll = true)
     {
         _picking = picking;
         var occupied = records.Select(i => i.SubFactor).ToHashSet();
         foreach (var (slot, button) in _tips)
         {
             bool taken = occupied.Contains(slot);
+            button.IsEnabled = taken || canEnroll;
             var name = WinBioNative.GetSubFactorName(slot);
             button.ToolTip = taken ? $"{name}\n{T("WinBioCode")} 0x{slot:X2}" : name;
             ToolTipService.SetShowOnDisabled(button, true);

@@ -48,7 +48,7 @@
   "ReadHint": "Verfügbare Geräte-, Sensor- und Treiberdaten auslesen",
   "Erase": "Datenbank löschen",
   "EraseTitle": "Fingerabdruckdatenbank löschen",
-  "EraseDetail": "Löscht alle Fingerabdrücke auf dem Scanner, auch die von anderen Computern",
+  "EraseDetail": "Löscht alle Fingerabdrücke auf dem Scanner, auch die an anderen Computern erfassten",
   "OpenHello": "Windows Hello öffnen",
   "Slot": "Speicherplatz",
   "Unit": "Leser",

@@ -11,13 +11,14 @@ internal static class EnrollmentTests
     private sealed class Reader(EnrolledFingerItem current) : IEnrollmentService
     {
         public bool StillOccupied;
-        public bool RejectDelete;
+        public bool RejectDelete, ReaderChanged;
         public int Deletes, Scans, Saves, Failures;
         public readonly List<string> Events = new();
         public void LogEvent(LogLevel level, string message) => Events.Add(message);
 
         public void CheckFinger(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete)
         {
+            if (ReaderChanged) throw new ReaderChangedFailure();
             if (!delete || item != current || RejectDelete) throw new EnrollmentFailure("SlotChanged");
             Deletes++;
         }
@@ -94,6 +95,14 @@ internal static class EnrollmentTests
                 (replace ? T("ReplaceDone") : F("EnrollmentDone", finger.FingerName)));
             dialog.Close();
         }
+        var changed = new Reader(finger) { ReaderChanged = true };
+        var replacement = new EnrollmentDialog(changed, device, "Test", [finger], 6);
+        var rejected = replacement.RunPrimaryAsync(_ => true);
+        Wait(() => rejected.IsCompleted);
+        test("Reader change before replacement is distinct from failed deletion",
+            rejected.IsCompletedSuccessfully && replacement.Hint.Text == T("ReaderChanged") &&
+            changed.Deletes == 0 && changed.Scans == 0);
+        replacement.Close();
         foreach (bool stale in new[] { true, false })
         {
             var reader = new Reader(finger) { StillOccupied = true, RejectDelete = stale };

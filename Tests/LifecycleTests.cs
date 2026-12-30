@@ -247,6 +247,16 @@ internal static class LifecycleTests
         var blockedRestart = busy.RunAsync(() => throw new MaintenanceBusyFailure(), MainViewModel.Area.Service);
         test("Maintenance contention replaces the service progress notice", blockedRestart.IsCompletedSuccessfully &&
             busy.ServiceError && busy.ServiceText == T("MaintenanceBusy"));
+        foreach (var action in new[] { MainViewModel.Area.Sensor, MainViewModel.Area.Read, MainViewModel.Area.Indicator })
+        {
+            var snapshot = new MainViewModel(new AppSettings(), save: _ => { });
+            snapshot.EnrolledFingers.Add(new() { UnitId = 2, SubFactor = 1 });
+            snapshot.SetReading(new("1.0", true, true));
+            var refused = snapshot.RunAsync(() => throw new MaintenanceBusyFailure(), action);
+            test($"Refused {action} preserves the snapshot", refused.IsCompletedSuccessfully &&
+                snapshot.EnrolledFingers.Count == 1 && snapshot.IndicatorKnown && snapshot.IndicatorEnabled &&
+                snapshot.WbdiVersion == "1.0" && snapshot.ToastText == T("MaintenanceBusy"));
+        }
         foreach (string key in new[] { "OwnerUnconfirmed", "EraseUnconfirmed" })
         foreach (string? secondary in new string?[] { null, "Disconnected", "RefreshError" })
         {

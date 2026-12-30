@@ -67,14 +67,15 @@ public sealed class FeatureAvailability
         Touch = missing ?? deviceProblem ?? (biometricsDisabled ? "BiometricsOff" :
             serviceDisabled ? "ServiceOff" : reader?.WinBioUnitId is > 0 ? null : "NoWinBio");
         HasSensor = Touch == null;
-        Fingerprints = HasSensor && listKnown;
+        string? list = Touch ?? (!listKnown ? "ListUnavailable" : null);
+        Fingerprints = list == null;
         if (serviceStopping && HasSensor) Touch = "ServiceBusy";
         HasSamples = HasSensor && samples;
         HasSensorName = HasSensor && Present(model);
         HasMaker = HasSensor && Present(maker);
         HasKind = HasSensor && kind is 1 or 2;
         HasFirmware = HasSensor && Present(reader?.FirmwareVersion);
-        Account = Touch ?? (!listKnown ? "ListUnavailable" : null);
+        Account = Touch ?? list;
         var slots = items.Where(i => i.IsCurrentUser && i.UnitId == reader?.WinBioUnitId)
             .GroupBy(i => i.SubFactor).Where(g => g.Count() == 1 && WinBioNative.IsFingerSlot(g.Key))
             .Select(g => g.Key).ToArray();
@@ -94,7 +95,7 @@ public sealed class FeatureAvailability
         CanInstall = install == null;
         Rows = [
             new(T("ManageService"), Service),
-            new(T("ListPrints"), Account), new(T("EnrollmentTitle"), Account),
+            new(T("ListPrints"), list), new(T("EnrollmentTitle"), Account),
             new(T("LogRecognition"), existing), new(T("DeleteFinger"), existing), new(T("ReplaceTitle"), replacement),
             new(T("TestTitle"), Touch), new(T("Indicator"), light), new(T("SoftTitle"), Restart),
             new(T("DriverSearch"), Search), new(T("InstallDriver"), install),

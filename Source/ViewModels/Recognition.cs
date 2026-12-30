@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
         if (scan != null) _ = WinBioService.CancelScanAsync(scan, error => Log(LogLevel.Error, Journal.Error(error)));
     }
 
-    internal bool HasEmptyEnrollmentList => CanEnroll && EnrolledFingers.Count == 0;
+    internal bool HasEmptyEnrollmentList => HasEnrollmentList && EnrolledFingers.Count == 0;
     private bool _waitingForService;
     private bool ShouldListen => IsFingersPage && IsIdle && _focused && !_waitingForService && CanEnroll &&
         Features.CanRecognize && EnrolledFingers.Count > 0;

@@ -445,7 +445,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     internal static bool CanReadStorage(BiometricDeviceInfo? device, bool elevated) =>
         elevated && FeatureAvailability.HasTarget(device) && FeatureAvailability.IsVendor(device);
-    public bool CanEnroll => !ServiceStopping && _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0 &&
+    public bool CanEnroll => !ServiceStopping && HasEnrollmentList;
+    internal bool HasEnrollmentList => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0 &&
         !BiometricsDisabled && !ServiceDisabled && DeviceProblem == null;
 
     private ICommand DeviceCommand(Area area, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
@@ -492,9 +493,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (key != null) BeginOperation(key);
             await operation();
         }
+        catch (MaintenanceBusyFailure ex)
+        {
+            // No operation started. Keep the last verified snapshot for this reader.
+            OverviewFailure(area, ex);
+        }
         catch (Exception ex)
         {
             if (area == Area.Indicator) SetReading(null);
+            else if (area is Area.Read or Area.ReadIndicator) ClearChip();
             else if (area is Area.Refresh or Area.Sensor || ex is MaintenanceFailure)
             {
                 ClearEnrollments();
@@ -581,9 +588,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             throw;
         }
         var device = SelectReader(readers, previous, driverChanged);
+        if (_observedReader != null && !InstancePresent(readers, _observedReader)) ObserveReader(null);
         if (device is null)
         {
-            ObserveReader(null);
             _unresolvedReader = previous;
             SelectedDevice = null;
             SetReaders(readers);
@@ -591,9 +598,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (_observedReader != null && !readers.Any(r =>
-            string.Equals(r.InstanceId, _observedReader, StringComparison.OrdinalIgnoreCase)))
-            ObserveReader(null);
         _unresolvedReader = null;
         SelectedDevice = device;
         SetReaders(readers);
@@ -667,7 +671,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ReadScannerAsync(BiometricDeviceInfo device)
     {
-        ClearChip();
         bool counter = Features.HasCounter;
         WbdiReading reading;
         ChipCountResult? chip;
@@ -722,8 +725,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         SetNotice(Area.Sensor, "SoftTitle");
         bool hadList = _enrollmentsKnown;
-        ClearEnrollments();
-        ClearChip();
         await SensorDevice.RestartAsync(device, _discovery, _winBio, () => Feedback(Area.Sensor, "SensorTimeout", true));
         await RefreshAfterOperationAsync();
         if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
