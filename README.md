@@ -10,12 +10,12 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Windows Hello fingerprints
 
-<img src="assets/fingerprints.png" width="900" alt="Windows Hello fingerprint list with the matching right index finger highlighted">
+<a href="Assets/Screenshots/fingerprints-light.png"><img src="Assets/Screenshots/fingerprints-light.png" width="49%" alt="Fingerprint list with the matching right index finger highlighted"></a> <a href="Assets/Screenshots/fingerprints-dark.png"><img src="Assets/Screenshots/fingerprints-dark.png" width="49%" alt="The same match on the hand diagram with the fingerprint entry selected"></a>
 
 - **Recognition.** Touch the sensor or swipe your finger across it, depending on the reader. Dactyl highlights the match in the list or on the hand diagram. The list shows fingerprints for the current account on the selected reader.
 - **Enrollment.** You can specify which finger you’re enrolling. On swipe readers, the wizard shows when to swipe again. On touch sensors, it can suggest which part of your finger to use next.
 
-  <img src="assets/enrollment.png" width="464" alt="Enrollment wizard with the left middle finger selected on the hand diagram and 6 of 9 touches accepted">
+  <a href="Assets/Screenshots/enrollment-light.png"><img src="Assets/Screenshots/enrollment-light.png" width="49%" alt="Choosing the left middle finger for enrollment"></a> <a href="Assets/Screenshots/enrollment-dark.png"><img src="Assets/Screenshots/enrollment-dark.png" width="49%" alt="Scanning the selected finger with 6 of 9 touches accepted"></a>
 
 - **Removal and replacement.** Remove individual fingerprints or replace entries assigned to a specific finger.
 
@@ -24,7 +24,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Reader and driver
 
-<img src="assets/reader.png" width="900" alt="Reader storage, sensor test, indicator light and driver details for a VeriMark IT">
+<a href="Assets/Screenshots/reader-light.png"><img src="Assets/Screenshots/reader-light.png" width="49%" alt="Scanner controls and driver details before reading device storage"></a> <a href="Assets/Screenshots/reader-dark.png"><img src="Assets/Screenshots/reader-dark.png" width="49%" alt="Fingerprint count, indicator state and expanded sensor details"></a>
 
 - **Sensor test.** Check whether the selected reader detects a touch or swipe, even with an unenrolled finger.
 - **Device details.** View the sensor model, firmware version, device IDs, driver version and date, and on-device storage and processing capabilities.
@@ -41,7 +41,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Diagnostics and settings
 
-<img src="assets/overview.png" width="900" alt="Overview of Windows Hello sign-in settings, the Windows Biometric Service and the fingerprint reader">
+<a href="Assets/Screenshots/overview-light.png"><img src="Assets/Screenshots/overview-light.png" width="49%" alt="Windows Biometric Service running with the option to restart it"></a> <a href="Assets/Screenshots/overview-dark.png"><img src="Assets/Screenshots/overview-dark.png" width="49%" alt="Windows Biometric Service stopped with the option to start it"></a>
 
 - **Windows Hello.** Check whether Windows allows biometric sign-in, whether Enhanced Sign-in Security (ESS) is enabled and whether the Windows Biometric Service is running.
 - **Restart controls.** Start or restart the Windows Biometric Service, or restart the reader separately.
@@ -168,7 +168,7 @@ To run a local build, execute this command from the repository root.
 
 #### Administrator privileges in Dactyl
 
-<img src="assets/settings.png" width="900" alt="Compatibility in Settings shows which reader features require elevation">
+<a href="Assets/Screenshots/settings-light.png"><img src="Assets/Screenshots/settings-light.png" width="49%" alt="Compatibility shows which actions require elevation"></a> <a href="Assets/Screenshots/settings-dark.png"><img src="Assets/Screenshots/settings-dark.png" width="49%" alt="The same maintenance actions are available after elevation"></a>
 
 A shield on a button and **Available with elevation** under **Settings → Compatibility** mean the action is available once you approve a Windows User Account Control (UAC) prompt. Examples include restarting the reader and installing a driver. If Dactyl asks you to confirm the action, the UAC prompt appears after confirmation.
 
