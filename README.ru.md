@@ -10,21 +10,29 @@ Dactyl — **менеджер отпечатков пальцев для Windows
 
 ### Отпечатки Windows Hello
 
-<a href="Assets/Screenshots/fingerprints-light.png"><img src="Assets/Screenshots/fingerprints-light.png" width="49%" alt="В списке выделен распознанный указательный палец правой руки"></a> <a href="Assets/Screenshots/fingerprints-dark.png"><img src="Assets/Screenshots/fingerprints-dark.png" width="49%" alt="На схеме рук выделен тот же палец, под схемой открыта его карточка"></a>
-
 - **Распознавание.** В зависимости от типа сканера приложите палец к датчику или проведите по его поверхности. Dactyl подсветит совпадение в списке или на схеме рук. В списке видны отпечатки текущей учетной записи на выбранном сканере.
 - **Регистрация.** При добавлении отпечатка можно указать палец. На протяжном сканере мастер подскажет, когда снова провести пальцем по датчику. На касательном — какую часть подушечки пальца приложить, если датчик передает эти сведения.
-
-  <a href="Assets/Screenshots/enrollment-light.png"><img src="Assets/Screenshots/enrollment-light.png" width="49%" alt="Выбор среднего пальца левой руки для регистрации"></a> <a href="Assets/Screenshots/enrollment-dark.png"><img src="Assets/Screenshots/enrollment-dark.png" width="49%" alt="Сканирование выбранного пальца, принято 6 из 9 касаний"></a>
-
 - **Удаление и замена.** Отпечатки можно удалять по одному, а записи с указанием пальца — заменять новыми.
+
+<p align="center">
+  <a href="Assets/Screenshots/fingerprints-light.png"><img src="Assets/Screenshots/fingerprints-light.png" width="49%" alt="В списке выделен распознанный указательный палец правой руки"></a>
+  <a href="Assets/Screenshots/fingerprints-dark.png"><img src="Assets/Screenshots/fingerprints-dark.png" width="49%" alt="На схеме рук выделен тот же палец, под схемой открыта его карточка"></a>
+</p>
+
+<p align="center">
+  <a href="Assets/Screenshots/enrollment-light.png"><img src="Assets/Screenshots/enrollment-light.png" width="49%" alt="Раскрытый список выбора пальца. Выбран средний палец левой руки"></a>
+  <a href="Assets/Screenshots/enrollment-dark.png"><img src="Assets/Screenshots/enrollment-dark.png" width="49%" alt="Сканирование выбранного пальца, принято 6 из 9 касаний"></a>
+</p>
 
 > [!WARNING]
 > При замене старый отпечаток удаляется до начала сканирования нового. Если регистрация прервется, восстановить прежнюю запись не получится. Заранее проверьте, что можете войти в Windows другим способом.
 
 ### Сканер и драйвер
 
-<a href="Assets/Screenshots/reader-light.png"><img src="Assets/Screenshots/reader-light.png" width="49%" alt="Управление сканером и сведения о драйвере до чтения памяти устройства"></a> <a href="Assets/Screenshots/reader-dark.png"><img src="Assets/Screenshots/reader-dark.png" width="49%" alt="Число отпечатков в памяти сканера, состояние индикатора и подробные сведения о датчике"></a>
+<p align="center">
+  <a href="Assets/Screenshots/reader-light.png"><img src="Assets/Screenshots/reader-light.png" width="49%" alt="Проверка датчика в ожидании касания. Остальные операции со сканером временно недоступны"></a>
+  <a href="Assets/Screenshots/reader-dark.png"><img src="Assets/Screenshots/reader-dark.png" width="49%" alt="Число отпечатков в памяти сканера, состояние индикатора и подробные сведения о датчике"></a>
+</p>
 
 - **Проверка датчика.** Можно приложить палец к датчику или провести по нему и проверить, сработал ли сканер. Регистрировать отпечаток для этого не требуется.
 - **Сведения об устройстве.** Dactyl показывает модель датчика, версию прошивки, идентификаторы устройства, версию и дату драйвера, а также возможности встроенной памяти и обработки отпечатков.
@@ -41,13 +49,21 @@ Dactyl — **менеджер отпечатков пальцев для Windows
 
 ### Диагностика и настройки
 
-<a href="Assets/Screenshots/overview-light.png"><img src="Assets/Screenshots/overview-light.png" width="49%" alt="Биометрическая служба Windows работает, доступен перезапуск"></a> <a href="Assets/Screenshots/overview-dark.png"><img src="Assets/Screenshots/overview-dark.png" width="49%" alt="Биометрическая служба Windows остановлена, доступен запуск"></a>
+<p align="center">
+  <a href="Assets/Screenshots/overview-light.png"><img src="Assets/Screenshots/overview-light.png" width="49%" alt="Биометрическая служба Windows работает, доступен перезапуск"></a>
+  <a href="Assets/Screenshots/overview-dark.png"><img src="Assets/Screenshots/overview-dark.png" width="49%" alt="Сканер отключен. Вместо карточки устройства появилось уведомление о проверке подключения"></a>
+</p>
 
 - **Windows Hello.** В обзоре видно, разрешен ли вход по биометрии, включена ли повышенная безопасность входа (ESS) и работает ли биометрическая служба Windows.
 - **Перезапуск.** Службу можно запустить или перезапустить. Сканер перезапускается отдельно.
 - **Совместимость.** В параметрах перечислены доступные функции выбранного сканера и причины ограничений.
 - **Журнал.** Для диагностики можно скопировать до 10 000 последних записей сеанса, включая коды ошибок, длительность операций и статистику распознавания. При переполнении журнала появляется предупреждение о пропуске ранних событий.
 - **Интерфейс.** Dactyl запоминает домашний экран, тему и вид списка отпечатков. По умолчанию используется язык Windows. Доступны английский, русский, немецкий, испанский, португальский и упрощенный китайский.
+
+<p align="center">
+  <a href="Assets/Screenshots/settings-light.png"><img src="Assets/Screenshots/settings-light.png" width="49%" alt="В списке совместимости отмечены операции, требующие повышения прав"></a>
+  <a href="Assets/Screenshots/settings-dark.png"><img src="Assets/Screenshots/settings-dark.png" width="49%" alt="Совместимость USB-сканера без зарегистрированных отпечатков и поддержки управления памятью"></a>
+</p>
 
 ## Стек
 
@@ -167,8 +183,6 @@ dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 ### Использование
 
 #### Права администратора при работе
-
-<a href="Assets/Screenshots/settings-light.png"><img src="Assets/Screenshots/settings-light.png" width="49%" alt="В списке совместимости отмечены операции, требующие повышения прав"></a> <a href="Assets/Screenshots/settings-dark.png"><img src="Assets/Screenshots/settings-dark.png" width="49%" alt="После повышения прав те же операции отмечены как доступные"></a>
 
 Щит на кнопке и статус **С повышением прав** в разделе **Параметры → Совместимость** означают, что функция доступна после подтверждения запроса Windows (UAC). Это касается, например, перезапуска сканера и установки драйвера. Если Dactyl просит подтвердить действие, запрос UAC появится после подтверждения.
 
