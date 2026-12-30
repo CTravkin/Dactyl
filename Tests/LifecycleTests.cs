@@ -164,6 +164,37 @@ internal static class LifecycleTests
         }).GetAwaiter().GetResult(), gate);
         test("Concurrent maintenance cannot overlap a service transition",
             blocked && WbioServiceController.Exclusive(() => true, gate));
+
+        var bio = new WinBioService((_, _) => { }, gate);
+        // A missing unit fails validation before touching WinBio if the guard is missing.
+        var unbound = new BiometricDeviceInfo();
+        static bool BusyOnOtherThread(Action operation) => Task.Run(() =>
+        {
+            try { operation(); return false; }
+            catch (MaintenanceBusyFailure) { return true; }
+            catch (EnrollmentFailure) { return false; }
+        }).GetAwaiter().GetResult();
+        test("Maintenance excludes identification before unit lookup", WbioServiceController.Exclusive(
+            () => BusyOnOtherThread(() => bio.IdentifyFinger(unbound, [], default)), gate));
+        test("Maintenance excludes touch detection before unit lookup", WbioServiceController.Exclusive(
+            () => BusyOnOtherThread(() => bio.DetectTouch(unbound, default)), gate));
+        bool blockedDuringClose = false;
+        using var canceled = new CancellationTokenSource();
+        try
+        {
+            bio.Capture<bool>(canceled.Token, () =>
+            {
+                try { canceled.Cancel(); throw new OperationCanceledException(canceled.Token); }
+                finally
+                {
+                    blockedDuringClose = BusyOnOtherThread(() => WbioServiceController.Exclusive(() => true, gate));
+                }
+            });
+        }
+        catch (OperationCanceledException) when (canceled.IsCancellationRequested) { }
+        test("Cancellation excludes maintenance until capture cleanup completes",
+            blockedDuringClose && WbioServiceController.Exclusive(() => true, gate));
+
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var window = new MainWindow(new AppSettings(), _ => { });

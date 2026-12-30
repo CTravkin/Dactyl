@@ -42,7 +42,7 @@ public sealed class WbioServiceController
     internal void StartOrRestart(uint expectedState, Action<string> report) =>
         Exclusive(() =>
         {
-            StartOrRestart(expectedState, () => EnsureStopped(), () => EnsureStarted(), report);
+            StartOrRestart(expectedState, () => EnsureStopped(report), () => EnsureStarted(), report);
             return true;
         });
 
@@ -69,14 +69,21 @@ public sealed class WbioServiceController
     }
 
     internal T WhileStopped<T>(Func<T> action, Action<string> report) =>
-        Exclusive(() => WithServiceStopped(() => EnsureStopped(), action, () => EnsureStarted(), report));
+        Exclusive(() => WithServiceStopped(() => EnsureStopped(report), action, () => EnsureStarted(), report));
 
     // WbioSrvc is shared across processes and logon sessions. Keep ownership
     // on this worker thread through the entire stop, operation and restore.
     internal const string MaintenanceGate = @"Global\Dactyl.WbioSrvc";
+    private static Mutex OpenGate(string name)
+    {
+        try { return new Mutex(false, name); }
+        // A different Windows account or integrity level may own the gate.
+        catch (UnauthorizedAccessException) { throw new MaintenanceBusyFailure(); }
+    }
+
     internal static T Exclusive<T>(Func<T> action, string name = MaintenanceGate)
     {
-        using var gate = new Mutex(false, name);
+        using var gate = OpenGate(name);
         try
         {
             if (!gate.WaitOne(0)) throw new MaintenanceBusyFailure();
@@ -121,7 +128,7 @@ public sealed class WbioServiceController
         }
     }
 
-    private (bool ok, bool wasRunning, string message) EnsureStopped(int timeoutMs = 15000)
+    private (bool ok, bool wasRunning, string message) EnsureStopped(Action<string> report, int timeoutMs = 15000)
     {
         IntPtr scm = AdvApi32Native.OpenSCManagerW(null, null, AdvApi32Native.SC_MANAGER_CONNECT);
         if (scm == IntPtr.Zero)
@@ -145,6 +152,8 @@ public sealed class WbioServiceController
                 if (status.dwCurrentState != AdvApi32Native.SERVICE_RUNNING)
                     return (false, false, T("ServiceBusy"));
 
+                report("ControlService(WbioSrvc, STOP)");
+                long requested = Environment.TickCount64;
                 if (!AdvApi32Native.ControlService(svc, AdvApi32Native.SERVICE_CONTROL_STOP, out _))
                 {
                     int err = Marshal.GetLastWin32Error();
@@ -152,16 +161,18 @@ public sealed class WbioServiceController
                 }
 
                 var deadline = Environment.TickCount64 + timeoutMs;
-                while (Environment.TickCount64 < deadline)
+                do
                 {
                     Thread.Sleep(200);
-                    if (AdvApi32Native.QueryServiceStatus(svc, out status) &&
-                        status.dwCurrentState == AdvApi32Native.SERVICE_STOPPED)
-                    {
+                    if (!AdvApi32Native.QueryServiceStatus(svc, out status))
+                        return (false, true, $"QueryServiceStatus (Win32 {Marshal.GetLastWin32Error()}).");
+                    if (status.dwCurrentState == AdvApi32Native.SERVICE_STOPPED)
                         return (true, true, T("Stopped"));
-                    }
-                }
+                } while (Environment.TickCount64 < deadline);
 
+                report($"WbioSrvc: {AdvApi32Native.StateLabel(status.dwCurrentState)}, " +
+                    $"CheckPoint={status.dwCheckPoint}, WaitHint={status.dwWaitHint} ms, " +
+                    $"STOP={Environment.TickCount64 - requested} ms");
                 return (false, true, $"{T("StopTimeout")} ({AdvApi32Native.StateLabel(status.dwCurrentState)}).");
             }
             finally

@@ -218,7 +218,7 @@
   "Running": "正在运行",
   "RestoreFailed": "无法恢复 Windows 生物识别服务",
   "ServiceBusy": "服务状态正在更改，请稍后重试",
-  "MaintenanceBusy": "另一项维护操作仍在进行",
+  "MaintenanceBusy": "其他操作正在使用指纹读取器",
   "StopTimeout": "停止服务超时",
   "StartTimeout": "启动服务超时",
   "ReaderChanged": "读取器已更改\n请刷新信息",

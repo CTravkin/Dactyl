@@ -218,7 +218,7 @@
   "Running": "Running",
   "RestoreFailed": "Could not restore the Windows Biometric Service",
   "ServiceBusy": "Service status is changing, try again later",
-  "MaintenanceBusy": "Another maintenance operation is still running",
+  "MaintenanceBusy": "Another operation is using the reader",
   "StopTimeout": "Service stop timed out",
   "StartTimeout": "Service start timed out",
   "ReaderChanged": "Reader changed\nRefresh the overview",

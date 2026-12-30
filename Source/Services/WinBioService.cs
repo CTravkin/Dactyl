@@ -9,10 +9,30 @@ namespace Dactyl.Services;
 public sealed partial class WinBioService
 {
     private readonly Action<LogLevel, string> _log;
+    private readonly string _captureGate;
 
-    public WinBioService(Action<LogLevel, string> log)
+    public WinBioService(Action<LogLevel, string> log) : this(log, WbioServiceController.MaintenanceGate) { }
+
+    internal WinBioService(Action<LogLevel, string> log, string captureGate)
     {
         _log = log;
+        _captureGate = captureGate;
+    }
+
+    // Keep other Dactyl processes out until cancellation, WinBioWait and
+    // WinBioCloseSession have all completed on this worker thread.
+    internal T Capture<T>(CancellationToken token, Func<T> capture)
+    {
+        token.ThrowIfCancellationRequested();
+        return WbioServiceController.Exclusive(capture, _captureGate);
+    }
+
+    private void CloseCapture(uint session, Delegate callback)
+    {
+        int hr = WinBioNative.WinBioCloseSession(session);
+        GC.KeepAlive(callback);
+        if (hr != WinBioNative.S_OK)
+            _log(LogLevel.Warning, $"WinBioCloseSession: {WinBioNative.FormatHResult(hr)}");
     }
 
     // CancelAsync marks the token immediately and runs native callbacks off
@@ -187,7 +207,10 @@ public sealed partial class WinBioService
     }
 
     // Locate reports only the touched unit. Do not identify a user or capture a sample.
-    internal bool DetectTouch(BiometricDeviceInfo device, CancellationToken token)
+    internal bool DetectTouch(BiometricDeviceInfo device, CancellationToken token) =>
+        Capture(token, () => DetectTouchCore(device, token));
+
+    private bool DetectTouchCore(BiometricDeviceInfo device, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         RequireUnit(device);
@@ -208,11 +231,7 @@ public sealed partial class WinBioService
             RequireUnit(device);
             return unit == device.WinBioUnitId;
         }
-        finally
-        {
-            WinBioNative.WinBioCloseSession(session);
-            GC.KeepAlive(callback);
-        }
+        finally { CloseCapture(session, callback); }
     }
 
     private List<EnrolledFingerItem> ReadEnrollments(uint session, BiometricDeviceInfo device, string sid)
@@ -300,6 +319,10 @@ public sealed partial class WinBioService
     }
 
     internal IdentificationResult IdentifyFinger(BiometricDeviceInfo device,
+        IReadOnlyList<EnrolledFingerItem> items, CancellationToken ct) =>
+        Capture(ct, () => IdentifyFingerCore(device, items, ct));
+
+    private IdentificationResult IdentifyFingerCore(BiometricDeviceInfo device,
         IReadOnlyList<EnrolledFingerItem> items, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -341,10 +364,6 @@ public sealed partial class WinBioService
                 return new();
             return new(unit, slot);
         }
-        finally
-        {
-            WinBioNative.WinBioCloseSession(session);
-            GC.KeepAlive(callback);
-        }
+        finally { CloseCapture(session, callback); }
     }
 }

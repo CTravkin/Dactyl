@@ -218,7 +218,7 @@
   "Running": "Em execução",
   "RestoreFailed": "Não foi possível restaurar o serviço biométrico do Windows",
   "ServiceBusy": "O serviço está em transição. Tente novamente mais tarde",
-  "MaintenanceBusy": "Outra operação de manutenção está em curso",
+  "MaintenanceBusy": "Outra operação está a utilizar o leitor",
   "StopTimeout": "Tempo limite ao parar o serviço",
   "StartTimeout": "Tempo limite ao iniciar o serviço",
   "ReaderChanged": "O leitor mudou\nAtualize as informações",

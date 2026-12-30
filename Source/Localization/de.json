@@ -218,7 +218,7 @@
   "Running": "Wird ausgeführt",
   "RestoreFailed": "Windows-Biometriedienst konnte nicht wiederhergestellt werden",
   "ServiceBusy": "Dienststatus ändert sich, später erneut versuchen",
-  "MaintenanceBusy": "Ein anderer Wartungsvorgang läuft noch",
+  "MaintenanceBusy": "Ein anderer Vorgang verwendet den Scanner",
   "StopTimeout": "Zeitüberschreitung beim Beenden des Dienstes",
   "StartTimeout": "Zeitüberschreitung beim Starten des Dienstes",
   "ReaderChanged": "Leser geändert\nInformationen aktualisieren",

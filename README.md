@@ -44,7 +44,7 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 The [application](Source/) uses C#, WPF and .NET 10. Dactyl manages Windows Hello fingerprints through the Windows Biometric Framework (WinBio). It uses the Windows Biometric Driver Interface (WBDI) and vendor commands for direct access to the reader.
 
-Direct driver access briefly stops the Windows Biometric Service. Fingerprint sign-in is unavailable during that time.
+Direct driver access briefly stops the Windows Biometric Service. Fingerprint sign-in is unavailable during that time. If another Dactyl window is waiting for a fingerprint or testing touch detection, leave that page or end the test before starting maintenance.
 
 ## Platforms
 
