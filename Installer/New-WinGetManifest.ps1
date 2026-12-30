@@ -22,21 +22,31 @@ function Write-DactylManifest($name, $schema, $type, $body) {
     $lines | Set-Content -LiteralPath (Join-Path $outDir "$id$name.yaml") -Encoding utf8NoBOM
 }
 Write-DactylManifest '' version version 'DefaultLocale: en-US'
-Write-DactylManifest '.locale.en-US' defaultLocale defaultLocale @"
-PackageLocale: en-US
-Publisher: Constantine Travkin
+$publisher = @"
+Publisher: CTravkin
 PublisherUrl: https://github.com/CTravkin
+PublisherSupportUrl: $repo/issues
+Author: Constantine Travkin
 PackageName: Dactyl
 PackageUrl: $repo
 License: MIT
 LicenseUrl: $repo/blob/$version/LICENSE
-ShortDescription: Manage Windows Hello fingerprints and test fingerprint readers on Windows.
 Tags:
 - biometrics
 - fingerprint
 - windows-hello
 ReleaseNotesUrl: $repo/releases/tag/$version
 "@
+foreach ($locale in 'en-US','ru-RU','de-DE','es-ES','pt','zh-Hans') {
+    $type = if ($locale -eq 'en-US') { 'defaultLocale' } else { 'locale' }
+    $body = @(
+        "PackageLocale: $locale"
+        if ($type -eq 'defaultLocale') { $publisher }
+        Get-Content -LiteralPath "$PSScriptRoot/WinGet/$locale.yaml" -Encoding utf8
+    )
+    Write-DactylManifest ".locale.$locale" $type $type $body
+}
+# Match the publisher and uninstall key that the released Inno installer registers in Windows.
 Write-DactylManifest '.installer' installer installer @"
 InstallerType: inno
 UpgradeBehavior: install

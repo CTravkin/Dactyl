@@ -49,6 +49,8 @@ After publication, run `gh workflow run winget.yml --ref dev` while the project 
 
 Use `./Installer/New-WinGetManifest.ps1 -Artifacts <verified-artifacts-directory>` from `dev` for the same candidate manifests. Validate the final set locally and review the [user-scope runtime prerequisite](../README.md#installation). Repeat the installation checks if the installer manifest changes.
 
+The generator combines the [six catalog translations](WinGet/) with the common package metadata. Check the version file, installer file and six locale files together. The catalog lists CTravkin as publisher and Constantine Travkin as author. Keep the Windows publisher in `AppsAndFeaturesEntries` consistent with the installer. Guide links use the `release` branch.
+
 Keep the .NET package dependency under the machine installer. WinGet applies an explicit scope to package dependencies too. The user installer lists the machine-wide runtime as an external prerequisite so an existing runtime installed outside WinGet also works.
 
 After separate approval, submit only `manifests/c/CTravkin/Dactyl/X.Y.Z/` to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) in a pull request using GitHub CLI. Watch validation and review, then check `winget show --id CTravkin.Dactyl --exact --source winget` after catalog ingestion.
