@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $id = 'CTravkin.Dactyl'
 $repo = 'https://github.com/CTravkin/Dactyl'
 $version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '../Source/Dactyl.csproj') -Raw)).Project.PropertyGroup.Version
-$exe = Get-Item -LiteralPath (Join-Path $Artifacts "Dactyl-$version-Setup-win-x64.exe")
+$exe = Get-Item -LiteralPath (Join-Path $Artifacts "Dactyl_$version.exe")
 $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
 $outDir = Join-Path $exe.Directory.Parent.FullName "manifests/c/CTravkin/Dactyl/$version"
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null

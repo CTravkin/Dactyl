@@ -37,6 +37,25 @@ if (!$Compiler) {
     if ($install.ExitCode) { throw 'Inno Setup extraction failed' }
     $Compiler = Join-Path $tools 'ISCC.exe'
 }
+# Inno's header and side panel need PNGs. Center the original icon on transparent
+# canvases with the wizard's proportions so it stays square in both themes.
+Add-Type -AssemblyName PresentationCore
+$source = [uri](Join-Path $root 'Source/Dactyl.ico')
+$decoder = [Windows.Media.Imaging.BitmapDecoder]::Create($source, 'PreservePixelFormat', 'OnLoad')
+$icon = $decoder.Frames | Sort-Object PixelWidth -Descending | Select-Object -First 1
+foreach ($panel in @{ 'Header.png' = 328; 'Sidebar.png' = 628 }.GetEnumerator()) {
+    $visual = [Windows.Media.DrawingVisual]::new()
+    $context = $visual.RenderOpen()
+    $context.DrawImage($icon, [Windows.Rect]::new(36, ($panel.Value - 256) / 2, 256, 256))
+    $context.Close()
+    $canvas = [Windows.Media.Imaging.RenderTargetBitmap]::new(328, $panel.Value, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+    $canvas.Render($visual)
+    $png = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($canvas))
+    $stream = [IO.File]::Create((Join-Path $work $panel.Key))
+    try { $png.Save($stream) } finally { $stream.Dispose() }
+}
+
 $marker = Join-Path $work 'portable.ini'
 [IO.File]::WriteAllText($marker, "[Dactyl]" + [Environment]::NewLine)
 # Embed a fixed command, never execute a script from the user's download directory.
@@ -46,10 +65,10 @@ $escaped = $fetch.Replace("'", "''")
 "const FetchRuntime = '$escaped';" | Set-Content -LiteralPath (Join-Path $work 'FetchRuntime.iss') -Encoding ascii
 & $Compiler /Q "/DVersion=$version" "/DBuild=$build" "/DPayload=$publish" "/O$artifacts" (Join-Path $PSScriptRoot 'Dactyl.iss')
 if ($LASTEXITCODE) { throw 'Setup compilation failed' }
-$setup = Get-Item -LiteralPath (Join-Path $artifacts "Dactyl-$version-Setup-win-x64.exe")
-$zip = Join-Path $artifacts "Dactyl-$version-win-x64.zip"
+$setup = Get-Item -LiteralPath (Join-Path $artifacts "Dactyl_$version.exe")
+$zip = Join-Path $artifacts "Dactyl_$version.zip"
 Compress-Archive -LiteralPath ($files.FullName + @($marker)) -DestinationPath $zip
 $setup.FullName, $zip | ForEach-Object {
     "$((Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)"
-} | Set-Content -LiteralPath (Join-Path $artifacts 'SHA256SUMS.txt') -Encoding ascii
+} | Set-Content -LiteralPath (Join-Path $artifacts "Dactyl_$version.sha256") -Encoding ascii
 Write-Output "Dactyl $version ($build) | $artifacts"

@@ -97,7 +97,7 @@ dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 
 ### Package
 
-Run `./Installer/Build.ps1` in PowerShell 7 to build the installer, portable ZIP and SHA-256 checksums under `release/`. The script downloads a pinned Inno Setup 7.2 Preview 1 compiler unless supplied with `-Compiler <path-to-ISCC.exe>`.
+Run `./Installer/Build.ps1` in PowerShell 7 to build the installer `Dactyl_X.Y.Z.exe`, portable archive `Dactyl_X.Y.Z.zip` and checksums `Dactyl_X.Y.Z.sha256` under `release/`. The script downloads a pinned Inno Setup 7.2 Preview 1 compiler unless supplied with `-Compiler <path-to-ISCC.exe>`.
 
 ### Run
 

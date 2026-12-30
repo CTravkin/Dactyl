@@ -207,7 +207,7 @@ jobs:
         with:
           name: release-files
       - name: Verify installer and archive
-        run: sha256sum --check SHA256SUMS.txt
+        run: sha256sum --check Dactyl_*.sha256
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -215,7 +215,7 @@ jobs:
           name: Dactyl ${{ needs.build.outputs.tag }}
           fail_on_unmatched_files: true
           files: |
-            Dactyl-${{ needs.build.outputs.tag }}-Setup-win-x64.exe
-            Dactyl-${{ needs.build.outputs.tag }}-win-x64.zip
-            SHA256SUMS.txt
+            Dactyl_${{ needs.build.outputs.tag }}.exe
+            Dactyl_${{ needs.build.outputs.tag }}.zip
+            Dactyl_${{ needs.build.outputs.tag }}.sha256
           generate_release_notes: true

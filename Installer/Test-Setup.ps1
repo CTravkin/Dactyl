@@ -5,8 +5,10 @@ param([Parameter(Mandatory)][string]$Artifacts, [switch]$CurrentUserOnly)
 $ErrorActionPreference = 'Stop'
 $dir = Get-Item -LiteralPath $Artifacts
 $work = (New-Item -ItemType Directory -Path (Join-Path $dir.Parent.FullName "smoke-$([guid]::NewGuid().ToString('N'))")).FullName
-$setup = (Get-ChildItem $dir.FullName -Filter '*-Setup-win-x64.exe').FullName
-$zip = (Get-ChildItem $dir.FullName -Filter '*-win-x64.zip').FullName
+$version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '../Source/Dactyl.csproj') -Raw)).Project.PropertyGroup.Version
+$setup = Join-Path $dir.FullName "Dactyl_$version.exe"
+$zip = Join-Path $dir.FullName "Dactyl_$version.zip"
+$checksums = Get-Content -LiteralPath (Join-Path $dir.FullName "Dactyl_$version.sha256")
 $key = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\CTravkin.Dactyl_is1'
 $scopes = @('CURRENTUSER')
 if (!$CurrentUserOnly) {
@@ -25,7 +27,7 @@ function Invoke-SetupCheck($file, $options, $success = $true) {
 Assert-NoRegistration
 foreach ($path in $setup, $zip) {
     $line = "$((Get-FileHash -LiteralPath $path).Hash)  $(Split-Path $path -Leaf)"
-    if ($line -notin (Get-Content -LiteralPath "$Artifacts\SHA256SUMS.txt")) { throw 'Checksum mismatch' }
+    if ($line -notin $checksums) { throw 'Checksum mismatch' }
 }
 Expand-Archive -LiteralPath $zip -DestinationPath "$work\archive"
 Invoke-SetupCheck $setup "/PORTABLE /DIR=""$work\portable"""
