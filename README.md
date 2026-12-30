@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-Dactyl is a **fingerprint manager for Windows**. It helps you find the Windows Hello entry for a finger, replace individual fingerprints and test your reader. [How to install Dactyl](#installation)
+Dactyl is a **fingerprint manager for Windows**. It helps you find the Windows Hello entry for a finger, replace individual fingerprints and test your reader.
 
 Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by **Antonio Martorana**.
 
@@ -10,14 +10,21 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 ### Windows Hello fingerprints
 
+<img src="assets/fingerprints.png" width="900" alt="Windows Hello fingerprint list with the matching right index finger highlighted">
+
 - **Recognition.** Touch the sensor or swipe your finger across it, depending on the reader. Dactyl highlights the match in the list or on the hand diagram. The list shows fingerprints for the current account on the selected reader.
 - **Enrollment.** You can specify which finger you’re enrolling. On swipe readers, the wizard shows when to swipe again. On touch sensors, it can suggest which part of your finger to use next.
+
+  <img src="assets/enrollment.png" width="464" alt="Enrollment wizard with the left middle finger selected on the hand diagram and 6 of 9 touches accepted">
+
 - **Removal and replacement.** Remove individual fingerprints or replace entries assigned to a specific finger.
 
 > [!WARNING]
 > Replacement removes the old fingerprint before the new scan begins. If enrollment stops, the previous entry cannot be restored. Make sure you have another way to sign in.
 
 ### Reader and driver
+
+<img src="assets/reader.png" width="900" alt="Reader storage, sensor test, indicator light and driver details for a VeriMark IT">
 
 - **Sensor test.** Check whether the selected reader detects a touch or swipe, even with an unenrolled finger.
 - **Device details.** View the sensor model, firmware version, device IDs, driver version and date, and on-device storage and processing capabilities.
@@ -33,6 +40,8 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 > Dactyl cannot independently verify the outcome of either operation.
 
 ### Diagnostics and settings
+
+<img src="assets/overview.png" width="900" alt="Overview of Windows Hello sign-in settings, the Windows Biometric Service and the fingerprint reader">
 
 - **Windows Hello.** Check whether Windows allows biometric sign-in, whether Enhanced Sign-in Security (ESS) is enabled and whether the Windows Biometric Service is running.
 - **Restart controls.** Start or restart the Windows Biometric Service, or restart the reader separately.
@@ -158,6 +167,8 @@ To run a local build, execute this command from the repository root.
 ### Usage
 
 #### Administrator privileges in Dactyl
+
+<img src="assets/settings.png" width="900" alt="Compatibility in Settings shows which reader features require elevation">
 
 A shield on a button and **Available with elevation** under **Settings → Compatibility** mean the action is available once you approve a Windows User Account Control (UAC) prompt. Examples include restarting the reader and installing a driver. If Dactyl asks you to confirm the action, the UAC prompt appears after confirmation.
 
