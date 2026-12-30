@@ -8,7 +8,7 @@ $work = (New-Item -ItemType Directory -Path (Join-Path $dir.Parent.FullName "smo
 $version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '../Source/Dactyl.csproj') -Raw)).Project.PropertyGroup.Version
 $setup = Join-Path $dir.FullName "Dactyl_$version.exe"
 $zip = Join-Path $dir.FullName "Dactyl_$version.zip"
-$checksums = Get-Content -LiteralPath (Join-Path $dir.FullName "Dactyl_$version.sha256")
+$checksums = Get-Content -LiteralPath (Join-Path $dir.FullName 'SHA256.txt')
 $key = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\CTravkin.Dactyl_is1'
 $scopes = @('CURRENTUSER')
 if (!$CurrentUserOnly) {

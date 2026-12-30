@@ -70,5 +70,5 @@ $zip = Join-Path $artifacts "Dactyl_$version.zip"
 Compress-Archive -LiteralPath ($files.FullName + @($marker)) -DestinationPath $zip
 $setup.FullName, $zip | ForEach-Object {
     "$((Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)"
-} | Set-Content -LiteralPath (Join-Path $artifacts "Dactyl_$version.sha256") -Encoding ascii
+} | Set-Content -LiteralPath (Join-Path $artifacts 'SHA256.txt') -Encoding ascii
 Write-Output "Dactyl $version ($build) | $artifacts"

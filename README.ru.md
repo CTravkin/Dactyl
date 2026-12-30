@@ -97,7 +97,7 @@ dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 
 ### Сборка дистрибутивов
 
-Команда `./Installer/Build.ps1` в PowerShell 7 создает установщик `Dactyl_X.Y.Z.exe`, портативный архив `Dactyl_X.Y.Z.zip` и файл контрольных сумм `Dactyl_X.Y.Z.sha256` в `release/`. Скрипт загружает Inno Setup 7.2 Preview 1 с проверкой контрольной суммы. Путь к готовому компилятору можно указать через `-Compiler <путь-к-ISCC.exe>`.
+Команда `./Installer/Build.ps1` в PowerShell 7 создает установщик `Dactyl_X.Y.Z.exe`, портативный архив `Dactyl_X.Y.Z.zip` и файл контрольных сумм `SHA256.txt` в `release/`. Скрипт загружает Inno Setup 7.2 Preview 1 с проверкой контрольной суммы. Путь к готовому компилятору можно указать через `-Compiler <путь-к-ISCC.exe>`.
 
 ### Запуск
 
