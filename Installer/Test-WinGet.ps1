@@ -9,9 +9,35 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
 }
 $version = ([xml](Get-Content "$PSScriptRoot/../Source/Dactyl.csproj" -Raw)).Project.PropertyGroup.Version
 $manifest = & "$PSScriptRoot/New-WinGetManifest.ps1" -Artifacts $Artifacts
+$scope = 'prerequisites'
 function Invoke-DactylWinGet {
-    & winget.exe @args
-    if ($LASTEXITCODE) { throw "WinGet $($args[0]) returned $LASTEXITCODE" }
+    $log = Join-Path $env:RUNNER_TEMP "dactyl-$scope-$($args[0]).log"
+    $info = [Diagnostics.ProcessStartInfo]::new((Get-Command winget.exe).Source)
+    $info.UseShellExecute = $false
+    foreach ($arg in $args) { $info.ArgumentList.Add($arg) }
+    if ($args[0] -eq 'install') {
+        $info.ArgumentList.Add('--log')
+        $info.ArgumentList.Add($log)
+    }
+    Write-Output "WinGet $($args[0]) $scope"
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        if (!$process.WaitForExit(120000)) {
+            Get-Process -Name 'winget','Dactyl*','is-*','windowsdesktop-runtime*' -ErrorAction Ignore |
+                Select-Object ProcessName, MainWindowTitle, Responding | Format-Table | Out-Host
+            Get-CimInstance Win32_Process -Filter "Name LIKE 'Dactyl%' OR Name LIKE 'is-%.tmp'" |
+                ForEach-Object { "$($_.Name) $([regex]::Matches($_.CommandLine,'(?i)/(?:verysilent|silent|sp-|suppressmsgboxes|norestart|allusers|currentuser|log)') -join ' ')" }
+            throw "Timeout waiting for WinGet $($args[0]) $scope"
+        }
+        if ($process.ExitCode) { throw "WinGet $($args[0]) returned $($process.ExitCode)" }
+    } catch {
+        if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -Tail 30 | ForEach-Object { $_ -replace 'https?://\S+', '[URL]' }
+        }
+        throw
+    } finally {
+        $process.Dispose()
+    }
 }
 Invoke-DactylWinGet validate --manifest $manifest
 $agreements = @('--accept-source-agreements','--disable-interactivity')
