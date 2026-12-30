@@ -21,7 +21,8 @@ function Show-WinGetDialog {
         $condition = [Windows.Automation.Condition]::TrueCondition
         foreach ($window in $root.FindAll([Windows.Automation.TreeScope]::Children,$condition)) {
             $owner = Get-Process -Id $window.Current.ProcessId -ErrorAction Ignore
-            if ($owner.ProcessName -notin 'winget','smartscreen','AppInstaller','AppInstallerCLI') { continue }
+            if ($owner.ProcessName -notin 'winget','smartscreen','AppInstaller','AppInstallerCLI' -and
+                $window.Current.Name -notmatch 'Dactyl|Security Warning|SmartScreen') { continue }
             Write-Output "Window: $($owner.ProcessName) $($window.Current.ClassName) $($window.Current.Name)"
             foreach ($item in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)) {
                 $control = $item.Current
@@ -54,7 +55,7 @@ function Invoke-DactylWinGet {
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
                 Get-Content -Tail 40 | Where-Object { $_ -match 'ShellExecute|Installer args|Starting installer|MOTW|Starting package|[Ww]aiting for' } |
                 ForEach-Object { $_ -replace 'https?://\S+', '[URL]' }
-            Get-Process -Name 'winget','Dactyl*','is-*','windowsdesktop-runtime*' -ErrorAction Ignore |
+            Get-Process -Name 'winget','Dactyl*','is-*','windowsdesktop-runtime*','smartscreen','rundll32' -ErrorAction Ignore |
                 Select-Object ProcessName, MainWindowTitle, Responding | Format-Table | Out-Host
             Get-CimInstance Win32_Process -Filter "Name LIKE 'Dactyl%' OR Name LIKE 'is-%.tmp'" |
                 ForEach-Object { "$($_.Name) $([regex]::Matches($_.CommandLine,'(?i)/(?:verysilent|silent|sp-|suppressmsgboxes|norestart|allusers|currentuser|log)') -join ' ')" }
@@ -89,14 +90,29 @@ function Assert-DactylAbsent {
 $archive = Join-Path $env:RUNNER_TEMP 'Dactyl-reference'
 Expand-Archive -LiteralPath "$Artifacts/Dactyl_$version.zip" -DestinationPath $archive
 $expected = (Get-FileHash -LiteralPath "$archive/Dactyl.exe").Hash
-function Test-DactylScope($scope) {
+function Test-DactylScope($scope, [switch]$Direct) {
     Assert-DactylAbsent
     $machine = $scope -eq 'machine'
     $hive, $other = $machine ? ('HKLM','HKCU') : ('HKCU','HKLM')
     $dir = $machine ? "$env:ProgramFiles\Dactyl" : "$env:LOCALAPPDATA\Programs\Dactyl"
     $exe = Join-Path $dir 'Dactyl.exe'
     if (Test-Path -LiteralPath $dir) { throw 'Existing Dactyl directory' }
-    Invoke-DactylWinGet install --manifest $manifest --scope $scope --dependency-source winget --silent --accept-package-agreements @agreements
+    if ($Direct) {
+        # Exercise resolution and ARP removal independently of the shell launch from a local manifest.
+        $download = Join-Path $env:RUNNER_TEMP 'winget-download'
+        Invoke-DactylWinGet download --manifest $manifest --scope $scope --architecture x64 --skip-dependencies --download-directory $download @agreements
+        $setup = Join-Path $Artifacts "Dactyl_$version.exe"
+        $files = @(Get-ChildItem -LiteralPath $download -File -Recurse -Filter '*.exe')
+        if ($files.Count -ne 1 -or (Get-FileHash -LiteralPath $files[0].FullName).Hash -ne (Get-FileHash -LiteralPath $setup).Hash) {
+            throw 'WinGet download does not match the verified release'
+        }
+        Write-Output "WinGet $scope download matches the verified release"
+        $mode = $machine ? '/ALLUSERS' : '/CURRENTUSER'
+        $p = Start-Process -FilePath $setup -ArgumentList "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART $mode" -WindowStyle Hidden -PassThru
+        if (!$p.WaitForExit(120000) -or $p.ExitCode) { throw "Direct setup failed for $scope" }
+    } else {
+        Invoke-DactylWinGet install --manifest $manifest --scope $scope --dependency-source winget --silent --accept-package-agreements @agreements
+    }
     $entry = Get-ItemProperty -LiteralPath "$($hive):\$key"
     if ((Test-Path -LiteralPath "$($other):\$key") -or $entry.DisplayVersion -cne $version -or
         $entry.DisplayName -cne 'Dactyl' -or $entry.Publisher -cne 'Constantine Travkin' -or
@@ -110,6 +126,8 @@ function Test-DactylScope($scope) {
     Invoke-DactylWinGet uninstall --product-code CTravkin.Dactyl_is1 --scope $scope --silent @agreements
     Assert-DactylAbsent
     if (Test-Path -LiteralPath $exe) { throw "WinGet left the $scope executable" }
-    Write-Output "WinGet $scope verified: public install, binary, registration, shortcut and removal"
+    $source = $Direct ? 'Direct setup' : 'WinGet install'
+    Write-Output "$source ($scope) verified: binary, registration, shortcut and WinGet removal"
 }
+Test-DactylScope $TestScope -Direct
 Test-DactylScope $TestScope
