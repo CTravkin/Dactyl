@@ -104,7 +104,8 @@ public sealed partial class MainViewModel
             return;
         }
         int retries = 0;
-        waitForNext ??= token => WaitForNextScanAsync(token, retries);
+        bool busy = false;
+        waitForNext ??= token => WaitForNextScanAsync(token, busy ? 3 : retries);
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
         IsIdentifying = true;
@@ -121,10 +122,19 @@ public sealed partial class MainViewModel
                 IdentificationResult result;
                 try
                 {
+                    if (busy) ClearMatch(SensorHint("Touch"));
+                    busy = false;
                     result = await identify(cts.Token);
                     cts.Token.ThrowIfCancellationRequested();
                     if (!result.Matched && !result.IsNoMatch && result.Status != WinBioNative.WINBIO_E_BAD_CAPTURE)
                         throw new WinBioFailure(nameof(WinBioNative.WinBioIdentifyWithCallback), result.Status);
+                }
+                catch (MaintenanceBusyFailure) when (!cts.IsCancellationRequested)
+                {
+                    // No capture started. Keep listening only while the page remains active.
+                    ClearMatch(T("MaintenanceBusy"));
+                    busy = true;
+                    continue;
                 }
                 catch (WinBioFailure ex) when (!cts.IsCancellationRequested && retries < 3 && IsTransient(ex.Status))
                 {

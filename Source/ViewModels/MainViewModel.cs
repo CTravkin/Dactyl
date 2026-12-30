@@ -529,7 +529,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 ClearEnrollments();
                 ClearChip();
             }
-            if (HasDevice && (area == Area.Delete || ex is MaintenanceFailure) &&
+            if (HasDevice && (area == Area.Delete || ex is MaintenanceFailure { InnerException: not TimeoutException }) &&
                 !ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
                 await RefreshAfterOperationAsync();
             OverviewFailure(area, ex);
@@ -759,9 +759,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SetNotice(Area.Sensor, "SoftTitle");
         bool hadList = _enrollmentsKnown;
         if (IsAdmin)
-            await SensorDevice.RestartAsync(device, _discovery, _winBio, () => Feedback(Area.Sensor, "SensorTimeout", true));
+            await SensorDevice.RestartAsync(device, () => Feedback(Area.Sensor, "SensorTimeout", true));
         else await MaintainAsync(MaintenanceAction.RestartSensor, device,
             progress: key => Feedback(Area.Sensor, key, true));
+        // PnP needs elevation. Resolve the new WinBio unit in the caller's account.
+        await Task.Run(() => SensorDevice.WaitForReaderAsync(device, _discovery, _winBio));
         await RefreshAfterOperationAsync();
         if (SelectedDevice is null || !DeviceDiscoveryService.SameReader(device, SelectedDevice)) return;
         if (!RestartVerified(_sensorStatus, device.WinBioUnitId.HasValue, SelectedDevice.WinBioUnitId,

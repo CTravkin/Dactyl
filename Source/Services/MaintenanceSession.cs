@@ -32,6 +32,9 @@ internal sealed class MaintenanceSession : IDisposable
     internal const string Switch = "--maintenance-session";
     internal static bool CanLaunch => string.Equals(Path.GetFileName(Environment.ProcessPath), "Dactyl.exe",
         StringComparison.OrdinalIgnoreCase);
+    // An administrator supplying separate UAC credentials does not own the pipe.
+    internal const PipeAccessRights ClientRights = PipeAccessRights.ReadData | PipeAccessRights.WriteData |
+        PipeAccessRights.ReadAttributes | PipeAccessRights.Synchronize;
     private const int Limit = 2 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new() { IgnoreReadOnlyProperties = true };
     private NamedPipeServerStream? _pipe;
@@ -44,12 +47,12 @@ internal sealed class MaintenanceSession : IDisposable
     [DllImport("kernel32.dll")]
     private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out int pid);
 
-    internal static async Task SendAsync<T>(Stream stream, T value)
+    internal static async Task SendAsync<T>(Stream stream, T value, CancellationToken token = default)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
         if (bytes.Length > Limit) throw new InvalidDataException();
-        await stream.WriteAsync(BitConverter.GetBytes(bytes.Length)).ConfigureAwait(false);
-        await stream.WriteAsync(bytes).ConfigureAwait(false);
+        await stream.WriteAsync(BitConverter.GetBytes(bytes.Length), token).ConfigureAwait(false);
+        await stream.WriteAsync(bytes, token).ConfigureAwait(false);
     }
 
     internal static async Task<T> ReceiveAsync<T>(Stream stream, CancellationToken token = default)
@@ -72,7 +75,7 @@ internal sealed class MaintenanceSession : IDisposable
         security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
             PipeAccessRights.FullControl, AccessControlType.Deny));
         security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+            ClientRights, AccessControlType.Allow));
         using var owner = WindowsIdentity.GetCurrent();
         security.AddAccessRule(new(owner.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
         var id = Guid.NewGuid().ToString("N");
@@ -87,7 +90,11 @@ internal sealed class MaintenanceSession : IDisposable
             };
             _worker = Process.Start(start) ?? throw new InvalidOperationException();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            await _pipe.WaitForConnectionAsync(timeout.Token);
+            var connected = _pipe.WaitForConnectionAsync(timeout.Token);
+            var exited = _worker.WaitForExitAsync(timeout.Token);
+            if (await Task.WhenAny(connected, exited) == exited && _worker.HasExited)
+                throw new IOException();
+            await connected;
             if (!GetNamedPipeClientProcessId(_pipe.SafePipeHandle, out var pid) || pid != _worker.Id ||
                 !(await ReceiveAsync<bool>(_pipe, timeout.Token)))
                 throw new IOException();
@@ -98,6 +105,7 @@ internal sealed class MaintenanceSession : IDisposable
                 if (ReferenceEquals(worker, _worker)) Dispose();
             });
             worker.EnableRaisingEvents = true;
+            await timeout.CancelAsync();
             Changed?.Invoke();
         }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223)
@@ -107,28 +115,46 @@ internal sealed class MaintenanceSession : IDisposable
         catch (OperationCanceledException) { throw new TimeoutException(); }
     }
 
+    internal static async Task<MaintenanceReply> ExchangeAsync(Stream pipe, MaintenanceRequest request,
+        Action<string> progress, TimeSpan? timeout = null)
+    {
+        using var deadline = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(20));
+        try
+        {
+            // A stalled pipe must not hold the window open. Disconnecting the client does not
+            // kill a running device operation or release the worker's maintenance mutex.
+            await SendAsync(pipe, request, deadline.Token);
+            while (true)
+            {
+                deadline.CancelAfter(timeout ?? (request.Action == MaintenanceAction.InstallDriver
+                    ? TimeSpan.FromMinutes(30) : TimeSpan.FromMinutes(2)));
+                var reply = await ReceiveAsync<MaintenanceReply>(pipe, deadline.Token);
+                if (reply.Progress == null) return reply;
+                if (reply.Progress.Length > 0) progress(reply.Progress);
+            }
+        }
+        catch (Exception error)
+        {
+            Exception failure = error is OperationCanceledException ? new TimeoutException(null, error) : error;
+            // A write failure can race delivery. Never repeat a request with an uncertain outcome.
+            if (request.Action is MaintenanceAction.Erase or MaintenanceAction.ResetOwner)
+                throw new MaintenanceFailure(failure);
+            if (failure != error) throw failure;
+            throw;
+        }
+    }
+
     internal async Task<MaintenanceReply> RunAsync(MaintenanceRequest request, Action<string> progress, Action<string> log)
     {
         MaintenanceReply reply;
-        bool sent = false;
         try
         {
             if (!Active) await ConnectAsync();
-            var pipe = _pipe ?? throw new IOException();
-            await SendAsync(pipe, request);
-            sent = true;
-            do
-            {
-                reply = await ReceiveAsync<MaintenanceReply>(pipe);
-                if (reply.Progress != null) progress(reply.Progress);
-            } while (reply.Progress != null);
+            reply = await ExchangeAsync(_pipe ?? throw new IOException(), request, progress);
         }
-        catch (Exception e)
+        catch
         {
             Dispose();
-            // Never retry a command automatically if its reply was lost.
-            if (sent && request.Action is MaintenanceAction.Erase or MaintenanceAction.ResetOwner)
-                throw new MaintenanceFailure(e);
             throw;
         }
         foreach (var message in reply.Messages ?? []) log(message);
@@ -151,6 +177,10 @@ internal sealed class MaintenanceSession : IDisposable
         Changed?.Invoke();
     }
 
+    internal static NamedPipeClientStream OpenClient(string name) =>
+        new(".", name, ClientRights, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification,
+            HandleInheritability.None);
+
     internal static async Task<int> ServeAsync(string[] args)
     {
         using var user = WindowsIdentity.GetCurrent();
@@ -162,8 +192,7 @@ internal sealed class MaintenanceSession : IDisposable
             !string.Equals(parent.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(Path.GetFileName(Environment.ProcessPath), "Dactyl.exe", StringComparison.OrdinalIgnoreCase))
             return 1;
-        using var pipe = new NamedPipeClientStream(".", "Dactyl-" + args[2], PipeDirection.InOut,
-            PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+        using var pipe = OpenClient("Dactyl-" + args[2]);
         await pipe.ConnectAsync(10000);
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out int server) || server != pid || parent.HasExited)
             return 1;

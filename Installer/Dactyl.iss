@@ -66,7 +66,7 @@ Name: "{autodesktop}\Dactyl"; Filename: "{app}\Dactyl.exe"; WorkingDir: "{app}";
 Filename: "{app}\Dactyl.exe"; Description: "{cm:LaunchProgram,Dactyl}"; Flags: postinstall nowait skipifsilent unchecked; Check: ReadyToRun
 
 [Code]
-#include Payload + "\..\FetchRuntime.iss"
+#include Payload + "\..\SetupCommands.iss"
 const
   AppKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\CTravkin.Dactyl_is1';
 var
@@ -138,8 +138,29 @@ begin
   UserDestination := WizardForm.DirEdit.Text;
 end;
 
+function MachineArguments: String;
+var I, Split: Integer;
+    Arg, Key, Value: String;
+begin
+  Result := '/ALLUSERS /LANG=' + ActiveLanguage;
+  for I := 1 to ParamCount do begin
+    Arg := ParamStr(I);
+    if CompareText(Arg, '/LOG') = 0 then Result := Result + ' /LOG';
+    Split := Pos('=', Arg);
+    if Split = 0 then continue;
+    Key := Uppercase(Copy(Arg, 1, Split - 1));
+    if (Key <> '/DIR') and (Key <> '/TASKS') and (Key <> '/MERGETASKS') and (Key <> '/LOG') then continue;
+    Value := Copy(Arg, Split + 1, Length(Arg));
+    if (Value = '') or (Pos('"', Value) > 0) then continue;
+    // The first wizard keeps its own log open until the elevated wizard exits.
+    if Key = '/LOG' then Value := Value + '.allusers.log';
+    Result := Result + ' ' + Key + '="' + Value + '"';
+  end;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var Code: Integer;
+    Started: Boolean;
 begin
   Result := True;
   if ModePage = nil then exit;
@@ -147,13 +168,21 @@ begin
   if ModePage.SelectedValueIndex = 0 then begin
     // Only this choice hands off to Inno's own administrative installation mode.
     Result := False;
-    if Exec(ExpandConstant('{srcexe}'), '/ALLUSERS /LANG=' + ActiveLanguage, '', SW_SHOW,
-      ewNoWait, Code) then WizardForm.Close
-    else SuppressibleMsgBox(SysErrorMessage(Code), mbError, MB_OK, IDOK);
+    WizardForm.Hide;
+    try
+      Started := Exec(ExpandConstant('{srcexe}'), MachineArguments, '', SW_SHOW, ewWaitUntilTerminated, Code);
+    finally
+      WizardForm.Show;
+    end;
+    if Started then begin
+      Log(Format('All-users setup exited with code %d', [Code]));
+      if Code = 0 then WizardForm.Close;
+    end
+    else if Code <> 1223 then SuppressibleMsgBox(SysErrorMessage(Code), mbError, MB_OK, IDOK);
     exit;
   end;
   Portable := ModePage.SelectedValueIndex = 2;
-  if Portable then WizardForm.DirEdit.Text := Destination('')
+  if Portable and (ExpandConstant('{param:DIR|}') = '') then WizardForm.DirEdit.Text := Destination('')
   else WizardForm.DirEdit.Text := UserDestination;
 end;
 
@@ -168,12 +197,37 @@ begin
   Result := Portable and (PageID = wpSelectTasks);
 end;
 
+function SetEnvironmentVariable(Name, Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+function ProtectedMachineDir: Boolean;
+var Code: Integer;
+    Previous: String;
+begin
+  Result := False;
+  // Never concatenate a user-selected path into a PowerShell command.
+  Previous := GetEnv('DACTYL_SETUP_TARGET');
+  if not SetEnvironmentVariable('DACTYL_SETUP_TARGET', WizardDirValue) then exit;
+  try
+    Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -Command "' + CheckMachineDir + '"', ExpandConstant('{tmp}'),
+      SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  finally
+    SetEnvironmentVariable('DACTYL_SETUP_TARGET', Previous);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Dir, Verb: String;
   Code: Integer;
 begin
   Result := '';
+  if IsAdminInstallMode and not Portable and not ProtectedMachineDir then begin
+    Log('Cannot confirm a protected all-users directory');
+    Result := CustomMessage('UnsafeDir');
+    exit;
+  end;
   Dir := AddBackslash(WizardDirValue);
   if (Portable and (FileExists(Dir + 'unins000.dat') or
       (FileExists(Dir + 'Dactyl.exe') and not FileExists(Dir + 'portable.ini')))) or

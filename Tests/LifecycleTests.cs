@@ -76,6 +76,19 @@ internal static class LifecycleTests
         test("A normal miss resets the retry budget", sequence.IsCompletedSuccessfully && calls == 12 &&
             vm.Logs.Last().Message.Contains(F("LogMatches", 0, 3, 0)));
         calls = 0;
+        bool busyShown = false;
+        var contention = vm.RunIdentificationAsync(_ =>
+        {
+            if (++calls == 1) throw new MaintenanceBusyFailure();
+            return Task.FromResult(new IdentificationResult(Status: WinBioNative.WINBIO_E_NO_MATCH));
+        }, _ =>
+        {
+            if (calls == 1) busyShown = vm.IdentifyStatusText == T("MaintenanceBusy");
+            return Task.FromResult(calls == 1);
+        });
+        test("Capture resumes after maintenance without reporting a sensor fault",
+            contention.IsCompletedSuccessfully && busyShown && calls == 2 && vm.Logs.Last().Level == LogLevel.Info);
+        calls = 0;
         var delayed = new TaskCompletionSource<bool>();
         var retry = vm.RunIdentificationAsync(_ =>
         {
@@ -149,6 +162,10 @@ internal static class LifecycleTests
             test($"Explicit locate available in service state {state}", vm.TouchCommand.CanExecute(null) &&
                 vm.RunTouchTestAsync(Detect).IsCompletedSuccessfully && attempts == 1 && vm.TouchHint == T("TouchDetected"));
         }
+        State(AdvApi32Native.SERVICE_RUNNING);
+        var busy = vm.RunTouchTestAsync(_ => throw new MaintenanceBusyFailure());
+        test("A contended touch test reports busy instead of a faulty sensor",
+            busy.IsCompletedSuccessfully && vm.TouchHint == T("MaintenanceBusy") && vm.IsIdle);
         test("Probe distinguishes no readers from missing service status",
             SelfTestRunner.ProbeResult([], (true, AdvApi32Native.SERVICE_STOPPED, T("Stopped"))).ok &&
             !SelfTestRunner.ProbeResult([], (false, 0, "OpenService (5)")).ok);

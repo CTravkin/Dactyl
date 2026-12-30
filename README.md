@@ -73,7 +73,7 @@ The x64 installer offers installation for all users, the current user or a porta
 
 Installed copies use `%LOCALAPPDATA%\Dactyl\settings.json`. A `portable.ini` file next to the executable selects `Data\settings.json` in that folder. Only app preferences travel with the portable copy.
 
-Windows Hello uses the account running Dactyl. A shield marks actions that need elevation. After confirmation, Windows requests administrator privileges for a separate maintenance process. Dactyl reuses it until the window closes. Compatibility shows **Available with elevation** until access is granted.
+Windows Hello uses the account running Dactyl. A shield marks actions that need elevation. Windows requests administrator privileges for a separate maintenance process. When an action has a confirmation dialog, the elevation prompt follows confirmation. Dactyl reuses it until the window closes. Compatibility shows **Available with elevation** until access is granted.
 
 For unattended installation, add `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` to one of the following modes.
 
@@ -83,7 +83,9 @@ For unattended installation, add `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`
 | `/CURRENTUSER` | Programs in the current user profile |
 | `/PORTABLE` | `Dactyl` at the root of the Windows drive |
 
-Use `/DIR="D:\Apps\Dactyl"` to choose another folder. For a fully unattended per-user installation without elevation, install .NET 10 Desktop Runtime x64 first. Portable extraction works without .NET.
+Use `/DIR="D:\Apps\Dactyl"` to choose another folder. For a fully unattended per-user installation without elevation, install .NET 10 Desktop Runtime x64 first. Both WinGet scopes declare the .NET dependency. Installing the runtime itself may require elevation. Portable extraction works without .NET.
+
+For all users, choose a folder protected against changes by standard users. For current-user and portable copies, use a folder only trusted users can modify. Check the executable location before granting elevation. When you select all users interactively with `/LOG="path"`, the second wizard appends `.allusers.log` to the log filename.
 
 ## Operations
 

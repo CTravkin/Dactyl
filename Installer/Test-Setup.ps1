@@ -36,6 +36,16 @@ foreach ($file in 'Dactyl.exe', 'LICENSE', 'NOTICE', 'portable.ini') {
     if ((Get-FileHash "$work\archive\$file").Hash -ne (Get-FileHash "$work\portable\$file").Hash) { throw $file }
 }
 if (@(Get-ChildItem "$work\portable" -Force).Count -ne 4) { throw 'Unexpected portable files' }
+$preferences = New-Item -ItemType Directory -Path "$work\portable\Data"
+$settings = Join-Path $preferences.FullName 'settings.json'
+'{"Language":"de"}' | Set-Content -LiteralPath $settings
+$before = (Get-FileHash -LiteralPath $settings).Hash
+Invoke-SetupCheck $setup "/PORTABLE /DIR=""$work\portable"""
+if ($before -ne (Get-FileHash -LiteralPath $settings).Hash) { throw 'Portable upgrade changed preferences' }
+Invoke-SetupCheck $setup "/PORTABLE /CURRENTUSER /DIR=""$work\conflict""" $false
+Assert-NoRegistration
+if (Test-Path "$work\conflict\Dactyl.exe") { throw 'Conflicting setup modes were accepted' }
+Write-Output 'Portable install, upgrade and mode checks passed'
 Invoke-SetupCheck $setup "/CURRENTUSER /DIR=""$work\portable""" $false
 Assert-NoRegistration
 $shell = New-Object -ComObject WScript.Shell
@@ -48,6 +58,20 @@ foreach ($scope in $scopes) {
     $path = if ($machine) { Join-Path $env:ProgramFiles "Dactyl-Test-$([guid]::NewGuid())" } else { "$work\user" }
     $hive = if ($machine) { "HKLM:\$key" } else { "HKCU:\$key" }
     if ((Test-Path $start) -or (Test-Path $link) -or (Test-Path $path)) { throw 'Existing Dactyl files' }
+    if ($machine) {
+        # Use only this disposable runner's new test directory. Leave other ACLs intact.
+        $unsafe = New-Item -ItemType Directory -Path "$work\unsafe folder"
+        $acl = Get-Acl -LiteralPath $unsafe.FullName
+        $users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($users, 'Modify', 'Allow'))
+        Set-Acl -LiteralPath $unsafe.FullName -AclObject $acl
+        Invoke-SetupCheck $setup "/ALLUSERS /DIR=""$($unsafe.FullName)""" $false
+        Assert-NoRegistration
+        if ((Test-Path (Join-Path $unsafe.FullName 'Dactyl.exe')) -or (Test-Path $start) -or (Test-Path $link)) {
+            throw 'Unsafe all-users folder was used'
+        }
+        Write-Output 'Unsafe all-users path check passed'
+    }
     $options = "/$scope /DIR=""$path"""
     Invoke-SetupCheck $setup $options
     if (!(Test-Path $hive) -or !(Test-Path $start) -or (Test-Path $link) -or
@@ -55,6 +79,9 @@ foreach ($scope in $scopes) {
         (Get-FileHash "$path\Dactyl.exe").Hash -ne (Get-FileHash "$work\archive\Dactyl.exe").Hash) {
         throw "Default $scope installation failed"
     }
+    Invoke-SetupCheck $setup "$options /TASKS=""!startmenu,desktopicon"""
+    if ((Test-Path $start) -or !(Test-Path $link) -or
+        $shell.CreateShortcut($link).TargetPath -ne "$path\Dactyl.exe") { throw 'Desktop-only shortcut failed' }
     Invoke-SetupCheck $setup "$options /TASKS=""!startmenu,!desktopicon"""
     if ((Test-Path $start) -or (Test-Path $link)) { throw 'Shortcut deselection failed' }
     Invoke-SetupCheck $setup $options

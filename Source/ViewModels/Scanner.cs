@@ -142,6 +142,7 @@ public sealed partial class MainViewModel
                     result = selected ? "TouchDetected" : "OtherSensor";
                 }
                 catch (OperationCanceledException) when (test.IsCancellationRequested) { }
+                catch (MaintenanceBusyFailure) { result = "MaintenanceBusy"; }
                 catch (Exception ex)
                 {
                     Log(LogLevel.Error, Journal.Error(ex));

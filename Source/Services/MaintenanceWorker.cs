@@ -40,8 +40,17 @@ internal static class MaintenanceWorker
             lifetime.ThrowIfCancellationRequested();
             if (action == MaintenanceAction.RestartSensor)
             {
-                device.WinBioUnitId = request.Reader!.WinBioUnitId;
-                await SensorDevice.RestartAsync(device, discovery, new WinBioService(Log), () => progress("SensorTimeout"));
+                var restart = SensorDevice.RestartAsync(device, () => progress("SensorTimeout"));
+                try
+                {
+                    // PnPUtil may legitimately outlive the pipe's inactivity limit.
+                    while (!restart.IsCompleted && !lifetime.IsCancellationRequested)
+                    {
+                        await Task.WhenAny(restart, Task.Delay(TimeSpan.FromSeconds(30), lifetime));
+                        if (!restart.IsCompleted && !lifetime.IsCancellationRequested) progress("");
+                    }
+                }
+                finally { await restart; }
                 return new();
             }
             if (action == MaintenanceAction.InstallDriver)

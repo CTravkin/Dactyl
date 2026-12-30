@@ -59,10 +59,16 @@ foreach ($panel in @{ 'Header.png' = 328; 'Sidebar.png' = 628 }.GetEnumerator())
 $marker = Join-Path $work 'portable.ini'
 [IO.File]::WriteAllText($marker, "[Dactyl]" + [Environment]::NewLine)
 # Embed a fixed command, never execute a script from the user's download directory.
-$fetch = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'DesktopRuntime.ps1') | Where-Object { $_ -and $_ -notmatch '^#' }) -join '; '
-if ($fetch.Contains('"')) { throw 'Unexpected command quoting' }
-$escaped = $fetch.Replace("'", "''")
-"const FetchRuntime = '$escaped';" | Set-Content -LiteralPath (Join-Path $work 'FetchRuntime.iss') -Encoding ascii
+function ConvertTo-SetupCommand([string]$file) {
+    $script = (Get-Content -LiteralPath (Join-Path $PSScriptRoot $file) | Where-Object { $_ -and $_ -notmatch '^\s*#' }) -join '; '
+    if ($script.Contains('"') -or $script -match '[^\x20-\x7E]') { throw "Unexpected command text in $file" }
+    $null = [ScriptBlock]::Create($script)
+    return $script.Replace("'", "''")
+}
+@(
+    "const FetchRuntime = '$(ConvertTo-SetupCommand 'DesktopRuntime.ps1')';"
+    "const CheckMachineDir = '$(ConvertTo-SetupCommand 'MachineDirectory.ps1')';"
+) | Set-Content -LiteralPath (Join-Path $work 'SetupCommands.iss') -Encoding ascii
 & $Compiler /Q "/DVersion=$version" "/DBuild=$build" "/DPayload=$publish" "/O$artifacts" (Join-Path $PSScriptRoot 'Dactyl.iss')
 if ($LASTEXITCODE) { throw 'Setup compilation failed' }
 $setup = Get-Item -LiteralPath (Join-Path $artifacts "Dactyl_$version.exe")

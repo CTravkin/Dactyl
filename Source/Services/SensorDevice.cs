@@ -67,8 +67,7 @@ internal static class SensorDevice
 
     internal static bool RestartSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
 
-    public static async Task RestartAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery,
-        WinBioService winBio, Action onTimeout)
+    public static async Task RestartAsync(BiometricDeviceInfo device, Action onTimeout)
     {
         if (!RestartSupported)
             throw new InvalidOperationException(T("SensorFailed"));
@@ -84,11 +83,9 @@ internal static class SensorDevice
         }, TimeSpan.FromSeconds(30), onTimeout);
         if (RestartError(exitCode) is string error)
             throw new InvalidOperationException($"PnPUtil ({exitCode}) {T(error)}");
-
-        await Task.Run(() => WaitForReaderAsync(device, discovery, winBio));
     }
 
-    private static async Task WaitForReaderAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery,
+    internal static async Task WaitForReaderAsync(BiometricDeviceInfo device, DeviceDiscoveryService discovery,
         WinBioService winBio)
     {
         // PnP can finish before the biometric interface and its new WinBio unit are visible.

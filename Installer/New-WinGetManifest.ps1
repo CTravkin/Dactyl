@@ -36,6 +36,9 @@ ReleaseNotesUrl: $repo/releases/tag/$version
 Write-DactylManifest '.installer' installer installer @"
 InstallerType: inno
 UpgradeBehavior: install
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
 AppsAndFeaturesEntries:
 - DisplayName: Dactyl
   Publisher: Constantine Travkin
@@ -47,9 +50,6 @@ Installers:
   InstallerSha256: $hash
   InstallerSwitches:
     Custom: /ALLUSERS
-  Dependencies:
-    PackageDependencies:
-    - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
 - Architecture: x64
   Scope: user
   InstallerUrl: $repo/releases/download/$version/$($exe.Name)

@@ -1,5 +1,9 @@
 # Run in Setup's private temporary directory. No user-supplied parameters.
 $ErrorActionPreference = 'Stop'
+# Do not inherit module resolution from a PowerShell 7 deployment host.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $catalog = Invoke-RestMethod -Uri 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json' -TimeoutSec 45
 $version = $catalog.'latest-runtime'
