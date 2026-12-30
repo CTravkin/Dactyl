@@ -227,8 +227,10 @@ begin
       Result := Trim(String(Marker)) = '[Dactyl]';
     exit;
   end;
+  // A stale registry path alone must not authorize replacing files in a reused folder.
   if RegQueryStringValue(HKA, AppKey, 'InstallLocation', Registered) and (Registered <> '') then
-    Result := CompareText(AddBackslash(Registered), Dir) = 0;
+    Result := (CompareText(AddBackslash(Registered), Dir) = 0) and FileExists(Dir + 'Dactyl.exe') and
+      FileExists(Dir + 'unins000.exe') and FileExists(Dir + 'unins000.dat');
 end;
 
 function DestinationConflict(Dir: String): Boolean;

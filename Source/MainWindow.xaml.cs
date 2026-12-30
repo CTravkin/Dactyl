@@ -74,14 +74,14 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             _vm.SetFocused(false);
-            if (_vm.IsIdle && !_vm.IsIdentifying) return;
+            if (!_vm.IsBusy && !_vm.IsIdentifying) return;
             e.Cancel = true;
             _closeRequested = true;
         };
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.IsLogPage)) QueueLogScroll();
-            if (!_closeRequested || !_vm.IsIdle || _vm.IsIdentifying) return;
+            if (!_closeRequested || _vm.IsBusy || _vm.IsIdentifying) return;
             _closeRequested = false;
             Dispatcher.BeginInvoke(Close);
         };

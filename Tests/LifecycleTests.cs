@@ -291,6 +291,30 @@ internal static class LifecycleTests
                     vm.Logs.All(entry => entry.Level != LogLevel.Success));
             }
         }
+        var pending = new MainViewModel(new AppSettings(), save: _ => { });
+        pending.EnrolledFingers.Add(new() { UnitId = 1, SubFactor = 2 });
+        pending.SetReading(new("1.0", true, false));
+        bool refreshed = false;
+        pending.SetDriverPending(true);
+        pending.ShowUnconfirmedDriver(new MaintenanceFailure(new IOException()));
+        test("A lost driver result clears stale data and warns without claiming failure",
+            pending.EnrolledFingers.Count == 0 && !pending.HasWbdi && pending.DriverStatus == T("InstallUnconfirmed"));
+        var blockedRefresh = pending.RunAsync(() => { refreshed = true; return Task.CompletedTask; },
+            MainViewModel.Area.Refresh);
+        test("Refresh is deferred while a detached driver worker still runs",
+            blockedRefresh.IsCompletedSuccessfully && !refreshed && !pending.RefreshCommand.CanExecute(null) &&
+            !pending.IsBusy && !pending.IsIdle);
+        pending.SetDriverPending(false);
+        var resumed = pending.RunAsync(() => { refreshed = true; return Task.CompletedTask; },
+            MainViewModel.Area.Refresh);
+        test("A detached driver's exit re-enables refresh", pending.IsIdle && resumed.IsCompletedSuccessfully && refreshed);
+        var detachedWindow = new MainWindow(new AppSettings(), _ => { });
+        var detached = (MainViewModel)detachedWindow.DataContext;
+        bool closedWhilePending = false;
+        detachedWindow.Closed += (_, _) => closedWhilePending = true;
+        detached.SetDriverPending(true);
+        detachedWindow.Close();
+        test("A detached worker cannot trap the window on close", closedWhilePending);
         var busy = new MainViewModel(new AppSettings(), save: _ => { });
         var blockedRestart = busy.RunAsync(() => throw new MaintenanceBusyFailure(), MainViewModel.Area.Service);
         test("Maintenance contention replaces the service progress notice", blockedRestart.IsCompletedSuccessfully &&

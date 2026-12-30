@@ -40,6 +40,7 @@ internal sealed class MaintenanceSession : IDisposable
     private NamedPipeServerStream? _pipe;
     private Process? _worker;
     internal bool Active => _pipe?.IsConnected == true;
+    internal bool DriverPending => _pipe == null && _worker != null;
     internal event Action? Changed;
 
     [DllImport("kernel32.dll")]
@@ -148,11 +149,21 @@ internal sealed class MaintenanceSession : IDisposable
 
     internal async Task<MaintenanceReply> RunAsync(MaintenanceRequest request, Action<string> progress, Action<string> log)
     {
+        if (DriverPending) throw new MaintenanceBusyFailure();
         MaintenanceReply reply;
         try
         {
             if (!Active) await ConnectAsync();
             reply = await ExchangeAsync(_pipe ?? throw new IOException(), request, progress);
+        }
+        catch (MaintenanceFailure) when (request.Action == MaintenanceAction.InstallDriver && _worker != null)
+        {
+            // Disconnect now, retain the process exit notification. An interrupted
+            // Windows Update request can keep running after the reply deadline.
+            _pipe?.Dispose();
+            _pipe = null;
+            Changed?.Invoke();
+            throw;
         }
         catch
         {

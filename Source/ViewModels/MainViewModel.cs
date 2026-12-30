@@ -392,6 +392,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _maintenance.Changed += () =>
         {
             if (_closed) return;
+            SetDriverPending(_maintenance.DriverPending);
             OnPropertyChanged(nameof(NeedsElevation));
             UpdateFeatures();
         };
@@ -454,7 +455,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         UpdateFeatures();
     }
 
-    public bool IsIdle => !IsBusy;
+    private bool _driverPending;
+    internal void SetDriverPending(bool pending)
+    {
+        if (_driverPending == pending) return;
+        _driverPending = pending;
+        if (!pending) _refreshPending = true;
+        OnPropertyChanged(nameof(IsIdle));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    // A disconnected driver worker may still be installing. Disable device actions
+    // and polling, but keep the window closable when no UI operation is active.
+    public bool IsIdle => !IsBusy && !_driverPending;
     private bool CanChangeIndicator => CanUseDevice && IsResetPage && Features.HasIndicator && IndicatorKnown;
     private bool CanUseDevice => IsIdle && !ServiceStopping && CanRequestMaintenance && FeatureAvailability.HasTarget(SelectedDevice);
     private bool CanUseVendor => IsIdle && Features.Direct && CanReadStorage(SelectedDevice, CanRequestMaintenance);

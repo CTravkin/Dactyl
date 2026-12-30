@@ -90,6 +90,22 @@ foreach ($scope in $scopes) {
         (Get-FileHash "$path\Dactyl.exe").Hash -ne (Get-FileHash "$work\archive\Dactyl.exe").Hash) {
         throw "Default $scope installation failed"
     }
+    # Simulate a stale registration without touching any pre-existing files.
+    if (!$machine) {
+        $exePath = Join-Path $path 'Dactyl.exe'
+        $heldPath = Join-Path $path 'Dactyl.held'
+        if ((Resolve-Path -LiteralPath $exePath).Path -ne "$work\user\Dactyl.exe" -or (Test-Path $heldPath)) {
+            throw 'Unexpected fixture path'
+        }
+        Rename-Item -LiteralPath $exePath -NewName 'Dactyl.held'
+        try {
+            Invoke-SetupCheck $setup $options $false
+            if (Test-Path $exePath) { throw 'Stale registration accepted' }
+        } finally {
+            if (!(Test-Path $exePath)) { Rename-Item -LiteralPath $heldPath -NewName 'Dactyl.exe' }
+        }
+        Write-Output 'Stale registration rejected'
+    }
     Invoke-SetupCheck $setup "$options /TASKS=""!startmenu,desktopicon"""
     if ((Test-Path $start) -or !(Test-Path $link) -or
         $shell.CreateShortcut($link).TargetPath -ne "$path\Dactyl.exe") { throw 'Desktop-only shortcut failed' }

@@ -60,6 +60,16 @@ public sealed partial class MainViewModel
         DriverChanged();
     }
 
+    internal void ShowUnconfirmedDriver(MaintenanceFailure error)
+    {
+        ClearOffers();
+        ClearChip();
+        ClearEnrollments();
+        Log(LogLevel.Warning, Journal.Error(error));
+        Result(LogLevel.Warning, T("InstallUnconfirmed"));
+        DriverResult("InstallUnconfirmed", true);
+    }
+
     private void ClearOffers()
     {
         _driverSearchGeneration++;
@@ -212,12 +222,7 @@ public sealed partial class MainViewModel
             {
                 // The worker may still be installing the driver. Invalidate stale offers and
                 // readings without querying WinBio or assuming the old driver is still present.
-                ClearOffers();
-                ClearChip();
-                ClearEnrollments();
-                Log(LogLevel.Warning, Journal.Error(ex));
-                Result(LogLevel.Warning, T("InstallUnconfirmed"));
-                DriverResult("InstallUnconfirmed", true);
+                ShowUnconfirmedDriver(ex);
                 return;
             }
             catch (Exception ex)
