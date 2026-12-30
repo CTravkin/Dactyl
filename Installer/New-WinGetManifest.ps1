@@ -30,7 +30,11 @@ PackageName: Dactyl
 PackageUrl: $repo
 License: MIT
 LicenseUrl: $repo/blob/$version/LICENSE
-ShortDescription: Fingerprint Manager for Windows
+ShortDescription: Manage Windows Hello fingerprints and test fingerprint readers on Windows.
+Tags:
+- biometrics
+- fingerprint
+- windows-hello
 ReleaseNotesUrl: $repo/releases/tag/$version
 "@
 Write-DactylManifest '.installer' installer installer @"

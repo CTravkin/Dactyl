@@ -13,8 +13,8 @@
     <AssemblyName>Dactyl</AssemblyName>
     <RootNamespace>Dactyl</RootNamespace>
     <ApplicationIcon>Dactyl.ico</ApplicationIcon>
-    <Version>1.16.4</Version>
-    <BuildNumber>64</BuildNumber>
+    <Version>2.0.0</Version>
+    <BuildNumber>65</BuildNumber>
     <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(Version) ($(BuildNumber))</InformationalVersion>

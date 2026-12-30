@@ -96,6 +96,12 @@ foreach ($scope in $scopes) {
         (Get-FileHash "$path\Dactyl.exe").Hash -ne (Get-FileHash "$work\archive\Dactyl.exe").Hash) {
         throw "Default $scope installation failed"
     }
+    $entry = Get-ItemProperty -LiteralPath $hive
+    if ($entry.PSChildName -cne 'CTravkin.Dactyl_is1' -or $entry.DisplayName -cne 'Dactyl' -or
+        $entry.Publisher -cne 'Constantine Travkin' -or $entry.DisplayVersion -cne $version) {
+        throw "Unexpected $scope registration for WinGet"
+    }
+    Write-Output "$scope WinGet registration verified"
     # Simulate a stale registration without touching any pre-existing files.
     if (!$machine) {
         $exePath = Join-Path $path 'Dactyl.exe'

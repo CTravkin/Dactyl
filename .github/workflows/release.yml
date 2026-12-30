@@ -1,221 +1,70 @@
-name: Build & Release
+name: Dactyl
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Draft Dactyl {0}', inputs.version) || format('Check {0}', github.ref_name) }}
 
 on:
   push:
-    branches: [ dev ]
-    tags: [ '[0-9]+.[0-9]+.[0-9]+' ]
+    branches: [dev, release]
   pull_request:
-    branches: [ dev ]
+    branches: [dev, release]
   workflow_dispatch:
     inputs:
-      bump:
-        description: 'Automatischer Versionssprung (nur bei manuellem Release)'
+      version:
+        description: 'Prepare a draft from release (X.Y.Z)'
         required: true
-        type: choice
-        default: 'patch'
-        options:
-          - 'patch'
-          - 'minor'
-          - 'major'
-          - 'none (nur bauen)'
-      custom_version:
-        description: 'Optionale feste Version (z. B. 1.2.0 – überschreibt bump)'
-        required: false
         type: string
-        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  # Optionaler manueller Release-Job: erhöht <Version> in .csproj, committet, taggt und pusht
-  bump-version:
+  check:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Test application, package and verify all installation modes
+        shell: pwsh
+        run: ./Installer/Test-Candidate.ps1
+
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'CTravkin/Dactyl' && github.ref == 'refs/heads/release'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    concurrency: dactyl-release
     permissions:
       contents: write
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.bump != 'none (nur bauen)'
-    runs-on: windows-latest
-    outputs:
-      release_sha: ${{ steps.push.outputs.release_sha }}
-      new_tag: ${{ steps.calc.outputs.new_tag }}
-
+      attestations: write
+      id-token: write
     steps:
-      - name: Checkout dev
-        uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Calculate & update version in Source/Dactyl.csproj
-        id: calc
-        env:
-          CUSTOM_VERSION: ${{ inputs.custom_version }}
-          BUMP: ${{ inputs.bump }}
-        shell: pwsh
-        run: |
-          $csprojPath = "Source/Dactyl.csproj"
-          $content = Get-Content -Path $csprojPath -Raw
-          if ($content -notmatch '<Version>(\d+\.\d+\.\d+)</Version>') {
-            throw "Konnte <Version> in $csprojPath nicht finden."
-          }
-          $current = $Matches[1]
-          $parts = $current.Split('.')
-          $major = [int]$parts[0]
-          $minor = [int]$parts[1]
-          $patch = [int]$parts[2]
-
-          if ($content -notmatch '<BuildNumber>([0-9]+)</BuildNumber>') { throw "BuildNumber fehlt" }
-          $build = [int]$Matches[1] + 1
-          $custom = ([string]$env:CUSTOM_VERSION).Trim()
-          if ($custom -ne '') {
-            if ($custom -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
-              throw "Ungültige Version '$custom'. Erwartet: X.Y.Z (z. B. 1.2.0)."
-            }
-            $next = $custom
-          } else {
-            switch ($env:BUMP) {
-              'major' { $major++; $minor = 0; $patch = 0 }
-              'minor' { $minor++; $patch = 0 }
-              'patch' { $patch++ }
-              default { throw 'Ungültiger Versionssprung' }
-            }
-            $next = "$major.$minor.$patch"
-          }
-
-          if ([version]$next -le [version]$current -or $build -gt 65534 -or
-              ($next.Split('.') | Where-Object { [int]$_ -gt 65534 })) { throw 'Ungültige Folgeversion' }
-          Write-Host "Version: $current -> $next ($build)"
-
-          $updated = $content -replace '<Version>\d+\.\d+\.\d+</Version>', "<Version>$next</Version>"
-          $updated = $updated -replace '<BuildNumber>[0-9]+</BuildNumber>', "<BuildNumber>$build</BuildNumber>"
-          Set-Content -Path $csprojPath -Value $updated -NoNewline
-
-          "display_version=$next ($build)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "new_tag=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
-      - name: Setup .NET 10 SDK for release checks
-        uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'
-
-      - name: Verify the candidate before creating a remote tag
+          dotnet-version: 10.0.x
+      - name: Check release tip, version and release notes
         shell: pwsh
-        run: |
-          dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64 --nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./Installer/Build.ps1 -Output release/preflight
-          ./Installer/Test-Setup.ps1 -Artifacts release/preflight/artifacts
-          git diff --exit-code -- . ':(exclude)Source/Dactyl.csproj'
-
-      - name: Commit version bump and push tag
-        id: push
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.calc.outputs.new_tag }}
-          DISPLAY_VERSION: ${{ steps.calc.outputs.display_version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Source/Dactyl.csproj
-          git commit -m "$DISPLAY_VERSION Prepare release"
-          git tag -a "$TAG" -m "Dactyl $DISPLAY_VERSION"
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --atomic origin dev "refs/tags/$TAG"
-          echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-  build:
-    needs: [ bump-version ]
-    if: always() && (needs.bump-version.result == 'success' || needs.bump-version.result == 'skipped')
-    runs-on: windows-latest
-    outputs:
-      tag: ${{ steps.ver.outputs.tag }}
-      is_release: ${{ steps.ver.outputs.is_release }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+          VERSION: ${{ inputs.version }}
+        run: ./Installer/Release.ps1 -Action Preflight -Version $env:VERSION
+      - name: Test application, package and verify all installation modes
+        shell: pwsh
+        run: ./Installer/Test-Candidate.ps1
+      - name: Attest installer, portable archive and checksum file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          ref: ${{ needs.bump-version.outputs.release_sha || github.sha }}
-          persist-credentials: false
-
-      - name: Resolve build version
-        id: ver
+          subject-path: release/candidate/artifacts/*
+          create-storage-record: false
+      - name: Create draft and check uploaded digests
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ needs.bump-version.outputs.new_tag }}
-        run: |
-          $project = [xml](Get-Content Source/Dactyl.csproj -Raw)
-          $version = $project.Project.PropertyGroup.Version
-          $build = $project.Project.PropertyGroup.BuildNumber
-          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -or $build -cnotmatch '^[1-9][0-9]*\z') {
-            throw "Ungültige Projektversion"
-          }
-          $tag = $version
-          $requested = $env:RELEASE_TAG
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag') {
-            $requested = $env:GITHUB_REF_NAME
-          }
-          if ($requested -and $requested -cne $tag) { throw "Tag und Projektversion stimmen nicht überein" }
-          $isRelease = [bool]$requested
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          "is_release=$($isRelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Build (Release x64)
-        run: >
-          dotnet build Source/Dactyl.csproj
-          -c Release -p:Platform=x64 --nologo
-
-      - name: Run self-tests
-        run: dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
-
-      - name: Build and verify setup and portable ZIP
-        shell: pwsh
-        run: |
-          ./Installer/Build.ps1 -Output release/candidate
-          ./Installer/Test-Setup.ps1 -Artifacts release/candidate/artifacts
-          ./Installer/New-WinGetManifest.ps1 -Artifacts release/candidate/artifacts
-
-      - name: Upload local WinGet manifests
-        uses: actions/upload-artifact@v6
-        with:
-          name: winget-manifests
-          path: release/candidate/manifests/
-          if-no-files-found: error
-
-      - name: Upload packaged files
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-files
-          if-no-files-found: error
-          path: release/candidate/artifacts/
-
-  publish:
-    needs: build
-    if: always() && needs.build.result == 'success' && needs.build.outputs.is_release == 'true' && github.event_name != 'pull_request'
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-files
-      - name: Verify installer and archive
-        run: sha256sum --check SHA256.txt
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.build.outputs.tag }}
-          name: Dactyl ${{ needs.build.outputs.tag }}
-          fail_on_unmatched_files: true
-          files: |
-            Dactyl_${{ needs.build.outputs.tag }}.exe
-            Dactyl_${{ needs.build.outputs.tag }}.zip
-            SHA256.txt
-          generate_release_notes: true
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: ./Installer/Release.ps1 -Action Draft -Version $env:VERSION
