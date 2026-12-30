@@ -45,6 +45,8 @@ Only after explicit approval, run the following from `release` with the same ver
 
 ## WinGet
 
-Use the manifest set produced by `CheckPublic`. Verify `Microsoft.DotNet.DesktopRuntime.10` is available for x64 at machine scope. Test both installation scopes on a clean Windows machine with the public download URL. Check upgrades, shortcut selection and removal. Confirm the user-scope prerequisite described in the [installation instructions](../README.md#installation).
+After publication, run `gh workflow run winget.yml --ref dev` while the project version on `dev` matches the published version at the tip of `release`. The manual workflow uses a disposable Windows runner. It runs `CheckPublic` from `release`, requires an immutable release and verifies each public download. It generates the candidate manifests with the current generator from `dev`. WinGet installs and removes both scopes. Separate setup checks cover repeat installation, portable files and shortcut selection. The workflow does not publish or submit anything.
+
+Use `./Installer/New-WinGetManifest.ps1 -Artifacts <verified-artifacts-directory>` from `dev` for the same candidate manifests. Validate the final set locally and review the [user-scope runtime prerequisite](../README.md#installation). Repeat the installation checks if the installer manifest changes.
 
 After separate approval, submit only `manifests/c/CTravkin/Dactyl/X.Y.Z/` to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) in a pull request using GitHub CLI. Watch validation and review, then check `winget show --id CTravkin.Dactyl --exact --source winget` after catalog ingestion.

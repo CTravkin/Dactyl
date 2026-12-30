@@ -12,12 +12,12 @@ $outDir = Join-Path $exe.Directory.Parent.FullName "manifests/c/CTravkin/Dactyl/
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 function Write-DactylManifest($name, $schema, $type, $body) {
     $lines = @(
-        "# yaml-language-server: `$schema=https://aka.ms/winget-manifest.$schema.1.12.0.schema.json"
+        "# yaml-language-server: `$schema=https://aka.ms/winget-manifest.$schema.1.28.0.schema.json"
         "PackageIdentifier: $id"
         "PackageVersion: $version"
         $body
         "ManifestType: $type"
-        'ManifestVersion: 1.12.0'
+        'ManifestVersion: 1.28.0'
     )
     $lines | Set-Content -LiteralPath (Join-Path $outDir "$id$name.yaml") -Encoding utf8NoBOM
 }

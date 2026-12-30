@@ -1,0 +1,59 @@
+name: Test published Dactyl with WinGet
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  test:
+    if: github.repository == 'CTravkin/Dactyl' && github.ref == 'refs/heads/dev'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: release
+          path: distribution
+          persist-credentials: false
+      - name: Prepare WinGet on the disposable runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command winget.exe -ErrorAction Ignore) -or
+              [version]((winget --version).TrimStart('v')) -lt [version]'1.28.0') {
+            Install-Module Microsoft.WinGet.Client -RequiredVersion 1.30.320 -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -Latest
+          }
+          winget --version
+          if ($LASTEXITCODE) { throw 'WinGet is unavailable' }
+          winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE) { throw 'Local manifest support is required' }
+      - name: Verify immutable release and public downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = ([xml](Get-Content Source/Dactyl.csproj -Raw)).Project.PropertyGroup.Version
+          $release = gh release view $version --repo CTravkin/Dactyl --json isImmutable,isDraft,isPrerelease | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$release.isImmutable -or $release.isDraft -or $release.isPrerelease) {
+            throw 'Expected an immutable public release'
+          }
+          ./distribution/Installer/Release.ps1 -Action CheckPublic -Version $version
+          $packages = @(Get-ChildItem distribution/release -Directory -Filter "$version-*")
+          if ($packages.Count -ne 1) { throw 'Expected a single set of verified downloads' }
+          $assets = Join-Path $packages[0].FullName 'artifacts'
+          foreach ($file in "Dactyl_$version.exe","Dactyl_$version.zip",'SHA256.txt') {
+            gh release verify-asset $version "$assets/$file" --repo CTravkin/Dactyl
+            if ($LASTEXITCODE) { throw "Unverified release asset: $file" }
+          }
+          "ASSETS=$assets" >> $env:GITHUB_ENV
+      - name: Install and uninstall from the candidate manifest
+        run: ./Installer/Test-WinGet.ps1 -Artifacts $env:ASSETS
+      - name: Check upgrades, portable files and shortcut selection
+        run: ./Installer/Test-Setup.ps1 -Artifacts $env:ASSETS
