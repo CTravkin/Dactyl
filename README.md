@@ -2,11 +2,9 @@
 
 **English** · [Русский](README.ru.md)
 
-Dactyl is a **fingerprint manager for Windows**. It helps you find the Windows Hello entry for a finger, replace individual fingerprints and test your reader.
+Dactyl is a **fingerprint manager for Windows**. It helps you find the Windows Hello entry for a finger, replace individual fingerprints and test your reader. [How to install Dactyl](#installation)
 
 Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by **Antonio Martorana**.
-
-[How to install Dactyl](#installation)
 
 ## Features
 
@@ -46,8 +44,6 @@ Dactyl started with [BioKey Reset](https://github.com/tonix-mrt/BioKeyReset) by 
 
 The [application](Source/) uses C#, WPF and .NET 10. Dactyl manages Windows Hello fingerprints through the Windows Biometric Framework (WinBio). It uses the Windows Biometric Driver Interface (WBDI) and vendor commands for direct access to the reader.
 
-Direct driver access briefly stops the Windows Biometric Service. Fingerprint sign-in is unavailable during that time. If another Dactyl window is waiting for a fingerprint or testing touch detection, leave that page or end the test before starting maintenance.
-
 ## Platforms
 
 **Most Dactyl features work with any fingerprint reader available through WinBio on Windows x64.** Regardless of the manufacturer, you can list, enroll, recognize, replace and remove Windows Hello fingerprints, test the sensor, switch between readers and check for driver updates.
@@ -65,13 +61,16 @@ Enrollment, Windows sign-in, recognition, reader restart, indicator control and 
 
 ## Requirements
 
-- To run Dactyl, install the [.NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). The runtime is separate from the app.
+- To run Dactyl, install the [.NET 10 Desktop Runtime for x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). The runtime is separate from the app and is required in every mode.
 - Fingerprint management requires a compatible reader, its driver and biometrics enabled in Windows.
-- Building from source requires the .NET 10 SDK.
+- Administrator privileges are required to install .NET, install Dactyl for all users and perform certain reader maintenance tasks.
+- Building the app requires the .NET 10 SDK. Packaging also requires PowerShell 7.
 
-## Installation
+## Operations
 
-### Download and verify
+### Installation
+
+#### Download and verify
 
 Open the version you want on the [Dactyl releases page](https://github.com/CTravkin/Dactyl/releases). Under **Assets**, download `SHA256.txt` and one of these files.
 
@@ -102,7 +101,7 @@ gh attestation verify .\Dactyl_2.0.0.exe --repo CTravkin/Dactyl --source-ref ref
 
 </details>
 
-### Choose an installation mode
+#### Choose an installation mode
 
 **EXE installer.** Double-click the file, then choose a mode and a folder. For a regular installation, you can add Start menu and desktop shortcuts.
 
@@ -112,23 +111,15 @@ gh attestation verify .\Dactyl_2.0.0.exe --repo CTravkin/Dactyl --source-ref ref
 | Install for me only | `%LOCALAPPDATA%\Programs\Dactyl` | Not required if .NET is already installed |
 | Portable version | `Dactyl` at the root of the Windows drive, usually `C:\Dactyl` | Not required to extract to a writable folder |
 
-**ZIP archive.** Extract the entire archive into a separate folder and run `Dactyl.exe`. Keep `portable.ini` next to the executable.
+For all users, choose a folder where standard users can read and run files but cannot modify them. For current-user and portable copies, use a folder only trusted users can modify.
 
-**.NET 10 Desktop Runtime x64** is required to run Dactyl in every mode. If it’s missing, regular setup offers to download it from Microsoft. Installing .NET requires administrator privileges even if you select **Install for me only**. You can extract the portable version without .NET, but you’ll need to install the runtime separately before launching Dactyl.
+If you start the wizard with `/LOG="path"` and select **Install for all users**, the elevated wizard appends `.allusers.log` to the log filename.
 
-Installed copies store preferences in `%LOCALAPPDATA%\Dactyl\settings.json`. Portable copies use `Data\settings.json` in the app folder. Windows Hello fingerprints do not travel with the portable copy.
+**ZIP archive.** Extract the entire archive into a separate folder. Keep `portable.ini` next to `Dactyl.exe`.
 
-### Administrator privileges in Dactyl
+If .NET is missing, regular setup offers to download it from Microsoft. Installing the runtime requires administrator privileges even if you select **Install for me only**. You can extract a portable copy without .NET, but you must install the runtime separately before first use.
 
-Run Dactyl under the account whose fingerprints you want to manage. Windows Hello fingerprint management does not require running Dactyl as administrator.
-
-A shield on a button and **Available with elevation** under **Settings → Compatibility** mean the action is available once you approve a Windows User Account Control (UAC) prompt. Examples include restarting the reader and installing a driver. If Dactyl asks you to confirm the action, the UAC prompt appears after confirmation.
-
-Once you approve the request, Windows starts a separate maintenance process and the status changes to **Available**. Dactyl reuses that process without another UAC prompt while it’s running. The process exits when you close the window.
-
-For all users, choose a folder where standard users can read and run files but cannot modify them. For current-user and portable copies, use a folder only trusted users can modify. Check the app’s path before approving a UAC prompt.
-
-### Unattended installation
+#### Unattended installation
 
 This example installs Dactyl for the current user with .NET already installed.
 
@@ -136,35 +127,62 @@ This example installs Dactyl for the current user with .NET already installed.
 .\Dactyl_2.0.0.exe /CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
 ```
 
-To install for all users, open PowerShell as administrator and replace `/CURRENTUSER` with `/ALLUSERS`. For a portable copy, use `/PORTABLE` instead of `/CURRENTUSER`. Use `/DIR="D:\Apps\Dactyl"` to choose another folder. When you select all users interactively with `/LOG="path"`, the second wizard appends `.allusers.log` to the log filename.
+To install for all users, open PowerShell as administrator and replace `/CURRENTUSER` with `/ALLUSERS`. For a portable copy, use `/PORTABLE` instead of `/CURRENTUSER`. Use `/DIR="D:\Apps\Dactyl"` to choose another folder.
 
 WinGet distributes .NET at machine scope. If the runtime is missing, install `Microsoft.DotNet.DesktopRuntime.10` with `--scope machine` before installing Dactyl with `--scope user`.
 
-## Operations
-
-Run the following commands in PowerShell from the repository root.
-
 ### Build
+
+Run the build commands in PowerShell from the repository root.
+
+#### Application
 
 ```powershell
 dotnet build Source/Dactyl.csproj -c Release -p:Platform=x64
 ```
 
-### Package
+#### Release packages
 
-Run `./Installer/Build.ps1` in PowerShell 7 to build the installer `Dactyl_X.Y.Z.exe`, portable archive `Dactyl_X.Y.Z.zip` and checksums `SHA256.txt` under `release/`. The script downloads a pinned Inno Setup 7.2 Preview 1 compiler unless supplied with `-Compiler <path-to-ISCC.exe>`.
+The `./Installer/Build.ps1` script creates the installer `Dactyl_X.Y.Z.exe`, portable archive `Dactyl_X.Y.Z.zip` and checksum file `SHA256.txt` under `release/`. It downloads Inno Setup 7.2 Preview 1 and verifies its checksum. To use an existing compiler, pass `-Compiler <path-to-ISCC.exe>`.
 
 ### Run
+
+Sign in to the Windows account whose fingerprints you want to manage. Open Dactyl using a shortcut or run `Dactyl.exe` from the app folder. You don’t need administrator privileges to manage Windows Hello fingerprints.
+
+To run a local build, execute this command from the repository root.
 
 ```powershell
 .\Source\bin\x64\Release\net10.0-windows\Dactyl.exe
 ```
 
+### Usage
+
+#### Administrator privileges in Dactyl
+
+A shield on a button and **Available with elevation** under **Settings → Compatibility** mean the action is available once you approve a Windows User Account Control (UAC) prompt. Examples include restarting the reader and installing a driver. If Dactyl asks you to confirm the action, the UAC prompt appears after confirmation.
+
+Check the app’s path before approving a UAC prompt. Once you approve the request, Windows starts a separate maintenance process and the status changes to **Available**. Dactyl reuses that process without another UAC prompt while it’s running. The process exits when you close the window.
+
+#### Reader maintenance
+
+Direct driver access briefly stops the Windows Biometric Service. Fingerprint sign-in is unavailable during that time. If another Dactyl window is waiting for a fingerprint or testing touch detection, leave that page or end the test before starting maintenance.
+
+#### Preferences
+
+Installed copies store preferences in `%LOCALAPPDATA%\Dactyl\settings.json`. Portable copies use `Data\settings.json` in the app folder. Windows Hello fingerprints do not travel with the portable copy.
+
 ### Verification
 
-The first command runs the [built-in tests](Tests/). The second lists detected readers and reports the status of the Windows Biometric Service.
+Run both commands from the repository root after building the app. The first command runs the [built-in tests](Tests/). The second lists detected readers and reports the status of the Windows Biometric Service.
 
 ```powershell
 dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --self-test
 dotnet Source/bin/x64/Release/net10.0-windows/Dactyl.dll --probe
 ```
+
+## Branches
+
+| Branch | Purpose |
+| --- | --- |
+| `dev` | Default branch for development and testing |
+| `release` | [Prepare and publish releases](Installer/Release.md) from verified code |
