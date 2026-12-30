@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using Dactyl.Models;
 using Dactyl.Native;
@@ -59,6 +60,8 @@ internal static class EnrollmentTests
         {
             var reader = new Reader(finger);
             var dialog = new EnrollmentDialog(reader, device, "Test", replace ? [finger] : [], 6, swipe);
+            test("Choosing a finger reserves the meter space", dialog.Meter.Visibility == Visibility.Hidden &&
+                dialog.Primary.Visibility == Visibility.Visible);
             int confirmations = 0;
             if (replace)
             {
@@ -67,23 +70,33 @@ internal static class EnrollmentTests
                     reader.Deletes == 0 && reader.Scans == 0);
             }
             var first = dialog.RunPrimaryAsync(item => { confirmations++; return item == finger; });
-            Wait(() => Volatile.Read(ref reader.Scans) == 1 && ButtonProgress.GetPercent(dialog.Primary) == 11);
-            test($"Capture uses the primary button (replace={replace})", ButtonProgress.GetIsActive(dialog.Primary) &&
-                !dialog.Primary.IsEnabled && dialog.Secondary.IsEnabled);
+            if (!replace)
+                test("Capture starts without an estimate", dialog.Meter.Visibility == Visibility.Visible &&
+                    dialog.Meter.IsIndeterminate && dialog.Meter.Value == 0);
+            Wait(() => Volatile.Read(ref reader.Scans) == 1 && dialog.Meter.Value == 11);
+            test($"Capture has a separate meter (replace={replace})", dialog.Meter.Visibility == Visibility.Visible &&
+                !dialog.Meter.IsIndeterminate && !ButtonProgress.GetIsActive(dialog.Primary) &&
+                dialog.Primary.Visibility == Visibility.Collapsed && !dialog.Primary.IsEnabled && dialog.Secondary.IsEnabled);
             test($"Capture guidance swipe={swipe} replace={replace}", dialog.Hint.Text == T(swipe ? "SwipeAgain" : "LiftCenter")
                 && dialog.Touches.Text == F(swipe ? "SwipeProgress" : "TouchProgress", 1, 9));
             dialog.Interrupt();
             Wait(() => first.IsCompleted);
             test($"Interrupted scan stays open (replace={replace})", first.IsCompletedSuccessfully && !ButtonProgress.GetIsActive(dialog.Primary) &&
+                dialog.Meter.Visibility == Visibility.Hidden && dialog.Meter.Value == 0 && !dialog.Meter.IsIndeterminate &&
+                dialog.Primary.Visibility == Visibility.Visible && dialog.Primary.IsEnabled &&
                 (string)dialog.Primary.Content == T("Retry") &&
                 dialog.Hint.Text == T(replace ? "ReplaceInterrupted" : "RetryHint") && reader.Saves == 0);
             var retry = dialog.RunPrimaryAsync(_ => throw new Exception("Unexpected confirmation"));
             Wait(() => dialog.StageLabel.Text == T("CaptureComplete") || retry.IsCompleted);
             if (retry.IsCompleted) throw new InvalidOperationException($"Unexpected scan result {dialog.Hint.Text} {reader.Scans} {replace}", retry.Exception ?? first.Exception);
-            test("Review before saving", !ButtonProgress.GetIsActive(dialog.Primary) && reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
+            test("Review before saving", dialog.Meter.Visibility == Visibility.Visible && dialog.Meter.Value == 100 &&
+                !dialog.Meter.IsIndeterminate && dialog.Primary.Visibility == Visibility.Visible && dialog.Primary.IsEnabled &&
+                !ButtonProgress.GetIsActive(dialog.Primary) && reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
             test($"Review samples swipe={swipe} replace={replace}",
                 dialog.Touches.Text == F(swipe ? "AcceptedSwipes" : "AcceptedTouches", 3));
             dialog.RunPrimaryAsync(_ => false).GetAwaiter().GetResult();
+            test("Save keeps the completed meter and its own loader", ButtonProgress.GetIsActive(dialog.Primary) &&
+                !dialog.Primary.IsEnabled && !dialog.Secondary.IsEnabled && dialog.Meter.Value == 100);
             Wait(() => retry.IsCompleted);
             test($"Enrollment journal (replace={replace})", reader.Events.Any(line => line.Contains(T("CaptureAborted")) &&
                 line.Contains(F("LogSamples", 1, 0))) && reader.Events.Last().Contains(T(replace ? "ReplaceDone" : "LogAdded")) &&

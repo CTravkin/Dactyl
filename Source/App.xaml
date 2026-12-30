@@ -111,8 +111,7 @@
                                     </DockPanel>
                                 </Border>
                                 <local:ButtonProgress x:Name="Progress" IsHitTestVisible="False" Visibility="Collapsed"
-                                                      Height="2" Margin="6,0,6,3" VerticalAlignment="Bottom"
-                                                      local:ButtonProgress.Percent="{TemplateBinding local:ButtonProgress.Percent}"/>
+                                                      Height="2" Margin="6,0,6,3" VerticalAlignment="Bottom"/>
                             </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsEnabled" Value="False">

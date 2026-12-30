@@ -95,16 +95,21 @@ public partial class EnrollmentDialog : Window
                 : F(_swipe ? "AcceptedSwipes" : "AcceptedTouches", accepted.Value)
             : string.Empty;
         Hands.IsEnabled = Picker.IsEnabled = stage == Stage.Choosing;
-        bool working = stage is Stage.Capturing or Stage.Removing or Stage.Saving;
-        ButtonProgress.SetPercent(Primary, stage == Stage.Capturing ? percent : null);
+        bool scanning = stage == Stage.Capturing;
+        bool captured = stage is Stage.Review or Stage.Saving or Stage.Done;
+        Meter.Visibility = scanning || captured ? Visibility.Visible : Visibility.Hidden;
+        Meter.IsIndeterminate = scanning && percent == null;
+        Meter.Value = captured ? Meter.Maximum : percent ?? 0;
+
+        bool working = stage is Stage.Removing or Stage.Saving;
         ButtonProgress.SetIsActive(Primary, working);
-        Primary.IsEnabled = !working;
-        Secondary.IsEnabled = stage is not (Stage.Saving or Stage.Removing);
+        Primary.Visibility = scanning ? Visibility.Collapsed : Visibility.Visible;
+        Primary.IsEnabled = !scanning && !working;
+        Secondary.IsEnabled = !working;
         Primary.Content = T(stage switch
         {
             Stage.Choosing => replacing ? "Replace" : "BeginCapture",
             Stage.Removing => "Replace",
-            Stage.Capturing => "BeginCapture",
             Stage.Interrupted => "Retry",
             Stage.Review or Stage.Saving => "SavePrint",
             Stage.Failed => "Close",
