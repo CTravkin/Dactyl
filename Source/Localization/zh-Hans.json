@@ -31,6 +31,7 @@
   "Interactive": "请通过 Windows 更新安装",
   "TermsMissing": "无法获取许可条款",
   "DownloadFailed": "驱动程序下载失败。",
+  "InstallUnconfirmed": "无法确认驱动程序是否已安装，请检查 Windows 更新",
   "InstallFailed": "驱动程序安装失败。",
   "Installed": "Windows 已安装驱动程序包",
   "Reboot": "Windows 已安装驱动程序包\n请重启计算机以完成安装",

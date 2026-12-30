@@ -35,7 +35,7 @@ internal static class MaintenanceTests
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private static async Task<bool> InterruptedExchangeAsync(bool disconnect)
+    private static async Task<bool> InterruptedExchangeAsync(bool disconnect, MaintenanceAction action = MaintenanceAction.ResetOwner)
     {
         string name = $"Dactyl.Test.{Guid.NewGuid():N}";
         using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
@@ -46,15 +46,20 @@ internal static class MaintenanceTests
         await server.WaitForConnectionAsync(deadline.Token);
         // No maintenance worker is involved. Read a single test frame, then withhold its reply.
         var reader = MaintenanceSession.ReceiveAsync<MaintenanceRequest>(client, deadline.Token);
-        var response = MaintenanceSession.ExchangeAsync(server, new(MaintenanceAction.ResetOwner),
+        var response = MaintenanceSession.ExchangeAsync(server, new(action),
             _ => { }, TimeSpan.FromMilliseconds(700));
-        if ((await reader).Action != MaintenanceAction.ResetOwner) return false;
+        if ((await reader).Action != action) return false;
         if (disconnect) client.Dispose();
         try { await response.WaitAsync(deadline.Token); return false; }
-        catch (MaintenanceFailure ex)
+        catch (MaintenanceFailure ex) when (action != MaintenanceAction.RestartSensor)
         {
             return disconnect ? ex.InnerException is IOException : ex.InnerException is TimeoutException;
         }
+        catch (TimeoutException ex) when (action == MaintenanceAction.RestartSensor)
+        {
+            return ex.Message == T("SensorTimeout");
+        }
+        catch (IOException) { return false; }
     }
 
     internal static void Run(Action<string, bool> test)
@@ -65,6 +70,10 @@ internal static class MaintenanceTests
             Task.Run(() => InterruptedExchangeAsync(true)).GetAwaiter().GetResult());
         test("A stalled maintenance reply expires without retrying the request",
             Task.Run(() => InterruptedExchangeAsync(false)).GetAwaiter().GetResult());
+        test("Driver installation without a reply is unconfirmed",
+            Task.Run(() => InterruptedExchangeAsync(true, MaintenanceAction.InstallDriver)).GetAwaiter().GetResult());
+        test("Restart without a reply does not claim a sensor fault",
+            Task.Run(() => InterruptedExchangeAsync(true, MaintenanceAction.RestartSensor)).GetAwaiter().GetResult());
         var reader = new BiometricDeviceInfo { InstanceId = "reader", DevicePath = "path",
             HardwareIds = ["hardware"], DriverInf = "driver.inf", DriverVersion = "1.0" };
         var offer = new DriverOffer("id", 3, "hardware", "update", null, "terms", false)

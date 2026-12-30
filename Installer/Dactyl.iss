@@ -217,6 +217,34 @@ begin
   end;
 end;
 
+function OwnDestination(Dir: String): Boolean;
+var Registered: String;
+    Marker: AnsiString;
+begin
+  Result := False;
+  if Portable then begin
+    if FileExists(Dir + 'Dactyl.exe') and LoadStringFromFile(Dir + 'portable.ini', Marker) then
+      Result := Trim(String(Marker)) = '[Dactyl]';
+    exit;
+  end;
+  if RegQueryStringValue(HKA, AppKey, 'InstallLocation', Registered) and (Registered <> '') then
+    Result := CompareText(AddBackslash(Registered), Dir) = 0;
+end;
+
+function DestinationConflict(Dir: String): Boolean;
+begin
+  Result := True;
+  if (Portable and FileExists(Dir + 'unins000.dat')) or
+     (not Portable and FileExists(Dir + 'portable.ini')) then exit;
+  if OwnDestination(Dir) then begin
+    Result := False;
+    exit;
+  end;
+  Result := FileExists(Dir + 'Dactyl.exe') or FileExists(Dir + 'LICENSE') or
+    FileExists(Dir + 'NOTICE') or FileExists(Dir + 'portable.ini') or
+    FileExists(Dir + 'unins000.dat');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Dir, Verb: String;
@@ -229,9 +257,7 @@ begin
     exit;
   end;
   Dir := AddBackslash(WizardDirValue);
-  if (Portable and (FileExists(Dir + 'unins000.dat') or
-      (FileExists(Dir + 'Dactyl.exe') and not FileExists(Dir + 'portable.ini')))) or
-      (not Portable and FileExists(Dir + 'portable.ini')) then begin
+  if DestinationConflict(Dir) then begin
     Result := CustomMessage('Conflict');
     exit;
   end;

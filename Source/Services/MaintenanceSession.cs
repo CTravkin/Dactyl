@@ -137,8 +137,10 @@ internal sealed class MaintenanceSession : IDisposable
         {
             Exception failure = error is OperationCanceledException ? new TimeoutException(null, error) : error;
             // A write failure can race delivery. Never repeat a request with an uncertain outcome.
-            if (request.Action is MaintenanceAction.Erase or MaintenanceAction.ResetOwner)
+            if (request.Action is MaintenanceAction.Erase or MaintenanceAction.ResetOwner or MaintenanceAction.InstallDriver)
                 throw new MaintenanceFailure(failure);
+            if (request.Action == MaintenanceAction.RestartSensor)
+                throw new TimeoutException(T("SensorTimeout"), failure);
             if (failure != error) throw failure;
             throw;
         }

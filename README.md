@@ -83,9 +83,9 @@ For unattended installation, add `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`
 | `/CURRENTUSER` | Programs in the current user profile |
 | `/PORTABLE` | `Dactyl` at the root of the Windows drive |
 
-Use `/DIR="D:\Apps\Dactyl"` to choose another folder. For a fully unattended per-user installation without elevation, install .NET 10 Desktop Runtime x64 first. Both WinGet scopes declare the .NET dependency. Installing the runtime itself may require elevation. Portable extraction works without .NET.
+Use `/DIR="D:\Apps\Dactyl"` to choose another folder. For a fully unattended per-user installation without elevation, install .NET 10 Desktop Runtime x64 first. WinGet distributes the runtime at machine scope. Before installing Dactyl with an explicit `--scope user`, install `Microsoft.DotNet.DesktopRuntime.10` with `--scope machine`. Portable extraction works without .NET.
 
-For all users, choose a folder protected against changes by standard users. For current-user and portable copies, use a folder only trusted users can modify. Check the executable location before granting elevation. When you select all users interactively with `/LOG="path"`, the second wizard appends `.allusers.log` to the log filename.
+For all users, choose a folder where standard users can read and run files but cannot modify them. For current-user and portable copies, use a folder only trusted users can modify. Check the executable location before granting elevation. When you select all users interactively with `/LOG="path"`, the second wizard appends `.allusers.log` to the log filename.
 
 ## Operations
 

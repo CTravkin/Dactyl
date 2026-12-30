@@ -31,6 +31,7 @@
   "Interactive": "Install through Windows Update",
   "TermsMissing": "Could not retrieve the license terms",
   "DownloadFailed": "Driver download failed.",
+  "InstallUnconfirmed": "Could not confirm the driver installation. Check Windows Update",
   "InstallFailed": "Driver installation failed.",
   "Installed": "Windows installed the driver package",
   "Reboot": "Windows installed the driver package\nRestart the computer to finish",

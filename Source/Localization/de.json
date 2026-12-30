@@ -31,6 +31,7 @@
   "Interactive": "Installation über Windows Update",
   "TermsMissing": "Lizenzbedingungen nicht verfügbar",
   "DownloadFailed": "Treiber konnte nicht heruntergeladen werden.",
+  "InstallUnconfirmed": "Treiberinstallation nicht bestätigt. Prüfen Sie Windows Update",
   "InstallFailed": "Treiberinstallation fehlgeschlagen.",
   "Installed": "Windows hat das Treiberpaket installiert",
   "Reboot": "Windows hat das Treiberpaket installiert\nZum Abschließen ist ein Neustart erforderlich",

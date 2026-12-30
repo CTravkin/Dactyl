@@ -31,6 +31,7 @@
   "Interactive": "Instalação disponível no Windows Update",
   "TermsMissing": "Não foi possível obter os termos da licença",
   "DownloadFailed": "Falha ao transferir o controlador.",
+  "InstallUnconfirmed": "Não foi possível confirmar a instalação do controlador. Consulte o Windows Update",
   "InstallFailed": "Falha ao instalar o controlador.",
   "Installed": "O Windows instalou o pacote de controladores",
   "Reboot": "O Windows instalou o pacote de controladores\nReinicie o computador para concluir",

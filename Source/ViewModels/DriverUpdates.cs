@@ -208,6 +208,18 @@ public sealed partial class MainViewModel
                 SetDriverStatus("OperationCanceled");
                 throw;
             }
+            catch (MaintenanceFailure ex)
+            {
+                // The worker may still be installing the driver. Invalidate stale offers and
+                // readings without querying WinBio or assuming the old driver is still present.
+                ClearOffers();
+                ClearChip();
+                ClearEnrollments();
+                Log(LogLevel.Warning, Journal.Error(ex));
+                Result(LogLevel.Warning, T("InstallUnconfirmed"));
+                DriverResult("InstallUnconfirmed", true);
+                return;
+            }
             catch (Exception ex)
             {
                 failed = true;

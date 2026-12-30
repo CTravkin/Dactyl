@@ -46,6 +46,17 @@ Invoke-SetupCheck $setup "/PORTABLE /CURRENTUSER /DIR=""$work\conflict""" $false
 Assert-NoRegistration
 if (Test-Path "$work\conflict\Dactyl.exe") { throw 'Conflicting setup modes were accepted' }
 Write-Output 'Portable install, upgrade and mode checks passed'
+foreach ($mode in 'PORTABLE','CURRENTUSER') {
+    $foreign = (New-Item -ItemType Directory -Path "$work\foreign-$mode").FullName
+    foreach ($file in 'LICENSE','NOTICE') { Set-Content -LiteralPath "$foreign\$file" -Value 'not Dactyl' }
+    Invoke-SetupCheck $setup "/$mode /DIR=""$foreign""" $false
+    Assert-NoRegistration
+    foreach ($file in 'LICENSE','NOTICE') {
+        if ((Get-Content -LiteralPath "$foreign\$file" -Raw).Trim() -cne 'not Dactyl') { throw 'Foreign file changed' }
+    }
+    if (Test-Path "$foreign\Dactyl.exe") { throw 'Foreign folder was used' }
+}
+Write-Output 'Existing files preserved'
 Invoke-SetupCheck $setup "/CURRENTUSER /DIR=""$work\portable""" $false
 Assert-NoRegistration
 $shell = New-Object -ComObject WScript.Shell
