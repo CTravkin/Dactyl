@@ -260,6 +260,16 @@ public sealed partial class WinBioService
     // Validate the current slot again in the same session used for deletion.
     public void CheckFinger(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete = false)
     {
+        if (!delete) CheckFingerCore(device, item, false);
+        else WbioServiceController.Exclusive(() =>
+        {
+            CheckFingerCore(device, item, true);
+            return true;
+        });
+    }
+
+    private void CheckFingerCore(BiometricDeviceInfo device, EnrolledFingerItem item, bool delete)
+    {
         uint session = OpenSession();
         try
         {

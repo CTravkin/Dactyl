@@ -9,6 +9,7 @@ public partial class ConfirmationDialog : Window
     internal ConfirmationDialog(BiometricDeviceInfo? device, string title, string message)
     {
         InitializeComponent();
+        SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this, ThemeService.IsLight);
         Title = title;
         if (device == null) ReaderLine.Visibility = Visibility.Collapsed;
         else Reader.Text = device.SelectionLabel ?? device.DisplayName;

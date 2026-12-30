@@ -8,7 +8,7 @@ namespace Dactyl.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private readonly Dictionary<string, string> _logged = new();
+    private readonly Dictionary<string, object> _logged = new();
     private long _operationStart;
     private string? _operationName;
     private bool? _online;
@@ -26,29 +26,33 @@ public sealed partial class MainViewModel
         Log(level, _operationStart == 0 ? message : Journal.Timed(message, _operationStart));
     }
 
-    internal void LogChange(string field, string value, LogLevel level = LogLevel.Info)
+    // A translated label can change without a new observation of the underlying state.
+    internal void LogChange(string field, string value, LogLevel level = LogLevel.Info, object? state = null)
     {
-        if (_logged.TryGetValue(field, out string? previous) && previous == value) return;
-        _logged[field] = value;
+        state ??= value;
+        if (_logged.TryGetValue(field, out var previous) && Equals(previous, state)) return;
+        _logged[field] = state;
         Log(level, value);
     }
 
     private void LogSystem()
     {
         string Policy(HelloSetting setting) => setting.Value + (setting.Managed ? $" ({T("Managed")})" : "");
-        LogChange("OS", $"{T("WindowsVersion")}: {WindowsEdition} ({RuntimeInformation.OSArchitecture})");
-        LogChange("build", $"{T("Build")}: {Build}");
-        LogChange("startup", $"{T("LogStartup")}: {ServiceStartup}");
-        LogChange("biometrics", $"{T("Biometrics")}: {Policy(_hello.Biometrics)}");
-        LogChange("logon", $"{T("Logon")}: {Policy(_hello.Logon)}");
-        LogChange("essSupport", $"{T("EssSupport")}: {EssSupport}");
-        LogChange("ess", $"ESS: {Policy(_hello.Ess)}");
+        LogChange("OS", $"{T("WindowsVersion")}: {WindowsEdition} ({RuntimeInformation.OSArchitecture})", state: WindowsEdition);
+        LogChange("build", $"{T("Build")}: {Build}", state: Build);
+        LogChange("startup", $"{T("LogStartup")}: {ServiceStartup}", state: _hello.Startup ?? "");
+        LogChange("biometrics", $"{T("Biometrics")}: {Policy(_hello.Biometrics)}", state: _hello.Biometrics);
+        LogChange("logon", $"{T("Logon")}: {Policy(_hello.Logon)}", state: _hello.Logon);
+        LogChange("essSupport", $"{T("EssSupport")}: {EssSupport}", state: _hello.EssCapable.ToString());
+        LogChange("ess", $"ESS: {Policy(_hello.Ess)}", state: _hello.Ess);
     }
 
     internal void ObserveReader(string? instance)
     {
         if (string.Equals(_observedReader, instance, StringComparison.OrdinalIgnoreCase)) return;
-        if (_observedReader != null)
+        bool switched = _observedReader != null && instance != null;
+        if (switched) _online = null;
+        else if (_observedReader != null)
         {
             Log(LogLevel.Warning, T("LogDisconnected"));
             ObserveWinBio(false);
@@ -57,7 +61,7 @@ public sealed partial class MainViewModel
         foreach (var key in new[] { "reader", "driver", "pnp", "unit", "maker", "model", "kind", "storage",
                      "processing", "matching", "encryption", "indicator", "wbdi", "guide", "count" })
             _logged.Remove(key);
-        if (instance != null) Log(LogLevel.Info, T("LogConnected"));
+        if (instance != null && !switched) Log(LogLevel.Info, T("LogConnected"));
     }
 
     internal void ObserveWinBio(bool online)
@@ -71,24 +75,28 @@ public sealed partial class MainViewModel
     internal void LogReader(BiometricDeviceInfo device)
     {
         string Safe(string value) => Journal.Field(value, AccountName, device);
-        LogChange("reader", $"{T("Unit")}: {Safe(device.ModelFamily)} ({Safe(device.VidPid)})");
-        string inf = Safe(device.DriverInf);
-        LogChange("driver", $"{T("Driver")}: {Safe(device.DriverVersion)}" +
-            (device.DriverDate is { } date ? $", {date:d}" : "") + (inf == "—" ? "" : $" ({inf})"));
+        string model = Safe(device.ModelFamily), id = Safe(device.VidPid);
+        string version = Safe(device.DriverVersion), inf = Safe(device.DriverInf);
+        LogChange("reader", $"{T("Unit")}: {model} ({id})", state: (model, id));
+        LogChange("driver", $"{T("Driver")}: {version}" +
+            (device.DriverDate is { } date ? $", {date:d}" : "") + (inf == "—" ? "" : $" ({inf})"),
+            state: (version, device.DriverDate, inf));
     }
 
     private void LogSensor(BiometricDeviceInfo device)
     {
-        LogChange("unit", F("LogUnit", UnitLabel, FirmwareLabel));
-        LogChange("maker", $"{T("SensorMaker")}: {Journal.Field(SensorMaker, AccountName, device)}");
-        LogChange("model", $"{T("Model")}: {Journal.Field(SensorName, AccountName, device)}");
-        LogChange("kind", $"{T("SensorKind")}: {SensorKind}");
-        LogChange("storage", $"{T("StorageBuiltIn")}: {BuiltInStorage}", LogLevel.Debug);
-        LogChange("processing", $"{T("Processing")}: {Processing}", LogLevel.Debug);
-        LogChange("matching", $"{T("Matching")}: {Matching}", LogLevel.Debug);
-        LogChange("encryption", $"{T("LogEncryption")}: {Encryption}", LogLevel.Debug);
-        LogChange("indicator", $"{T("Indicator")}: {Indicator}", LogLevel.Debug);
-        LogChange("guide", $"{T("SampleCount")}: {Journal.Samples(_guide)}", LogLevel.Debug);
+        LogChange("unit", F("LogUnit", UnitLabel, FirmwareLabel), state: (UnitLabel, FirmwareLabel));
+        string maker = Journal.Field(SensorMaker, AccountName, device);
+        string model = Journal.Field(SensorName, AccountName, device);
+        LogChange("maker", $"{T("SensorMaker")}: {maker}", state: maker);
+        LogChange("model", $"{T("Model")}: {model}", state: model);
+        LogChange("kind", $"{T("SensorKind")}: {SensorKind}", state: _sensorType);
+        LogChange("storage", $"{T("StorageBuiltIn")}: {BuiltInStorage}", LogLevel.Debug, state: _capabilities?.HasFlag(Capability.Database));
+        LogChange("processing", $"{T("Processing")}: {Processing}", LogLevel.Debug, state: _capabilities?.HasFlag(Capability.Processing));
+        LogChange("matching", $"{T("Matching")}: {Matching}", LogLevel.Debug, state: _capabilities?.HasFlag(Capability.Matching));
+        LogChange("encryption", $"{T("LogEncryption")}: {Encryption}", LogLevel.Debug, state: _capabilities?.HasFlag(Capability.Encryption));
+        LogChange("indicator", $"{T("Indicator")}: {Indicator}", LogLevel.Debug, state: _capabilities?.HasFlag(Capability.Indicator));
+        LogChange("guide", $"{SampleLabel}: {Journal.Samples(_guide)}", LogLevel.Debug, state: _guide);
     }
 
     internal string LogText() => string.Join(Environment.NewLine, Logs.Select(entry => entry.Formatted));

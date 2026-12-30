@@ -25,7 +25,7 @@ public sealed class FeatureAvailability
     public bool HasKind { get; }
     public bool HasFirmware { get; }
     public bool HasSensor { get; }
-    public bool Fingerprints => Account == null;
+    public bool Fingerprints { get; }
     public bool CanTouch => Touch == null;
     public bool CanSearch => Search == null;
     public bool CanRestart => Restart == null;
@@ -49,7 +49,8 @@ public sealed class FeatureAvailability
     internal FeatureAvailability(BiometricDeviceInfo? reader, bool admin, bool restartSupported, bool serviceReady,
         bool serviceDisabled, bool biometricsDisabled, bool listKnown, IEnumerable<EnrolledFingerItem> items,
         bool samples, ChipCountResult? chip, DriverOffer? offer, string? deviceProblem = null,
-        string? model = null, string? maker = null, uint kind = 0, bool indicator = false, WbdiReading? reading = null)
+        string? model = null, string? maker = null, uint kind = 0, bool indicator = false, WbdiReading? reading = null,
+        bool serviceStopping = false)
     {
         static bool Present(string? value) => !string.IsNullOrWhiteSpace(value) && value != "—";
         HasScanner = reader != null;
@@ -61,11 +62,13 @@ public sealed class FeatureAvailability
         string? target = missing ?? (!HasTarget(reader) ? "NoPath" : null);
         string? rights = admin ? null : "NeedsAdmin";
         Service = serviceDisabled ? "DisabledStart" : !serviceReady ? "UnknownState" : rights;
-        Search = target ?? (DriverUpdateService.CanSearch(reader!) ? null : "NoHardwareId");
+        Search = target ?? DriverUpdateService.SearchBlocker(reader!);
         Restart = target ?? (!restartSupported ? "FeatureUnsupported" : rights);
         Touch = missing ?? deviceProblem ?? (biometricsDisabled ? "BiometricsOff" :
             serviceDisabled ? "ServiceOff" : reader?.WinBioUnitId is > 0 ? null : "NoWinBio");
         HasSensor = Touch == null;
+        Fingerprints = HasSensor && listKnown;
+        if (serviceStopping && HasSensor) Touch = "ServiceBusy";
         HasSamples = HasSensor && samples;
         HasSensorName = HasSensor && Present(model);
         HasMaker = HasSensor && Present(maker);
@@ -118,7 +121,7 @@ public sealed partial class MainViewModel
         PublishFeatures(new(SelectedDevice, IsAdmin, SensorDevice.RestartSupported, HasServiceAction,
             ServiceDisabled, BiometricsDisabled, _enrollmentsKnown, EnrolledFingers,
             _guide.Total > 0, _chip, Offer, DeviceProblem, ReaderModel, SensorMaker, _sensorType,
-            _capabilities?.HasFlag(Capability.Indicator) == true, _reading));
+            _capabilities?.HasFlag(Capability.Indicator) == true, _reading, ServiceStopping));
     }
 
     internal void PublishFeatures(FeatureAvailability features)

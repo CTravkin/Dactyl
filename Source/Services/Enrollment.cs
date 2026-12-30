@@ -148,6 +148,11 @@ public sealed partial class WinBioService : IEnrollmentService
     }
 
     List<EnrolledFingerItem> IEnrollmentService.Enroll(BiometricDeviceInfo device, byte slot, string sid,
+        IProgress<EnrollmentProgress> progress, Task approval, CancellationToken token) =>
+        WbioServiceController.Exclusive(() => EnrollExclusive(device, slot, sid, progress, approval, token));
+
+    // The synchronous worker keeps its mutex until Commit or Discard and session close.
+    private List<EnrolledFingerItem> EnrollExclusive(BiometricDeviceInfo device, byte slot, string sid,
         IProgress<EnrollmentProgress> progress, Task approval, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

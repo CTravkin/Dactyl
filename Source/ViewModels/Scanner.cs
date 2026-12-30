@@ -33,8 +33,10 @@ public sealed partial class MainViewModel
         _capabilities is not { } flags ? "—" : flags.HasFlag(flag)
             ? T(verb ? "IsSupported" : "Supported") : T(verb ? "EssUnsupported" : "No");
 
+    private bool SwipeSensor => _sensorType == 1;
+    public string SampleLabel => T(SwipeSensor ? "SwipeCount" : "SampleCount");
     public string SampleCount => _guide.Total > 0 ? _guide.Total.ToString() : "—";
-    public string? SampleHint => _guide is { Center: 0, Top: 0, Bottom: 0, Left: 0, Right: 0 } ? null :
+    public string? SampleHint => SwipeSensor || _guide is { Center: 0, Top: 0, Bottom: 0, Left: 0, Right: 0 } ? null :
         string.Join("\n", $"{T("ZoneCenter")}  {_guide.Center}", $"{T("ZoneTop")}  {_guide.Top}",
             $"{T("ZoneBottom")}  {_guide.Bottom}", $"{T("ZoneLeft")}  {_guide.Left}", $"{T("ZoneRight")}  {_guide.Right}");
 
@@ -46,7 +48,7 @@ public sealed partial class MainViewModel
         _guide = guide;
         foreach (string field in new[] { nameof(SensorName), nameof(SensorMaker), nameof(SensorKind), nameof(UnitLabel),
             nameof(FirmwareLabel), nameof(BuiltInStorage), nameof(Processing), nameof(Matching), nameof(Encryption),
-            nameof(Indicator), nameof(SampleCount), nameof(SampleHint) }) OnPropertyChanged(field);
+            nameof(Indicator), nameof(TouchHint), nameof(SampleLabel), nameof(SampleCount), nameof(SampleHint) }) OnPropertyChanged(field);
     }
 
     public string LastRead => _readAt?.ToString("HH:mm:ss") ?? "—";
@@ -93,7 +95,16 @@ public sealed partial class MainViewModel
     public ICommand TouchCommand { get; }
     private bool ServiceStopping => _serviceState == AdvApi32Native.SERVICE_STOP_PENDING;
     public string TouchAction => T(_touchTest == null ? "TestButton" : "Cancel");
-    public string TouchHint => T(_touchHint);
+    public string TouchHint => SensorHint(_touchHint);
+
+    private string SensorHint(string key) => T(SwipeSensor ? key switch
+    {
+        "Touch" => "SwipeFinger",
+        "TestHint" => "SwipeTestHint",
+        "TouchDetected" => "SwipeDetected",
+        "BadCapture" => "BadSwipe",
+        _ => key
+    } : key);
 
     private void SetTouchHint(string key)
     {
@@ -139,7 +150,7 @@ public sealed partial class MainViewModel
                 else
                 {
                     completed = true;
-                    Result(result == "TouchDetected" ? LogLevel.Success : LogLevel.Warning, T(result));
+                    Result(result == "TouchDetected" ? LogLevel.Success : LogLevel.Warning, SensorHint(result));
                 }
             }, Area.Touch);
         }

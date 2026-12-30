@@ -119,7 +119,11 @@ public partial class MainWindow : Window
 
     private void OnLogsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Add) QueueLogScroll();
+        if (!_vm.IsLogPage || e.Action != NotifyCollectionChangedAction.Add) return;
+        // Follow new events only while the user is already at the end of the log.
+        if (LogList.Template?.FindName("PART_ScrollViewer", LogList) is ScrollViewer viewport &&
+            viewport.ScrollableHeight - viewport.VerticalOffset > 0.5) return;
+        QueueLogScroll();
     }
 
     private bool _logScrollQueued;

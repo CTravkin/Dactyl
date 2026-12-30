@@ -3,6 +3,8 @@ using Dactyl.Native;
 
 namespace Dactyl.Services;
 
+internal sealed class MaintenanceBusyFailure() : InvalidOperationException(T("MaintenanceBusy"));
+
 public sealed class WbioServiceController
 {
     public const string ServiceName = "WbioSrvc";
@@ -77,7 +79,7 @@ public sealed class WbioServiceController
         using var gate = new Mutex(false, name);
         try
         {
-            if (!gate.WaitOne(0)) throw new InvalidOperationException(Strings.T("InUse"));
+            if (!gate.WaitOne(0)) throw new MaintenanceBusyFailure();
         }
         catch (AbandonedMutexException)
         {

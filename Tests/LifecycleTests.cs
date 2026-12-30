@@ -160,7 +160,7 @@ internal static class LifecycleTests
         bool blocked = WbioServiceController.Exclusive(() => Task.Run(() =>
         {
             try { return WbioServiceController.Exclusive(() => false, gate); }
-            catch (InvalidOperationException error) { return error.Message == T("InUse"); }
+            catch (InvalidOperationException error) { return error.Message == T("MaintenanceBusy"); }
         }).GetAwaiter().GetResult(), gate);
         test("Concurrent maintenance cannot overlap a service transition",
             blocked && WbioServiceController.Exclusive(() => true, gate));
@@ -182,7 +182,7 @@ internal static class LifecycleTests
         test("Close deferred after PnP timeout while child still runs", closed == 0 && restartModel.IsBusy && !restart.IsCompleted);
         bool held = false;
         try { WbioServiceController.Exclusive(() => true, gate); }
-        catch (InvalidOperationException e) { held = e.Message == T("InUse"); }
+        catch (InvalidOperationException e) { held = e.Message == T("MaintenanceBusy"); }
         finally { release.Set(); }
         test("PnP timeout keeps maintenance locked until worker exit", held);
         PumpUntil(() => restart.IsCompleted && closed == 1);
@@ -242,6 +242,23 @@ internal static class LifecycleTests
                     vm.ToastText.Contains(T(area == MainViewModel.Area.Erase ? "EraseUnknown" : "ResetUnknown")) &&
                     vm.Logs.All(entry => entry.Level != LogLevel.Success));
             }
+        }
+        var busy = new MainViewModel(new AppSettings(), save: _ => { });
+        var blockedRestart = busy.RunAsync(() => throw new MaintenanceBusyFailure(), MainViewModel.Area.Service);
+        test("Maintenance contention replaces the service progress notice", blockedRestart.IsCompletedSuccessfully &&
+            busy.ServiceError && busy.ServiceText == T("MaintenanceBusy"));
+        foreach (string key in new[] { "OwnerUnconfirmed", "EraseUnconfirmed" })
+        foreach (string? secondary in new string?[] { null, "Disconnected", "RefreshError" })
+        {
+            var vm = new MainViewModel(new AppSettings(), save: _ => { });
+            vm.Toast("SaveError");
+            var task = vm.ReportMaintenanceAsync(() => T(key), () =>
+            {
+                if (secondary != null) vm.Toast(secondary);
+                return Task.CompletedTask;
+            });
+            test($"Command outcome survives refresh {key} {secondary}", task.IsCompletedSuccessfully &&
+                vm.ToastWarning && vm.ToastText == T(key) + (secondary == null ? "" : Environment.NewLine + T(secondary)));
         }
         var device = new BiometricDeviceInfo { DisplayName = "Reader", SelectionLabel = "2. Reader (test)" };
         foreach (var mode in new[] { "IndicatorOn", "IndicatorOff" })

@@ -104,6 +104,8 @@ public static class ThemeService
         _ => IsSystemLightTheme()
     };
 
+    internal static bool IsLight { get; private set; }
+
     public static void ApplyTheme(AppThemeMode mode, Window? targetWindow = null)
     {
         var isLight = ResolveIsLight(mode);
@@ -117,6 +119,7 @@ public static class ThemeService
                 merged[0] = dict;
             else
                 merged.Add(dict);
+            IsLight = isLight;
         }
 
         if (targetWindow is not null)

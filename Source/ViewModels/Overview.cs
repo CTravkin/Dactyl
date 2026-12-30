@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
             if (status == "SensorMissing") ObserveReader(null);
             else if (status != "Unknown") ObserveReader(SelectedDevice.InstanceId);
             LogChange("pnp", $"PnP: {T(status)}" + (problem is uint code ? $" ({T("LogProblem")} {code})" : ""),
-                status == "Running" ? LogLevel.Info : LogLevel.Warning);
+                status == "Running" ? LogLevel.Info : LogLevel.Warning, (status, problem));
         }
         if (_sensorStatus == status) return;
         _sensorStatus = status;
@@ -171,6 +171,12 @@ public sealed partial class MainViewModel
         if (ex is WinBioFailure && area is Area.Refresh or Area.Sensor or Area.Read or Area.ReadIndicator) ObserveWinBio(false);
         var operation = _operationName ?? T(area == Area.Delete ? "DeleteFinger" : area == Area.Refresh ? "Refresh" : "Error");
         Result(LogLevel.Error, $"{operation}: {Journal.Error(ex)}");
+        if (ex is MaintenanceBusyFailure)
+        {
+            if (area is Area.Service or Area.Sensor) Feedback(area, "MaintenanceBusy", true);
+            else Toast("MaintenanceBusy");
+            return;
+        }
         if (ex is MaintenanceFailure)
         {
             bool restoreFailed = ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal);

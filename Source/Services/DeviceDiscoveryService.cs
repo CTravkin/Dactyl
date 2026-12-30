@@ -7,6 +7,8 @@ using Dactyl.Native;
 
 namespace Dactyl.Services;
 
+internal sealed class ReaderChangedFailure() : InvalidOperationException(T("ReaderChanged"));
+
 public sealed class DeviceDiscoveryService
 {
     private static readonly Regex VidPidRegex = new(@"(?:^|&)(VID_[0-9A-F]{4}&PID_[0-9A-F]{4})(?:&|$)",
@@ -25,7 +27,7 @@ public sealed class DeviceDiscoveryService
     {
         var current = FindPresent(expected);
         if (!SameDriverIds(expected, current))
-            throw new InvalidOperationException(T("ReaderChanged"));
+            throw new ReaderChangedFailure();
     }
 
     internal static bool SameDriverIds(BiometricDeviceInfo expected, BiometricDeviceInfo current) =>
@@ -36,7 +38,7 @@ public sealed class DeviceDiscoveryService
     private static BiometricDeviceInfo FindPresent(BiometricDeviceInfo expected)
     {
         var matches = new DeviceDiscoveryService().EnumerateReaders().Where(d => SameReader(expected, d)).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : throw new InvalidOperationException(T("ReaderChanged"));
+        return matches.Length == 1 ? matches[0] : throw new ReaderChangedFailure();
     }
 
     // WUA installs a package for the computer. Another present devnode can
@@ -169,6 +171,8 @@ public sealed class DeviceDiscoveryService
         return result
             .OrderByDescending(d => d.SupportsSyna123Ioctls)
             .ThenBy(d => d.DisplayName)
+            .ThenBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(d => d.DevicePath, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 

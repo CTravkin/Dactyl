@@ -21,10 +21,10 @@ internal static class CompatibilityTests
         static FeatureAvailability State(BiometricDeviceInfo? device, bool admin = true, bool listed = true,
             bool disabled = false, bool serviceOff = false, bool oldWindows = false, byte[]? slots = null,
             ChipCountResult? reply = null, DriverOffer? offer = null, bool indicator = false,
-            WbdiReading? reading = null) =>
+            WbdiReading? reading = null, bool stopping = false) =>
             new(device, admin, !oldWindows, true, serviceOff, disabled, listed,
                 (slots ?? []).Select(slot => new EnrolledFingerItem { UnitId = 3, IsCurrentUser = true, SubFactor = slot }),
-                true, reply, offer, indicator: indicator, reading: reading);
+                true, reply, offer, indicator: indicator, reading: reading, serviceStopping: stopping);
         static string? Reason(FeatureAvailability f, string key) => f.Rows.Single(row => row.Name == T(key)).Reason;
         void Apply(FeatureAvailability f)
         {
@@ -46,7 +46,13 @@ internal static class CompatibilityTests
         Check("empty list allows enrollment", basic.Fingerprints && basic.CanTouch && !basic.Direct &&
             Reason(basic, "LogRecognition") == "NoPrints" && Reason(basic, "EnrollmentTitle") == null);
         Check("missing list independent of touch", State(generic, listed: false) is { Fingerprints: false, CanTouch: true });
-        Check("missing hardware IDs", !State(Reader("device", hardware: false)).CanSearch);
+        Check("missing hardware IDs", State(Reader("device", hardware: false)).Search == "NoHardwareId");
+        Check("generic ID is present but unsuitable", State(new BiometricDeviceInfo
+            { InstanceId = "id", DevicePath = "path", HardwareIds = [@"USB\Class_FF"] }).Search == "NoMatchingId");
+        var pending = State(generic, slots: [3], stopping: true);
+        Check("service stopping preserves list but prevents new sessions", pending.Fingerprints &&
+            !pending.CanTouch && !pending.CanRecognize && new[] { "EnrollmentTitle", "TestTitle", "DeleteFinger",
+                "LogRecognition", "ReplaceTitle" }.All(key => Reason(pending, key) == "ServiceBusy"));
         Check("WinBio disabled", State(generic, disabled: true) is
             { CanTouch: false, Fingerprints: false, CanRestart: true, CanSearch: true, HasSensor: false });
         Check("disabled service", State(generic, serviceOff: true) is { CanService: false, CanTouch: false, CanSearch: true });

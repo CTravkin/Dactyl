@@ -53,7 +53,11 @@ internal sealed class DriverUpdateService
         _maintenanceGate = maintenanceGate;
     }
 
-    internal static bool CanSearch(BiometricDeviceInfo device) => device.HardwareIds.Any(id => Matches(device, id));
+    internal static string? SearchBlocker(BiometricDeviceInfo device) =>
+        device.HardwareIds.Any(id => Matches(device, id)) ? null :
+        device.HardwareIds.Any(id => !string.IsNullOrWhiteSpace(id)) ? "NoMatchingId" : "NoHardwareId";
+
+    internal static bool CanSearch(BiometricDeviceInfo device) => SearchBlocker(device) == null;
 
     // Treat PnP IDs as opaque when matching. A compatible ID alone can describe
     // a whole class of devices, even when WUA publishes it as DriverHardwareID.
@@ -185,7 +189,7 @@ internal sealed class DriverUpdateService
 
     internal DriverSearchResult Search(BiometricDeviceInfo device)
     {
-        if (!CanSearch(device)) throw new InvalidOperationException(T("NoHardwareId"));
+        if (SearchBlocker(device) is string reason) throw new InvalidOperationException(T(reason));
         _check(device);
         var result = Candidates(Session(), device);
         var groups = result.Items.GroupBy(c => (c.Offer.Id, c.Offer.Revision)).ToArray();

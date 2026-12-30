@@ -62,6 +62,25 @@ internal static class JournalTests
         test("One disconnect, recovery and count change", vm.Logs.Count == 9 &&
             vm.Logs.Count(e => e.Message == T("LogDisconnected")) == 1 &&
             vm.Logs.Count(e => e.Message == T("LogOffline")) == 1 && vm.Logs.Last().Message == T("LogOnline"));
+        int eventCount = vm.Logs.Count;
+        vm.ObserveReader("second");
+        vm.ObserveWinBio(true);
+        test("Switching readers does not simulate an unplug or WinBio recovery", vm.Logs.Count == eventCount);
+        vm.ObserveReader(null);
+        test("Disconnect after selection is recorded once", vm.Logs.Count == eventCount + 2 &&
+            vm.Logs.Last().Message == T("LogOffline"));
+        var changed = new ReaderChangedFailure();
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
+        vm.LogReader(reader);
+        eventCount = vm.Logs.Count;
+        Strings.Apply("ru");
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_RUNNING, T("Running"));
+        vm.LogReader(reader);
+        test("Language does not change the observed reader or service", vm.Logs.Count == eventCount &&
+            vm.ServiceText == T("Running") && Journal.Error(changed) == T("ReaderChanged"));
+        vm.SetServiceStatus(AdvApi32Native.SERVICE_STOPPED, T("Stopped"));
+        test("Service changes remain visible", vm.Logs.Count == eventCount + 1);
+        Strings.Apply("en");
         vm.LogSearch(new([], false, null), Stopwatch.GetTimestamp());
         test("Windows Update logs a successful empty search", vm.Logs.Last().Level == LogLevel.Success &&
             vm.Logs.Last().Message.Contains(T("NoOffers")));
@@ -97,6 +116,16 @@ internal static class JournalTests
                     code == WinBioNative.WINBIO_E_NO_MATCH ? 1 : 0, code == WinBioNative.WINBIO_E_BAD_CAPTURE ? 1 : 0)) &&
                 !vm.LogText().Contains(T("RightThumb")));
         }
+        vm.SetSensorInfo(new WinBioNative.WINBIO_UNIT_SCHEMA { SensorSubType = 1 });
+        bool swipePrompt = false;
+        var swipe = vm.RunIdentificationAsync(_ =>
+        {
+            swipePrompt = vm.IdentifyStatusText == T("SwipeFinger");
+            return Task.FromResult(new IdentificationResult(Status: WinBioNative.WINBIO_E_BAD_CAPTURE));
+        });
+        test("Swipe prompt and rejection use the same gesture", swipe.IsCompletedSuccessfully &&
+            swipePrompt && vm.IdentifyStatusText == T("BadSwipe"));
+        vm.SetSensorInfo(null);
         foreach (int beforeMiss in new[] { 0, 2, 3, 5 })
         {
             vm.ClearLogCommand.Execute(null);

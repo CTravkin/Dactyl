@@ -47,7 +47,10 @@ public sealed partial class MainViewModel
     private string RecognitionHint => HasEmptyEnrollmentList ? T("NoneEnrolled") :
         IsBusy || !_focused || _waitingForService ? T("Paused") :
         !HasDevice ? T("NoReader") :
-        !CanEnroll ? T("ListUnavailable") : !Features.CanRecognize ? T("UnknownSlot") : T("Touch");
+        !CanEnroll ? T("ListUnavailable") : !Features.CanRecognize ? T("UnknownSlot") : SensorHint("Touch");
+
+    private string ScanMessage(IdentificationResult scan) => scan.Status == WinBioNative.WINBIO_E_BAD_CAPTURE
+        ? SensorHint("BadCapture") : scan.Message;
 
     private void ClearMatch(string status)
     {
@@ -105,7 +108,7 @@ public sealed partial class MainViewModel
         using var cts = new CancellationTokenSource();
         _identifyCts = cts;
         IsIdentifying = true;
-        ClearMatch(T("Touch"));
+        ClearMatch(SensorHint("Touch"));
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         int matches = 0, misses = 0, rejected = 0;
         Log(LogLevel.Info, T("LogRecognition"));
@@ -137,7 +140,7 @@ public sealed partial class MainViewModel
                 else rejected++;
 
                 _lastScan = result;
-                IdentifyStatusText = result.Message;
+                IdentifyStatusText = ScanMessage(result);
                 OnPropertyChanged(nameof(Highlight));
                 _expiry.Stop();
                 _expiry.Start();

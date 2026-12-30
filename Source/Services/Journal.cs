@@ -28,6 +28,8 @@ internal static class Journal
     // Keep the native operation and codes, never arbitrary exception text.
     internal static string Error(Exception ex)
     {
+        if (ex is ReaderChangedFailure) return T("ReaderChanged");
+        if (ex is MaintenanceBusyFailure) return T("MaintenanceBusy");
         if (ex is WinBioFailure or EnrollmentFailure) return ex.Message;
         if (ex is System.ComponentModel.Win32Exception win32) return $"Win32 {win32.NativeErrorCode}";
         string[] reasons = ["RestoreFailed", "ServiceBusy", "ServiceChanged", "SensorFailed", "SensorTimeout",

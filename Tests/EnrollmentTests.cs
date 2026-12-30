@@ -53,10 +53,11 @@ internal static class EnrollmentTests
             WinBioNative.WINBIO_E_DUPLICATE_TEMPLATE)) == T("DuplicatePrint"));
         var device = new BiometricDeviceInfo { WinBioUnitId = 1 };
         var finger = new EnrolledFingerItem { UnitId = 1, IsCurrentUser = true, AccountSid = WinBioService.CurrentSid, SubFactor = 6 };
+        foreach (bool swipe in new[] { false, true })
         foreach (bool replace in new[] { false, true })
         {
             var reader = new Reader(finger);
-            var dialog = new EnrollmentDialog(reader, device, "Test", replace ? [finger] : [], 6);
+            var dialog = new EnrollmentDialog(reader, device, "Test", replace ? [finger] : [], 6, swipe);
             int confirmations = 0;
             if (replace)
             {
@@ -68,6 +69,8 @@ internal static class EnrollmentTests
             Wait(() => Volatile.Read(ref reader.Scans) == 1 && ButtonProgress.GetPercent(dialog.Primary) == 11);
             test($"Capture uses the primary button (replace={replace})", ButtonProgress.GetIsActive(dialog.Primary) &&
                 !dialog.Primary.IsEnabled && dialog.Secondary.IsEnabled);
+            test($"Capture guidance swipe={swipe} replace={replace}", dialog.Hint.Text == T(swipe ? "SwipeAgain" : "LiftCenter")
+                && dialog.Touches.Text == F(swipe ? "SwipeProgress" : "TouchProgress", 1, 9));
             dialog.Interrupt();
             Wait(() => first.IsCompleted);
             test($"Interrupted scan stays open (replace={replace})", first.IsCompletedSuccessfully && !ButtonProgress.GetIsActive(dialog.Primary) &&
@@ -77,6 +80,8 @@ internal static class EnrollmentTests
             Wait(() => dialog.StageLabel.Text == T("CaptureComplete") || retry.IsCompleted);
             if (retry.IsCompleted) throw new InvalidOperationException($"Unexpected scan result {dialog.Hint.Text} {reader.Scans} {replace}", retry.Exception ?? first.Exception);
             test("Review before saving", !ButtonProgress.GetIsActive(dialog.Primary) && reader.Saves == 0 && dialog.Hint.Text == T("ReviewPrintHint"));
+            test($"Review samples swipe={swipe} replace={replace}",
+                dialog.Touches.Text == F(swipe ? "AcceptedSwipes" : "AcceptedTouches", 3));
             dialog.RunPrimaryAsync(_ => false).GetAwaiter().GetResult();
             Wait(() => retry.IsCompleted);
             test($"Enrollment journal (replace={replace})", reader.Events.Any(line => line.Contains(T("CaptureAborted")) &&

@@ -178,6 +178,11 @@ internal static class OverviewTests
             vm.Encryption == T("No") && vm.Processing == T("EssUnsupported") && vm.Matching == T("IsSupported"));
         Check("Enrollment areas on separate lines", vm.SampleCount == "9" &&
             vm.SampleHint?.Split('\n').Select(line => line.Split("  ").Last()).SequenceEqual(new[] { "4", "2", "1", "1", "1" }) == true);
+        unit.SensorSubType = 1;
+        vm.SetSensorInfo(unit, EnrollmentGuide.Create(9, 4, 2, 1, 1, 1));
+        Check("Swipe instructions and sample counts", vm.SampleLabel == T("SwipeCount") &&
+            vm.TouchHint == T("SwipeTestHint") && vm.SampleHint == null && vm.SampleCount == "9");
+        unit.SensorSubType = 2;
         vm.SetSensorInfo(unit, EnrollmentGuide.Create(7));
         Check("Total without area data", vm.SampleCount == "7" && vm.SampleHint == null);
         vm.SetSensorInfo(null);
@@ -416,6 +421,12 @@ internal static class OverviewTests
         log.ScrollToTop();
         Layout();
         check("Log allows scrolling back", log.VerticalOffset == 0);
+        var incoming = new LogEntry { Message = "New event" };
+        vm.Logs.Add(incoming);
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        Layout();
+        check("New events preserve history position", log.VerticalOffset == 0);
+        vm.Logs.Remove(incoming);
         vm.ActivePage = "Overview";
         Layout();
         vm.ActivePage = "Log";
@@ -429,6 +440,11 @@ internal static class OverviewTests
             window.LogTitle.TranslatePoint(new Point(), content).Y == top && log.ActualHeight <= list.ActualHeight);
         check("Log uses the shared vertical scrollbar", bar.Template == window.FindResource("VerticalBar") &&
             bar.Visibility == Visibility.Visible && IndicatorAtEdge(log, bottom: true));
+        vm.Logs.Add(incoming);
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        Layout();
+        check("New events follow a log at the end", Math.Abs(log.VerticalOffset - log.ScrollableHeight) < 0.01);
+        vm.Logs.Remove(incoming);
         vm.Logs.Remove(entry);
     }
 }

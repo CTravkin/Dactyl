@@ -133,6 +133,10 @@ internal static class LocalizationTests
                 vm.IdentifyStatusText.Contains(string.Format(expected["Match"], expected["RightIndex"])) &&
                 vm.LastRead == timestamp && timestamp.Length == 8 && vm.ChipCountText == "—" &&
                 vm.StorageHint == expected["CountUnconfirmed"] && vm.ChipCountDetail.Contains(string.Format(expected["UnknownFormat"], "")));
+            vm.SetSensorInfo(new Native.WinBioNative.WINBIO_UNIT_SCHEMA { SensorSubType = 1 }, EnrollmentGuide.Create(3));
+            test($"{theme} {choice} swipe reader", vm.TouchHint == expected["SwipeTestHint"] &&
+                vm.SampleLabel == expected["SwipeCount"] && vm.SensorKind == expected["SwipeSensor"]);
+            vm.SetSensorInfo(null);
             var dialog = new ConfirmationDialog(new BiometricDeviceInfo(), T("EraseTitle"), T("ErasePrompt"));
             test($"{theme} {choice} confirmation", (string)dialog.Accept.Content == expected["Yes"] &&
                 (string)dialog.Decline.Content == expected["No"] && dialog.Decline.IsCancel &&
@@ -150,6 +154,7 @@ internal static class LocalizationTests
                 .SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             test($"{theme} select {mode} theme", vm.ThemeMode == mode && saved()?.Theme == mode &&
+                ThemeService.IsLight == ThemeService.ResolveIsLight(mode) &&
                 themes.Count(button => button.IsChecked == true) == 1);
         }
         foreach (var page in new[] { "Fingers", "Reset", "Log", "Overview" })

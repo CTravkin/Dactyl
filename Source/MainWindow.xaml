@@ -389,7 +389,7 @@
                                                 <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding BuiltInStorage}"/>
                                             </DockPanel>
                                             <DockPanel Visibility="{Binding Features.HasSamples, Converter={StaticResource BoolToVis}}" Margin="0,2">
-                                                <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{DynamicResource Loc.SampleCount}"/>
+                                                <TextBlock Width="150" Style="{StaticResource Field}" Margin="0,0,12,0" Text="{Binding SampleLabel}"/>
                                                 <TextBlock Style="{StaticResource Value}" Margin="0" Text="{Binding SampleCount}" ToolTip="{Binding SampleHint}"/>
                                             </DockPanel>
                                             <DockPanel Visibility="{Binding Features.HasCounter, Converter={StaticResource BoolToVis}}" Margin="0,2">

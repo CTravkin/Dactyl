@@ -29,17 +29,19 @@ public partial class EnrollmentDialog : Window
     private byte _slot;
     internal bool Started { get; private set; }
 
+    private readonly bool _swipe;
+
     internal EnrollmentDialog(IEnrollmentService service, BiometricDeviceInfo device, string account,
-        IReadOnlyList<EnrolledFingerItem> items, byte choice)
+        IReadOnlyList<EnrolledFingerItem> items, byte choice, bool swipe = false)
     {
         InitializeComponent();
+        _swipe = swipe;
         _service = service;
         _device = device;
         _items = items;
         Account.Content = account;
         Hands.Chosen += slot => Picker.SelectedValue = Picker.SelectedValue is byte current && current == slot ? (byte)0 : slot;
-        SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this,
-            ThemeService.ResolveIsLight(ThemeService.LoadSettings().Theme));
+        SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this, ThemeService.IsLight);
         Closing += (_, e) =>
         {
             if (_stage == Stage.Removing) { e.Cancel = true; return; }
@@ -89,7 +91,8 @@ public partial class EnrollmentDialog : Window
         Hint.Text = hint;
         Touches.Visibility = accepted.HasValue ? Visibility.Visible : Visibility.Collapsed;
         Touches.Text = accepted.HasValue
-            ? expected.HasValue ? F("TouchProgress", accepted.Value, expected.Value) : F("AcceptedTouches", accepted.Value)
+            ? expected.HasValue ? F(_swipe ? "SwipeProgress" : "TouchProgress", accepted.Value, expected.Value)
+                : F(_swipe ? "AcceptedSwipes" : "AcceptedTouches", accepted.Value)
             : string.Empty;
         Hands.IsEnabled = Picker.IsEnabled = stage == Stage.Choosing;
         bool working = stage is Stage.Capturing or Stage.Removing or Stage.Saving;
@@ -227,6 +230,7 @@ public partial class EnrollmentDialog : Window
             _service.LogFailure(ex);
             _service.LogEvent(LogLevel.Error, Journal.Timed(T(sent ? "RemovalUnconfirmed" : "RemovalFailed"), start));
             ShowStage(Stage.Failed, sent ? T("RemovalUnconfirmed") :
+                ex is MaintenanceBusyFailure ? T("MaintenanceBusy") :
                 ex is EnrollmentFailure failure ? failure.Message : T("RemovalFailed"));
             return false;
         }
@@ -236,7 +240,7 @@ public partial class EnrollmentDialog : Window
         ShowStage(Stage.Interrupted, T(_removed ? "ReplaceInterrupted" : "RetryHint"));
 
     // Count reports on the capture thread even if the UI has already canceled pending progress callbacks.
-    private sealed class CaptureStats(IProgress<EnrollmentProgress> ui) : IProgress<EnrollmentProgress>
+    private sealed class CaptureStats(bool swipe, IProgress<EnrollmentProgress> ui) : IProgress<EnrollmentProgress>
     {
         private int _accepted, _rejected;
         private int? _expected;
@@ -250,7 +254,7 @@ public partial class EnrollmentDialog : Window
         }
 
         public string Summary => F("LogSamples", _accepted, _rejected) +
-            (_expected is int n ? $" ({T("SampleCount")}: {n})" : "");
+            (_expected is int n ? $" ({T(swipe ? "SwipeCount" : "SampleCount")}: {n})" : "");
     }
 
     private async Task Scan()
@@ -260,12 +264,12 @@ public partial class EnrollmentDialog : Window
         _service.LogEvent(LogLevel.Info, T(_removed ? "ReplaceTitle" : "EnrollmentTitle"));
         string result = "OperationCanceled";
         var level = LogLevel.Info;
-        ShowStage(Stage.Capturing, T("Touch"));
+        ShowStage(Stage.Capturing, T(_swipe ? "SwipeFinger" : "Touch"));
         Secondary.Focus();
         using var capture = new CancellationTokenSource();
         _capture = capture;
         var approval = _approval = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var progress = new CaptureStats(new Progress<EnrollmentProgress>(step =>
+        var progress = new CaptureStats(_swipe, new Progress<EnrollmentProgress>(step =>
         {
             if (_capture != capture || capture.IsCancellationRequested || _stage != Stage.Capturing) return;
             ShowProgress(step);
@@ -314,6 +318,8 @@ public partial class EnrollmentDialog : Window
 
     internal static string FailureText(Exception ex) => ex switch
     {
+        MaintenanceBusyFailure => T("MaintenanceBusy"),
+        ReaderChangedFailure => T("ReaderChanged"),
         EnrollmentFailure known => known.Message,
         WinBioFailure native => T(native.Status switch
         {
@@ -333,7 +339,11 @@ public partial class EnrollmentDialog : Window
         if (step.Ready)
             ShowStage(Stage.Review, T("ReviewPrintHint"), step.Accepted);
         else
-            ShowStage(Stage.Capturing, T(step.Hint), step.Accepted, step.Expected, step.Percent);
+        {
+            string hint = !_swipe ? step.Hint : step.Hint == "BadCapture" ? "BadSwipe" :
+                step.Accepted == 0 ? "SwipeFinger" : "SwipeAgain";
+            ShowStage(Stage.Capturing, T(hint), step.Accepted, step.Expected, step.Percent);
+        }
     }
 
     private void ShowResult()

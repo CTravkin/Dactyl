@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
         {
             if (SearchSuperseded()) return;
             Log(LogLevel.Error, Journal.Timed($"{T("SearchFailed")}: {Journal.Error(ex)}", start));
-            if (ex is InvalidOperationException && ex.Message == T("ReaderChanged")) ReaderUnavailable("ReaderChanged");
+            if (ex is ReaderChangedFailure) ReaderUnavailable("ReaderChanged");
             else DriverResult("SearchFailed", true);
         }
         finally
@@ -207,7 +207,7 @@ public sealed partial class MainViewModel
                 failed = true;
                 Log(LogLevel.Error, Journal.Error(ex));
                 string[] reasons = ["OfferChanged", "InstallerBusy", "DownloadFailed", "TermsMissing", "ReaderChanged",
-                    "AmbiguousTarget", "InUse", "ServiceChanged"];
+                    "AmbiguousTarget", "MaintenanceBusy", "ServiceChanged"];
                 key = reasons.FirstOrDefault(k => ex.Message.StartsWith(T(k), StringComparison.Ordinal)) ?? "InstallFailed";
             }
             await RefreshAfterOperationAsync(driverChanged: !failed);

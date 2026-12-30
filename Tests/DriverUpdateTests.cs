@@ -251,7 +251,7 @@ internal static class DriverUpdateTests
         var guarded = CreateService(conflict, gate: gate);
         var matching = guarded.Search(reader).Offers.Single();
         bool denied = WbioServiceController.Exclusive(() => Task.Run(() =>
-            Rejects(guarded, reader, matching, "InUse")).GetAwaiter().GetResult(), gate);
+            Rejects(guarded, reader, matching, "MaintenanceBusy")).GetAwaiter().GetResult(), gate);
         test("A concurrent maintenance operation prevents the final driver install",
             denied && conflict.Installs == 0);
     }

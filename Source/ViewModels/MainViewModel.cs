@@ -105,7 +105,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SaveSettings();
             UpdateFeatures();
             RefreshServiceStatus();
-            if (_lastScan != null) IdentifyStatusText = _lastScan.Message;
+            if (_lastScan != null) IdentifyStatusText = ScanMessage(_lastScan);
             else if (IsFingersPage && (IsIdentifying || !ShouldListen)) IdentifyStatusText = RecognitionHint;
             if (_toastMessage != null) ToastText = _toastMessage();
             if (_chip != null) FormatChipDisplay(_chip);
@@ -262,7 +262,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (state is not (AdvApi32Native.SERVICE_STOPPED or AdvApi32Native.SERVICE_RUNNING or
             AdvApi32Native.SERVICE_START_PENDING or AdvApi32Native.SERVICE_STOP_PENDING)) state = 0;
         WbioStatusText = state == 0 ? T("Unknown") : text;
-        LogChange("service", $"WbioSrvc: {text}", state == 0 ? LogLevel.Warning : LogLevel.Info);
+        LogChange("service", $"WbioSrvc: {text}", state == 0 ? LogLevel.Warning : LogLevel.Info, state == 0 ? text : state);
         OnPropertyChanged(nameof(ServiceText));
         if (state == _serviceState) return;
         _serviceState = state;
@@ -283,6 +283,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ServiceHint));
         OnPropertyChanged(nameof(ServiceRunning));
         OnPropertyChanged(nameof(HasServiceAction));
+        OnPropertyChanged(nameof(CanEnroll));
         OnPropertyChanged(nameof(ServiceActionText));
         CommandManager.InvalidateRequerySuggested();
     }
@@ -415,7 +416,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await RunAsync(async () =>
             {
                 var dialog = new EnrollmentDialog(_winBio, device, AccountName, EnrolledFingers.ToArray(),
-                    p is byte slot ? slot : (byte)0) { Owner = Application.Current.MainWindow };
+                    p is byte slot ? slot : (byte)0, SwipeSensor) { Owner = Application.Current.MainWindow };
                 dialog.ShowDialog();
                 if (dialog.Started) await RefreshAfterOperationAsync();
             }, Area.Fingerprint);
@@ -444,7 +445,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     internal static bool CanReadStorage(BiometricDeviceInfo? device, bool elevated) =>
         elevated && FeatureAvailability.HasTarget(device) && FeatureAvailability.IsVendor(device);
-    public bool CanEnroll => _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0 &&
+    public bool CanEnroll => !ServiceStopping && _enrollmentsKnown && SelectedDevice?.WinBioUnitId > 0 &&
         !BiometricsDisabled && !ServiceDisabled && DeviceProblem == null;
 
     private ICommand DeviceCommand(Area area, Func<BiometricDeviceInfo, Task> operation, Func<bool> enabled)
@@ -590,6 +591,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        if (_observedReader != null && !readers.Any(r =>
+            string.Equals(r.InstanceId, _observedReader, StringComparison.OrdinalIgnoreCase)))
+            ObserveReader(null);
         _unresolvedReader = null;
         SelectedDevice = device;
         SetReaders(readers);
@@ -629,7 +633,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _waitingForService = false;
         OnPropertyChanged(nameof(CanEnroll));
         WindowsHelloCountText = items.Count.ToString();
-        LogChange("count", Journal.HelloCount(items.Count));
+        LogChange("count", Journal.HelloCount(items.Count), state: items.Count);
         if (_operation == Area.Refresh) Result(LogLevel.Success, T("LogRefreshed"));
     }
 
@@ -671,7 +675,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             (reading, chip) = await Task.Run(() => _ioctl.ReadScanner(device, counter));
         }
-        catch (InvalidOperationException ex) when (!ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
+        catch (InvalidOperationException ex) when (ex is not MaintenanceBusyFailure && !ex.Message.Contains(T("RestoreFailed"), StringComparison.Ordinal))
         {
             Log(LogLevel.Warning, Journal.Error(ex));
             reading = new();
@@ -709,8 +713,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         var verification = await Task.Run(() => _ioctl.EraseDatabase(device));
         Result(LogLevel.Warning, EraseOutcome(verification));
-        Toast(() => verification.ReportedCount is int n ? F("Remaining", n) : T("EraseUnconfirmed"), true);
-        await RefreshAndDisplayCountAsync(device, verification);
+        await ReportMaintenanceAsync(
+            () => verification.ReportedCount is int n ? F("Remaining", n) : T("EraseUnconfirmed"),
+            () => RefreshAndDisplayCountAsync(device, verification));
     }
 
     private async Task RestartSensorAsync(BiometricDeviceInfo device)
@@ -738,8 +743,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         await Task.Run(() => _ioctl.ResetOwnership(device));
         Result(LogLevel.Warning, T("OwnerUnconfirmed"));
-        Toast("OwnerUnconfirmed");
-        await RefreshAfterOperationAsync();
+        await ReportMaintenanceAsync(() => T("OwnerUnconfirmed"), () => RefreshAfterOperationAsync());
+    }
+
+    internal async Task ReportMaintenanceAsync(Func<string> outcome, Func<Task> refresh)
+    {
+        // Refresh can raise a second warning, e.g. when the device has disappeared.
+        int revision = _toastRevision;
+        await refresh();
+        var warning = revision != _toastRevision && ShowToast && ToastWarning ? _toastMessage : null;
+        Toast(warning == null ? outcome : () => outcome() + Environment.NewLine + warning(), true);
     }
 
     public EnrolledFingerItem? RemovingFinger { get; private set; }
