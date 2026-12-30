@@ -217,6 +217,27 @@ begin
   end;
 end;
 
+function RegisteredUninstaller(Dir: String): Boolean;
+var Command, Filename, Base: String;
+    I: Integer;
+begin
+  Result := False;
+  // Inno reserves the first free uninsNNN name. Only inspect the registered
+  // executable and its matching data file, never execute the registry command.
+  if not RegQueryStringValue(HKA, AppKey, 'UninstallString', Command) then exit;
+  if Copy(Command, 1, 1) <> '"' then exit;
+  Delete(Command, 1, 1);
+  I := Pos('"', Command);
+  if I = 0 then exit;
+  Filename := Copy(Command, 1, I - 1);
+  Base := ExtractFileName(Filename);
+  if (CompareText(ExtractFilePath(Filename), Dir) <> 0) or (Length(Base) <> 12) or
+     (CompareText(Copy(Base, 1, 5), 'unins') <> 0) or (CompareText(Copy(Base, 9, 4), '.exe') <> 0) then exit;
+  for I := 6 to 8 do
+    if (Base[I] < '0') or (Base[I] > '9') then exit;
+  Result := FileExists(Filename) and FileExists(ChangeFileExt(Filename, '.dat'));
+end;
+
 function OwnDestination(Dir: String): Boolean;
 var Registered: String;
     Marker: AnsiString;
@@ -230,7 +251,7 @@ begin
   // A stale registry path alone must not authorize replacing files in a reused folder.
   if RegQueryStringValue(HKA, AppKey, 'InstallLocation', Registered) and (Registered <> '') then
     Result := (CompareText(AddBackslash(Registered), Dir) = 0) and FileExists(Dir + 'Dactyl.exe') and
-      FileExists(Dir + 'unins000.exe') and FileExists(Dir + 'unins000.dat');
+      RegisteredUninstaller(Dir);
 end;
 
 function DestinationConflict(Dir: String): Boolean;

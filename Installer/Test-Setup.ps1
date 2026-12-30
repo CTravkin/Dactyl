@@ -83,6 +83,12 @@ foreach ($scope in $scopes) {
         }
         Write-Output 'Unsafe all-users path check passed'
     }
+    $uninstaller = 'unins000.exe'
+    if (!$machine) {
+        $null = New-Item -ItemType Directory -Path $path
+        Set-Content -LiteralPath "$path\unins000.msg" -Value 'reserved'
+        $uninstaller = 'unins001.exe'
+    }
     $options = "/$scope /DIR=""$path"""
     Invoke-SetupCheck $setup $options
     if (!(Test-Path $hive) -or !(Test-Path $start) -or (Test-Path $link) -or
@@ -113,7 +119,13 @@ foreach ($scope in $scopes) {
     if ((Test-Path $start) -or (Test-Path $link)) { throw 'Shortcut deselection failed' }
     Invoke-SetupCheck $setup $options
     if ((Test-Path $start) -or (Test-Path $link)) { throw 'Upgrade lost task selection' }
-    Invoke-SetupCheck "$path\unins000.exe" ''
+    Invoke-SetupCheck "$path\$uninstaller" ''
+    if (!$machine) {
+        if ((Get-Content -LiteralPath "$path\unins000.msg" -Raw).Trim() -cne 'reserved') {
+            throw 'Existing uninstaller file was modified'
+        }
+        Write-Output 'Numbered uninstaller upgrade passed'
+    }
     Assert-NoRegistration
     if (Test-Path "$path\Dactyl.exe") { throw 'Uninstallation failed' }
     Write-Output "$scope install, upgrade and uninstall passed"
